@@ -69,9 +69,6 @@ static GtkTreeSelection *selection;
 
 static int display_type;
 static int dis_width, dis_height;
-#ifdef ENABLE_FBDEV_DGA
-static bool is_fbdev_dga_mode = false;
-#endif
 
 struct opt_desc {
 	int label_id;
@@ -109,7 +106,7 @@ const char *authors[] = {
 
 #if defined(USE_SDL_AUDIO) && defined(USE_SDL_VIDEO)
 #if SDL_VERSION_ATLEAST(2,0,0)
-#define ABOUT_VIDEO "SDL 2 audio"
+#define ABOUT_VIDEO "SDL 3 audio"
 #else
 #define ABOUT_VIDEO "SDL 1.2 audio"
 #endif
@@ -117,7 +114,7 @@ const char *authors[] = {
 #else
 #ifdef USE_SDL_AUDIO
 #if SDL_VERSION_ATLEAST(2,0,0)
-#define ABOUT_AUDIO "SDL 2 audio"
+#define ABOUT_AUDIO "SDL 3 audio"
 #else
 #define ABOUT_AUDIO "SDL 1.2 audio"
 #endif
@@ -128,12 +125,10 @@ const char *authors[] = {
 #endif
 #ifdef USE_SDL_VIDEO
 #if SDL_VERSION_ATLEAST(2,0,0)
-#define ABOUT_VIDEO "SDL 2 video"
+#define ABOUT_VIDEO "SDL 3 video"
 #else
 #define ABOUT_VIDEO "SDL 1.2 video"
 #endif
-#else
-#define ABOUT_VIDEO "X11 video"
 #endif
 #endif
 
@@ -336,11 +331,7 @@ void cb_screen_mode(GtkWidget *widget)
 			sscanf(res, "%d x %d", &dis_width, &dis_height);
 	}
 
-#ifdef ENABLE_FBDEV_DGA
-	const char *str = gtk_toggle_button_get_active(screen_full) ? "fbdev/%d/%d" : "win/%d/%d";
-#else
 	const char *str = gtk_toggle_button_get_active(screen_full) ? "dga/%d/%d" : "win/%d/%d";
-#endif
 	char *screen = g_strdup_printf(str, dis_width, dis_height);
 	PrefsReplaceString("screen", screen);
 	// Old prefs are now migrated
@@ -1245,12 +1236,6 @@ static void get_graphics_settings (void)
 			display_type = DISPLAY_WINDOW;
 		else if (sscanf(str, "dga/%d/%d", &dis_width, &dis_height) == 2)
 			display_type = DISPLAY_SCREEN;
-		else if (sscanf(str, "fbdev/%d/%d", &dis_width, &dis_height) == 2) {
-#ifdef ENABLE_FBDEV_DGA
-			is_fbdev_dga_mode = true;
-#endif
-			display_type = DISPLAY_SCREEN;
-		}
 	}
 	else {
 		uint32_t window_modes = PrefsFindInt32("windowmodes");

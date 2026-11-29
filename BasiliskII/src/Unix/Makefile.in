@@ -126,7 +126,6 @@ install: $(PROGS) installdirs
 	fi
 	-$(INSTALL_DATA) @top_srcdir@/$(APP_BASENAME).1 $(DESTDIR)$(man1dir)/$(APP).1
 	$(INSTALL_DATA) @top_srcdir@/$(KEYCODES) $(DESTDIR)$(datadir)/$(APP)/keycodes
-	$(INSTALL_DATA) @top_srcdir@/fbdevices $(DESTDIR)$(datadir)/$(APP)/fbdevices
 	$(INSTALL_DATA) @top_srcdir@/tunconfig $(DESTDIR)$(datadir)/$(APP)/tunconfig
 	${INSTALL_DATA} @top_srcdir@/../../dist/freedesktop/${APP_ID}.desktop -Dt ${DESTDIR}${datadir}/applications/
 	${INSTALL_DATA} @top_srcdir@/../../dist/freedesktop/${APP_ID}.svg -Dt ${DESTDIR}${datadir}/icons/hicolor/scalable/apps/
@@ -143,7 +142,6 @@ uninstall:
 	fi
 	rm -f $(DESTDIR)$(man1dir)/$(APP).1
 	rm -f $(DESTDIR)$(datadir)/$(APP)/keycodes
-	rm -f $(DESTDIR)$(datadir)/$(APP)/fbdevices
 	rm -f $(DESTDIR)$(datadir)/$(APP)/tunconfig
 	rmdir $(DESTDIR)$(datadir)/$(APP)
 

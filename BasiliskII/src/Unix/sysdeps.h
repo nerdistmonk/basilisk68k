@@ -83,12 +83,6 @@
 # define ROM_IS_WRITE_PROTECTED 1
 #endif
 
-/* Direct Addressing requires Video on SEGV signals in plain X11 mode */
-#if DIRECT_ADDRESSING && (!ENABLE_VOSF && !USE_SDL_VIDEO)
-# undef  ENABLE_VOSF
-# define ENABLE_VOSF 1
-#endif
-
 /* ExtFS is supported */
 #define SUPPORTS_EXTFS 1
 
@@ -280,25 +274,6 @@ static inline int spin_trylock(spinlock_t *lock)
 {
 	return 1;
 }
-#endif
-
-/* X11 display fast locks */
-#ifdef HAVE_SPINLOCKS
-#define X11_LOCK_TYPE spinlock_t
-#define X11_LOCK_INIT SPIN_LOCK_UNLOCKED
-#define XDisplayLock() spin_lock(&x_display_lock)
-#define XDisplayUnlock() spin_unlock(&x_display_lock)
-#elif defined(HAVE_PTHREADS)
-#define X11_LOCK_TYPE pthread_mutex_t
-#define X11_LOCK_INIT PTHREAD_MUTEX_INITIALIZER
-#define XDisplayLock() pthread_mutex_lock(&x_display_lock);
-#define XDisplayUnlock() pthread_mutex_unlock(&x_display_lock);
-#else
-#define XDisplayLock()
-#define XDisplayUnlock()
-#endif
-#ifdef X11_LOCK_TYPE
-extern X11_LOCK_TYPE x_display_lock;
 #endif
 
 #ifdef HAVE_PTHREADS

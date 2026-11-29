@@ -30,10 +30,6 @@
 # include "my_sdl.h"
 #endif
 
-#ifndef USE_SDL_VIDEO
-# include <X11/Xlib.h>
-#endif
-
 #ifdef HAVE_PTHREADS
 # include <pthread.h>
 #endif
@@ -52,11 +48,6 @@
 #  define ENABLE_GTK_3_22
 #  include "color_scheme.h"
 # endif
-#endif
-
-#ifdef ENABLE_XF86_DGA
-# include <X11/Xutil.h>
-# include <X11/extensions/Xxf86dga.h>
 #endif
 
 #include <string>
@@ -111,14 +102,6 @@ bool TwentyFourBitAddressing;
 
 
 // Global variables
-#ifndef USE_SDL_VIDEO
-extern char *x_display_name;						// X11 display name
-extern Display *x_display;							// X11 display handle
-#ifdef X11_LOCK_TYPE
-X11_LOCK_TYPE x_display_lock = X11_LOCK_INIT;		// X11 display lock
-#endif
-#endif
-
 static uint8 last_xpram[XPRAM_SIZE];				// Buffer for monitoring XPRAM changes
 
 static int use_gui = -1;   							// Override prefs and show gui
@@ -347,7 +330,6 @@ static void usage(const char *prg_name)
 		"Usage: %s [OPTION...]\n"
 		"\nUnix options:\n"
 		"  --config FILE\n    read/write configuration from/to FILE\n"
-		"  --display STRING\n    X display to use\n"
 		"  --break ADDRESS\n    set ROM breakpoint in hexadecimal\n"
 		"  --loadbreak FILE\n    load breakpoint from FILE\n"
 		"  --rominfo\n    dump ROM information\n"
@@ -410,12 +392,6 @@ int main(int argc, char **argv)
 	for (int i=1; i<argc; i++) {
 		if (strcmp(argv[i], "--help") == 0) {
 			usage(argv[0]);
-#ifndef USE_SDL_VIDEO
-		} else if (strcmp(argv[i], "--display") == 0) {
-			i++; // don't remove the argument, gtk_init() needs it too
-			if (i < argc)
-				x_display_name = strdup(argv[i]);
-#endif
 		} else if (strcmp(argv[i], "--gui-connection") == 0) {
 			argv[i++] = NULL;
 			if (i < argc) {
@@ -512,22 +488,6 @@ int main(int argc, char **argv)
 			usage(argv[0]);
 		}
 	}
-
-#ifndef USE_SDL_VIDEO
-	// Open display
-	x_display = XOpenDisplay(x_display_name);
-	if (x_display == NULL) {
-		char str[256];
-		sprintf(str, GetString(STR_NO_XSERVER_ERR), XDisplayName(x_display_name));
-		ErrorAlert(str);
-		QuitEmulator();
-	}
-
-#if defined(ENABLE_XF86_DGA) && !defined(ENABLE_MON)
-	// Fork out, so we can return from fullscreen mode when things get ugly
-	XF86DGAForkApp(DefaultScreen(x_display));
-#endif
-#endif
 
 #ifdef USE_SDL
 	// Initialize SDL system
@@ -877,12 +837,6 @@ void QuitEmulator(void)
 	// Exit preferences
 	PrefsExit();
 
-	// Close X11 server connection
-#ifndef USE_SDL_VIDEO
-	if (x_display)
-		XCloseDisplay(x_display);
-#endif
-
 	// Notify GUI we are about to leave
 	if (gui_connection) {
 		if (rpc_method_invoke(gui_connection, RPC_METHOD_EXIT, RPC_TYPE_INVALID) == RPC_ERROR_NO_ERROR)
@@ -1203,12 +1157,6 @@ void ErrorAlert(const char *text)
 			return;
 	}
 #ifdef ENABLE_GTK
-#ifndef USE_SDL_VIDEO
-	if (x_display == NULL) {
-		printf(GetString(STR_SHELL_ERROR_PREFIX), text);
-		return;
-	}
-#endif
 	VideoQuitFullScreen();
 	display_alert(STR_ERROR_ALERT_TITLE, STR_GUI_ERROR_PREFIX, STR_QUIT_BUTTON, text);
 #else
@@ -1229,12 +1177,6 @@ void WarningAlert(const char *text)
 			return;
 	}
 #ifdef ENABLE_GTK
-#ifndef USE_SDL_VIDEO
-	if (x_display == NULL) {
-		printf(GetString(STR_SHELL_WARNING_PREFIX), text);
-		return;
-	}
-#endif
 	display_alert(STR_WARNING_ALERT_TITLE, STR_GUI_WARNING_PREFIX, STR_OK_BUTTON, text);
 #else
 	printf(GetString(STR_SHELL_WARNING_PREFIX), text);

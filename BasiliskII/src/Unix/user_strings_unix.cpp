@@ -34,9 +34,6 @@ user_string_def platform_strings[] = {
 	{STR_NO_XSERVER_ERR, "Cannot connect to X server '%s'."},
 	{STR_NO_XVISUAL_ERR, "Cannot obtain appropriate X visual."},
 	{STR_UNSUPP_DEPTH_ERR, "Unsupported color depth of screen."},
-	{STR_NO_FBDEVICE_FILE_ERR, "Cannot open frame buffer device specification file %s (%s)."},
-	{STR_FBDEV_NAME_ERR, "The %s frame buffer is not supported in %d bit mode."},
-	{STR_FBDEV_MMAP_ERR, "Cannot mmap() the frame buffer memory (%s)."},
 	{STR_VOSF_INIT_ERR, "Cannot initialize Video on SEGV signals."},
 	{STR_X_ICON_ATOM_ALLOC_ERR, "Failed to allocate X Atom. Icon will not be set."},
 	{STR_NO_DEV_ZERO_ERR, "Cannot open /dev/zero (%s)."},
@@ -69,8 +66,6 @@ user_string_def platform_strings[] = {
 	{STR_HELP_MENU_GTK, "/_Help"},
 	{STR_HELP_ITEM_ABOUT_GTK, "/Help/_About Basilisk II"},
 
-	{STR_FBDEV_NAME_CTRL, "Frame Buffer Name"},
-	{STR_FBDEVICE_FILE_CTRL, "Frame Buffer Spec File"},
 	{STR_DSPDEVICE_FILE_CTRL, "Audio Output Device"},
 	{STR_MIXERDEVICE_FILE_CTRL, "Audio Mixer Device"},
 

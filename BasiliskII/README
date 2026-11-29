@@ -159,14 +159,6 @@ screen <video mode>
         (8/15/24 bit) depends on the depth of the underlying X11 screen.
         "width" and "height" specify the maximum width/height to use.
         Saying "dga/0/0" means "complete screen".
-      dga/<frame buffer name>
-        [if Basilisk II was configured with --enable-fbdev-dga]
-        Full-screen display using the frame buffer device /dev/fb. The color
-        depth (8/15/24 bit) depends on the depth of the underlying X11 screen.
-        The "frame buffer name" is looked up in the "fbdevices" file (whose
-        path can be specified with the "fbdevicefile" prefs item) to determine
-        certain characteristics of the device (doing a "ls -l /dev/fb" should
-        tell you what your frame buffer name is).
 
 seriala <serial port description>
 
@@ -489,14 +481,6 @@ Unix:
     This table is read by default from /usr/local/share/BasiliskII/keycodes
     unless you specify a different file with the "keycodefile" item.
     A sample keycode file is included with Basilisk II.
-
-  fbdevicefile <fbdevices file path>
-
-    This option specifies the file that contains frame buffer device
-    specifications for the fbdev-DGA video mode (when Basilisk II was
-    configured with --enable-fbdev-dga). The default location of the file
-    is /usr/local/share/BasiliskII/fbdevices. A sample file is included
-    with Basilisk II.
 
   mousewheelmode <mode>
 

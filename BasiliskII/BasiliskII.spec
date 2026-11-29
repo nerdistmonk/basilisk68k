@@ -63,4 +63,3 @@ rm -rf ${RPM_BUILD_ROOT}
 %{_bindir}/BasiliskII
 %{_mandir}/man1/BasiliskII.1*
 %config %{_datadir}/BasiliskII/keycodes
-%config %{_datadir}/BasiliskII/fbdevices

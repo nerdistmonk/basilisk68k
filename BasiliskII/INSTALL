@@ -16,10 +16,9 @@ ROM files. No, I won't send you one.
 Basilisk II has additional requirements:
 
   You need a "make" utility with the VPATH feature (e.g. GNU make). Video and
-  audio use SDL 2 by default (SDL 3 with --with-sdl3). If you build with
-  --disable-sdl-video, you need X11R6 instead. For serial, ethernet and audio
-  support, you need pthreads. To use the GUI preferences editor, you also need
-  GTK+ 2 or 3. You need glibc 2.0 or better.
+  audio use SDL 3. Configure requires SDL 3.0 or newer (pkg-config module
+  sdl3). For serial, ethernet and audio support, you need pthreads. To use the
+  GUI preferences editor, you also need GTK+ 3. You need glibc 2.0 or better.
 
 Installation
 ------------

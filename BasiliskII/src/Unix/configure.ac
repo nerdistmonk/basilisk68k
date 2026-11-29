@@ -19,16 +19,13 @@ ulimit -c 0
 AC_ARG_ENABLE(standalone-gui,[  --enable-standalone-gui enable a standalone GUI prefs editor [default=no]], [WANT_STANDALONE_GUI=$enableval], [WANT_STANDALONE_GUI=no])
 
 dnl Video options.
-AC_ARG_ENABLE(xf86-dga,      [  --enable-xf86-dga       use the XFree86 DGA extension [default=yes]], [WANT_XF86_DGA=$enableval], [WANT_XF86_DGA=yes])
-AC_ARG_ENABLE(xf86-vidmode,  [  --enable-xf86-vidmode   use the XFree86 VidMode extension [default=yes]], [WANT_XF86_VIDMODE=$enableval], [WANT_XF86_VIDMODE=yes])
-AC_ARG_ENABLE(fbdev-dga,     [  --enable-fbdev-dga      use direct frame buffer access via /dev/fb [default=yes]], [WANT_FBDEV_DGA=$enableval], [WANT_FBDEV_DGA=yes])
 AC_ARG_ENABLE(vosf,          [  --enable-vosf           enable video on SEGV signals [default=no]], [WANT_VOSF=$enableval], [WANT_VOSF=no])
 
 dnl SDL options.
 AC_ARG_ENABLE(sdl-static,    [  --enable-sdl-static     use SDL static libraries for linking [default=no]], [WANT_SDL_STATIC=$enableval], [WANT_SDL_STATIC=no])
-AC_ARG_ENABLE(sdl-video,     [  --enable-sdl-video      use SDL for video graphics [default=no]], [WANT_SDL_VIDEO=$enableval], [WANT_SDL_VIDEO=yes])
 AC_ARG_ENABLE(sdl-audio,     [  --enable-sdl-audio      use SDL for audio [default=no]], [WANT_SDL_AUDIO=$enableval], [WANT_SDL_AUDIO=yes])
-AC_ARG_WITH(sdl1,            [  --with-sdl1             use SDL 1.x, rather than SDL 3.x [default=no]], [WANT_SDL_VERSION_MAJOR=1], [])
+AC_ARG_WITH(sdl1,            [],
+  [AC_MSG_ERROR([SDL 1.x support was removed; SDL 3.x is the only supported version])], [])
 AC_ARG_WITH(sdl3,            [  --with-sdl3             use SDL 3.x [default=no]], [WANT_SDL_VERSION_MAJOR=3], [])
 
 dnl JIT compiler options.
@@ -232,67 +229,29 @@ AC_CHECK_LIB(rt, shm_open)
 AC_CHECK_LIB(m, cos)
 
 dnl Do we need SDL?
-WANT_SDL=no
-if [[ "x$WANT_SDL_VIDEO" = "xyes" ]]; then
-  WANT_SDL=yes
-  WANT_XF86_DGA=no
-  WANT_XF86_VIDMODE=no
-  WANT_FBDEV_DGA=no
-  SDL_SUPPORT="$SDL_SUPPORT video"
-fi
+WANT_SDL=yes
+SDL_SUPPORT="video"
 if [[ "x$WANT_SDL_AUDIO" = "xyes" ]]; then
-  WANT_SDL=yes
   SDL_SUPPORT="$SDL_SUPPORT audio"
 fi
 if [[ "x$WANT_SDL" = "xyes" ]]; then
-  TEMP_WANT_SDL_VERSION_MAJOR=$WANT_SDL_VERSION_MAJOR
-  if [[ "x$TEMP_WANT_SDL_VERSION_MAJOR" = "x" ]]; then
-    TEMP_WANT_SDL_VERSION_MAJOR=3
-  fi
+  WANT_SDL_VERSION_MAJOR=3
 
   dnl use PKG_PROG_PKG_CONFIG to declare PKG_CONFIG variables.  Otherwise,
-  dnl PKG_* macros may fail, without much explanation.  The lack of this
-  dnl was causing --with-sdl1 to fail, as SDL 1.x could not be detected,
-  dnl as the 2nd call to PKG_CHECK_MODULES would fail, as $PKG_CONFIG
-  dnl never got defined (bizarrely-enough).  -- dludwig@pobox.com
+  dnl PKG_* macros may fail, without much explanation.
   PKG_PROG_PKG_CONFIG
 
-  if [[ "x$TEMP_WANT_SDL_VERSION_MAJOR" = "x3" ]]; then
-    PKG_CHECK_MODULES([sdl3], [sdl3 >= 3.0], [
-      CFLAGS="$CFLAGS $sdl3_CFLAGS"
-      CXXFLAGS="$CXXFLAGS $sdl3_CFLAGS"
-      LIBS="$LIBS $sdl3_LIBS"
-      AC_DEFINE([USE_SDL3], [1], [Use SDL3])
-      WANT_SDL_VERSION_MAJOR=3
-    ], [
-      TEMP_WANT_SDL_VERSION_MAJOR=1
-    ])
-  fi
-  if [[ "x$TEMP_WANT_SDL_VERSION_MAJOR" = "x1" ]]; then
-    PKG_CHECK_MODULES([sdl], [sdl >= 1.2], [
-      CFLAGS="$CFLAGS $sdl_CFLAGS"
-      CXXFLAGS="$CXXFLAGS $sdl_CFLAGS"
-      LIBS="$LIBS $sdl_LIBS"
-      WANT_SDL_VERSION_MAJOR=1
-    ], [
-      WANT_SDL=no
-      WANT_SDL_VERSION_MAJOR=
-    ])
-  fi
+  PKG_CHECK_MODULES([sdl3], [sdl3 >= 3.0], [
+    CFLAGS="$CFLAGS $sdl3_CFLAGS"
+    CXXFLAGS="$CXXFLAGS $sdl3_CFLAGS"
+    LIBS="$LIBS $sdl3_LIBS"
+    AC_DEFINE([USE_SDL3], [1], [Use SDL3])
+  ], [
+    AC_MSG_ERROR([SDL 3.0 or newer is required (pkg-config module sdl3)])
+  ])
   SDL_SUPPORT=`echo "$SDL_SUPPORT" | sed -e "s/^ //"`
 else
   SDL_SUPPORT="none"
-fi
-
-dnl We need X11, if not using SDL.
-if [[ "x$WANT_SDL_VIDEO" = "xno" ]]; then
-  AC_PATH_XTRA
-  if [[ "x$no_x" = "xyes" ]]; then
-    AC_MSG_ERROR([You need X11 to run Basilisk II.])
-  fi
-  CFLAGS="$CFLAGS $X_CFLAGS"
-  CXXFLAGS="$CXXFLAGS $X_CFLAGS"
-  LIBS="$LIBS $X_PRE_LIBS $X_LIBS -lX11 -lXext $X_EXTRA_LIBS"
 fi
 
 dnl BINCUE
@@ -346,35 +305,6 @@ AC_CHECK_FUNCS(sem_init, , [
     SEMSRC=posix_sem.cpp
   fi
 ])
-
-dnl We use DGA (XFree86 or fbdev) if possible.
-if [[ "x$WANT_XF86_DGA" = "xyes" ]]; then
-  AC_CHECK_LIB(Xxf86dga, XF86DGAQueryExtension, [
-    AC_DEFINE(ENABLE_XF86_DGA, 1, [Define if using XFree86 DGA extension.])
-    LIBS="$LIBS -lXxf86dga"
-    if [[ "x$WANT_FBDEV_DGA" = "xyes" ]]; then
-      AC_MSG_WARN([Cannot have both --enable-xf86-dga and --enable-fbdev-dga, ignoring --enable-fbdev-dga.])
-      WANT_FBDEV_DGA=no
-    fi
-  ], [
-    AC_MSG_WARN([Could not find XFree86 DGA extension, ignoring --enable-xf86-dga.])
-    WANT_XF86_DGA=no
-  ])
-fi
-if [[ "x$WANT_FBDEV_DGA" = "xyes" ]]; then
-  AC_DEFINE(ENABLE_FBDEV_DGA, 1, [Define if using DGA with framebuffer device.])
-fi
-
-dnl We use XFree86 VidMode if possible.
-if [[ "x$WANT_XF86_VIDMODE" = "xyes" ]]; then
-  AC_CHECK_LIB(Xxf86vm, XF86VidModeQueryExtension, [
-    AC_DEFINE(ENABLE_XF86_VIDMODE, 1, [Define if using XFree86 DGA extension.])
-    LIBS="$LIBS -lXxf86vm"
-  ], [
-    AC_MSG_WARN([Could not find XFree86 VidMode extension, ignoring --enable-xf86-vidmode.])
-    WANT_XF86_VIDMODE=no
-  ])
-fi
 
 # Check for pkg-config macro, thanks to rdiez
 m4_ifndef([PKG_PROG_PKG_CONFIG], [m4_fatal(
@@ -591,19 +521,13 @@ dnl SDL overrides
 if [[ "x$WANT_SDL" = "xyes" ]]; then
   AC_DEFINE(USE_SDL, 1, [Define to enable SDL support])
 fi
-if [[ "x$WANT_SDL_VIDEO" = "xyes" ]]; then
-  AC_DEFINE(USE_SDL_VIDEO, 1, [Define to enable SDL video graphics support])
-  VIDEOSRCS="../SDL/video_sdl.cpp ../SDL/video_sdl3.cpp "
-  KEYCODES="../SDL/keycodes"
-  EXTRASYSSRCS="$EXTRASYSSRCS ../dummy/clip_dummy.cpp"
-else
-  VIDEOSRCS="video_x.cpp"
-  KEYCODES="keycodes"
-  EXTRASYSSRCS="$EXTRASYSSRCS clip_unix.cpp"
-fi
+AC_DEFINE(USE_SDL_VIDEO, 1, [Define to enable SDL video graphics support])
+VIDEOSRCS="../SDL/video_sdl3.cpp"
+KEYCODES="../SDL/keycodes"
+EXTRASYSSRCS="$EXTRASYSSRCS ../dummy/clip_dummy.cpp"
 if [[ "x$WANT_SDL_AUDIO" = "xyes" ]]; then
   AC_DEFINE(USE_SDL_AUDIO, 1, [Define to enable SDL audio support])
-  AUDIOSRC="../SDL/audio_sdl.cpp ../SDL/audio_sdl3.cpp"
+  AUDIOSRC="../SDL/audio_sdl3.cpp"
 fi
 
 dnl BINCUE overrides
@@ -1428,9 +1352,6 @@ echo SDL major-version ...................... : $WANT_SDL_VERSION_MAJOR
 echo BINCUE support ......................... : $have_bincue
 echo LIBVHD support ......................... : $have_libvhd
 echo VDE support ............................ : $have_vdeplug
-echo XFree86 DGA support .................... : $WANT_XF86_DGA
-echo XFree86 VidMode support ................ : $WANT_XF86_VIDMODE
-echo fbdev DGA support ...................... : $WANT_FBDEV_DGA
 echo Enable video on SEGV signals ........... : $WANT_VOSF
 echo ESD sound support ...................... : $WANT_ESD
 echo GTK user interface ..................... : $WANT_GTK

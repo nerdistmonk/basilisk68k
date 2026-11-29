@@ -305,29 +305,6 @@ static void Blit_Copy_Raw(uint8 * dest, const uint8 * source, uint32 length)
 #define FB_DEPTH 24
 #include "video_blit.h"
 
-#if !(REAL_ADDRESSING || DIRECT_ADDRESSING || USE_SDL_VIDEO)
-/* -------------------------------------------------------------------------- */
-/* --- 1-bit indexed to 8-bit color mode conversion                       --- */
-/* -------------------------------------------------------------------------- */
-
-#define CONVERT_BW(byte) (byte)==1?0:255
-static void Blit_Expand_1_To_8_Color(uint8 * dest, const uint8 * p, uint32 length)
-{
-	uint8 *q = (uint8 *)dest;
-	for (uint32 i=0; i<length; i++) {
-		uint8 c = *p++;
-		*q++ = CONVERT_BW(c >> 7);
-		*q++ = CONVERT_BW((c >> 6) & 1);
-		*q++ = CONVERT_BW((c >> 5) & 1);
-		*q++ = CONVERT_BW((c >> 4) & 1);
-		*q++ = CONVERT_BW((c >> 3) & 1);
-		*q++ = CONVERT_BW((c >> 2) & 1);
-		*q++ = CONVERT_BW((c >> 1) & 1);
-		*q++ = CONVERT_BW(c & 1);
-	}
-}
-#endif
-
 /* -------------------------------------------------------------------------- */
 /* --- 1/2/4-bit indexed to 8-bit mode conversion                         --- */
 /* -------------------------------------------------------------------------- */

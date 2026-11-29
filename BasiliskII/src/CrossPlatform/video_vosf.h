@@ -21,7 +21,7 @@
 #ifndef VIDEO_VOSF_H
 #define VIDEO_VOSF_H
 
-// Note: this file must be #include'd only in video_x.cpp
+// Note: this file must be #include'd only in video_sdl3.cpp
 #ifdef ENABLE_VOSF
 
 #include "sigsegv.h"
@@ -33,11 +33,10 @@ extern void update_sdl_video(SDL_Surface *screen, Sint32 x, Sint32 y, Sint32 w, 
 extern void update_sdl_video(SDL_Surface *screen, int numrects, SDL_Rect *rects);
 #endif
 
-// Glue for SDL and X11 support
+// Glue for SDL support
 #ifdef TEST_VOSF_PERFORMANCE
 #define MONITOR_INIT			/* nothing */
 #else
-#ifdef USE_SDL_VIDEO
 #define MONITOR_INIT			SDL_monitor_desc &monitor
 #define VIDEO_DRV_WIN_INIT		driver_base *drv
 #define VIDEO_DRV_DGA_INIT		driver_base *drv
@@ -51,21 +50,6 @@ extern void update_sdl_video(SDL_Surface *screen, int numrects, SDL_Rect *rects)
 #define VIDEO_DRV_WIDTH			drv->s->w
 #define VIDEO_DRV_HEIGHT		drv->s->h
 #define VIDEO_DRV_ROW_BYTES		drv->s->pitch
-#else
-#define MONITOR_INIT			X11_monitor_desc &monitor
-#define VIDEO_DRV_WIN_INIT		driver_window *drv
-#define VIDEO_DRV_DGA_INIT		driver_dga *drv
-#define VIDEO_DRV_WINDOW		drv->w
-#define VIDEO_DRV_GC			drv->gc
-#define VIDEO_DRV_IMAGE			drv->img
-#define VIDEO_DRV_HAVE_SHM		drv->have_shm
-#define VIDEO_DRV_LOCK_PIXELS	/* nothing */
-#define VIDEO_DRV_UNLOCK_PIXELS	/* nothing */
-#define VIDEO_DRV_DEPTH			VIDEO_DRV_IMAGE->depth
-#define VIDEO_DRV_WIDTH			VIDEO_DRV_IMAGE->width
-#define VIDEO_DRV_HEIGHT		VIDEO_DRV_IMAGE->height
-#define VIDEO_DRV_ROW_BYTES		VIDEO_DRV_IMAGE->bytes_per_line
-#endif
 #endif
 
 // Prototypes
@@ -502,14 +486,7 @@ static void update_display_window_vosf(VIDEO_DRV_WIN_INIT)
 		}
 		VIDEO_DRV_UNLOCK_PIXELS;
 
-#ifdef USE_SDL_VIDEO
 		update_sdl_video(drv->s, 0, y1, VIDEO_MODE_X, height);
-#else
-		if (VIDEO_DRV_HAVE_SHM)
-			XShmPutImage(x_display, VIDEO_DRV_WINDOW, VIDEO_DRV_GC, VIDEO_DRV_IMAGE, 0, y1, 0, y1, VIDEO_MODE_X, height, 0);
-		else
-			XPutImage(x_display, VIDEO_DRV_WINDOW, VIDEO_DRV_GC, VIDEO_DRV_IMAGE, 0, y1, 0, y1, VIDEO_MODE_X, height);
-#endif
 	}
 	mainBuffer.dirty = false;
 }
