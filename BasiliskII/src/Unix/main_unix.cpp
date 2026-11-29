@@ -620,6 +620,11 @@ int main(int argc, char **argv)
 	}
 	atexit(SDL_Quit);
 
+	// SDL's handlers only post a quit event the emulator never services,
+	// so restore default handling. ENABLE_MON reinstalls its SIGINT handler later.
+	signal(SIGINT, SIG_DFL);
+	signal(SIGTERM, SIG_DFL);
+
 #if SDL_PLATFORM_MACOS && SDL_VERSION_ATLEAST(2,0,0)
 	// On Mac OS X hosts, SDL2 will create its own menu bar.  This is mostly OK,
 	// except that it will also install keyboard shortcuts, such as Command + Q,
