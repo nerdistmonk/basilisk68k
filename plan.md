@@ -6,13 +6,20 @@ This is a rough draft. The order of steps reflects revisions made during plannin
 
 ## Status
 
-`origin/master` is at `25aca163`.
+`origin/master` is at `b6e9d13a`. The last code change is `25aca163`.
 
 - Done: steps 1 and 4.
 - In progress: step 6 (SDL3 backend).
 - Not started: steps 2, 3, 5, 7, 8 and 9.
 - Next by plan order: step 2. Confirm its design questions (see Open questions) before writing code.
-- The edits to this file are uncommitted. Commit only when asked.
+
+## Start here
+
+1. Repo: `/root/macinemu`. `origin` is `nerdistmonk/macinemu`. `upstream` is `kanjitalk755/macemu`, the original project, for reference only. Read this file, then run `git log --oneline -15`.
+2. Read the Working rules before doing anything.
+3. Build and test using the Handoff section.
+4. Before any step 2 code, ask the design questions one at a time (see Open questions).
+5. Optional history: session checkpoints are in `/root/.copilot/session-state/c03db64816e24d8c890163d53c59f59b/checkpoints/` (see `index.md`). A new session may not have them.
 
 ## Phase 1
 
@@ -27,11 +34,29 @@ This is a rough draft. The order of steps reflects revisions made during plannin
 4. **Make direct addressing the SheepShaver default.** Guest address 0 is mapped at a non-zero host offset, so the low-memory mapping needs neither root nor a file capability. This replaces the earlier `setcap` step. Real addressing stays available through `--enable-addressing=real`.
    *Done in `85901388`. Configure defaults to `direct`.*
 5. **Reach GTK3 config parity with GTK2.** Every setting in `prefs_editor_gtk.cpp` must be reachable in `prefs_editor_gtk3.cpp`. Parity tests must exist before step 7.
-   *Not started. Both `prefs_editor_gtk3.cpp` files exist, but no parity tests do.*
+   *Not started. BasiliskII's `prefs_editor_gtk3.cpp` exists. SheepShaver's is a symlink to it. No parity tests exist.*
 6. **Finish the SDL3 backend.** Complete `video_sdl3.cpp` and `audio_sdl3.cpp` and test them.
    *In progress. Both files are in `BasiliskII/src/SDL/` and build. Both emulators start under Xvfb. Key input and sound are not tested.*
 7. **Remove GTK2 and SDL2 code.** Do this only after steps 5 and 6 are done.
    *Not started.*
+
+## Phase 1 decisions
+
+The user made these decisions during the step 1 scope questions. They are implemented in `25aca163`.
+
+- Delete the MacOSX, Windows, BeOS and AmigaOS directories. Remove BSD and other non-Linux Unix branches. A non-Linux configure host gets `AC_MSG_ERROR`.
+- Clean vendored code too.
+- Sparsebundle: keep it and strip the macOS locking.
+- Native-68k: remove everywhere.
+- Remove SPARC, ia64, alpha, mips, s390 and hppa code.
+- Keycodes: remove the non-Linux sections.
+- Remove `HAVE_IPA`.
+- Delete `tests/`.
+- Remove the macOS JIT variants. Trim comments.
+- `BasiliskII/README`: restore the acknowledgements, alphabetical from Bassotto to Sliczniak. The Windows-contact paragraph stays removed.
+- Keep the Timothy J. Wood attribution at `sigsegv.cpp:7` as a credit.
+- Keep `build/` in `.gitignore`. Remove `DerivedData/` and the Xcode block.
+- Delete `powerrom_cpu/`, `SheepShaver/doc/BeOS/` and `freebsd-i386.ld`.
 
 ## Phase 2
 
@@ -42,6 +67,20 @@ This is a rough draft. The order of steps reflects revisions made during plannin
 
 9. **AU/X MMU support.** Depends only on Phase 1.
    *Not started.*
+
+## Working rules
+
+These come from the user's instructions. Follow them in every session.
+
+- Ask before any behaviour change. Use `ask_user`, one question per call, with the recommended option first.
+- Do not delegate work to sub-agents. Do the work directly.
+- Toolchain: GCC and CMake only. No Clang tooling (clang-format, clang-tidy).
+- Platform: Linux only. Do not add macOS or Windows code paths.
+- Do not add features the user did not request. State assumptions. If a design detail is unclear, ask instead of assuming. Avoid hardcoded control assignments in remapping features.
+- Confirm each bug at runtime (ASan/UBSan or gdb) before changing code.
+- Commit and push only on explicit instruction. The sandbox has no git identity. Use `git -c user.name=nerdistmonk -c user.email=<author email>`, where the email is that of commit `25aca163` (`git log -1 --format='%an <%ae>' 25aca163`). Add this trailer: `Co-authored-by: copilot-swe-agent[bot] <198982749+Copilot@users.noreply.github.com>`.
+- Close background processes cleanly. Stop emulators by literal PID. Do not use `pkill`, `killall`, or `kill $VAR`.
+- Run BasiliskII as a non-root user (`macemutest`). Its SCHED_FIFO tick thread fails as root.
 
 ## Known gaps
 
@@ -70,20 +109,45 @@ These changes build but are not verified at runtime:
   `cd SheepShaver/src/Unix && ./autogen.sh && PKG_CONFIG_PATH=/opt/sdl3/lib/pkgconfig ./configure --with-sdl3 && make clean && make -j4`
 - A clean build should show 0 errors and 0 undefined references.
 - BasiliskII fails as root because its SCHED_FIFO tick thread cannot start. Run it as a non-root user.
-- Run tests under Xvfb. Stop emulator processes by PID.
-- Test media is outside the repo. The SheepShaver ROM is `/home/macemutest/roms/mac_oldworld_rom4mb.rom`. The Mac OS 7.6.1 HDD image is `/home/macemutest/ss-hdd/macos9.img`, which boots to the desktop.
+- Run tests under Xvfb on `:99`. Start Xvfb first. Stop emulator processes by literal PID.
+- Test user `macemutest`, home `/home/macemutest`. Run the emulators from its home with `runuser -u macemutest -- env HOME=/home/macemutest DISPLAY=:99 timeout N <binary>`.
+- Binaries: `BasiliskII/src/Unix/BasiliskII` and `SheepShaver/src/Unix/SheepShaver`.
+- SheepShaver prefs: `/home/macemutest/ss-home/.config/SheepShaver/prefs`. They set the Old World ROM, `/home/macemutest/ss-hdd/macos9.img` as the disk, 64 MB RAM, `nogui`, `nosound`, `nonet`, `jit false` and `bootdriver -62`.
+- ROMs: `/home/macemutest/roms/mac_oldworld_rom4mb.rom` (Old World) and `/home/macemutest/roms/newworld86.rom` (NewWorld, for the 8.6 test).
+- Mac OS 7.6.1 HDD: `/home/macemutest/ss-hdd/macos9.img`. The user supplied it.
+- Outside the repo, under `/root`: `/root/baseline-src` (pristine pre-Phase-1 tree, for diffs), `/root/macos7-work/macos7-disk.img` (System 7 image), and `/root/rom-work/` (Mac OS 8.6 media, logs and screenshots).
+- Sandbox test results are not the user's results. The user tests on a different machine.
+- Full GUI testing needs both Xorg and Wayland (sway). PipeWire is the preferred sound system. So far only Xvfb has been used.
 
 ### Verified
 
 - Both emulators build with GCC and SDL3.
 - Both start under Xvfb as a non-root user. BasiliskII ran 40 s and SheepShaver ran 120 s without crashing.
 - Both GTK3 config windows open under Xvfb.
-- Mac OS 7.6.1 boots in SheepShaver with the Old World ROM.
+- Mac OS 7.6.1 boots to the desktop in SheepShaver with the Old World ROM. The user reported this. I have not confirmed it myself.
 
 ### Not verified
 
 - Key and mouse input, sound, and display output in a full run.
 - Anything listed under Known gaps.
+
+### Repo notes
+
+- 82 files in `SheepShaver/src/` are git symlinks into `BasiliskII/src/`. Examples: `SDL`, `CrossPlatform/sigsegv.{h,cpp}`, `slirp`, `Unix/keycodes`, `Unix/prefs_editor_gtk3.cpp`, `Unix/tinyxml2.{h,cpp}`, `Unix/sshpty.{c,h}` and `Unix/disk_sparsebundle.cpp`. Edit only the BasiliskII copy.
+- `configure` and `Makefile` are gitignored and generated. Regenerate them with `autogen.sh`.
+- `g_resource.cpp` is generated by `glib-compile-resources` (`BasiliskII/src/Unix/Makefile.in:258`). Do not edit it.
+- The Makefiles do not track header dependencies. Run `make clean` after header changes. An empty link log with exit code 0 can mean make skipped the relink. Check the binary's mtime.
+- `./configure --with-sdl3` exits 0 when SDL3 is missing. Always set `PKG_CONFIG_PATH`, or the link fails with undefined SDL3 symbols.
+- Line endings: `tinyxml2.cpp` is CRLF and `tinyxml2.h` is LF.
+- `BasiliskII/README` is now UTF-8. The baseline is ISO-8859-1 (`é` is `0xE9`). The file tools cannot write latin-1, so restoring the baseline encoding needs another method.
+
+### Mac OS 8.6 (parked)
+
+- Media: `/root/rom-work/macos86.7z`, joined from the two downloaded WinWorld chunks. The ISO is extracted under `/root/rom-work/macos86/`.
+- Old World ROM: the CD does not boot. It stops with a `?` floppy and `bootdriver -62`. Log: `/root/rom-work/oldworld-cd.log`.
+- NewWorld ROM: the boot stalls at the Happy Mac. Logs: `/root/rom-work/run-newworld.log`. Screenshots: `/root/rom-work/ss-nw-86-*.png`.
+- BasiliskII route (fresh HDD, install from a System 7 rescue disk): failed.
+- The user suspects 8.6 needs a NewWorld ROM. This is unresolved.
 
 ## Open questions
 
