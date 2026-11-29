@@ -199,42 +199,11 @@ ether <ethernet card description>
   handle incoming packets.
 
   Linux:
-    The "ethernet card description" is the name of an Ethernet interface.
-    There are four approaches to networking with Basilisk II:
+    The "ethernet card description" selects how Basilisk II connects to the
+    network.
+    There are three approaches to networking with Basilisk II:
 
-      1. Direct access to an Ethernet card via the "sheep_net" kernel module.
-         The "ethernet card description" must be the name of a real Ethernet
-         card, e.g. "eth0".
-
-         The sheep_net module is included in the Basilisk II source
-         distribution in the directory "src/Unix/Linux/NetDriver". You have
-         to compile and install the module yourself:
-
-           $ su
-           [enter root password]
-           # make
-           # make dev
-           [this will create a /dev/sheep_net device node; you should give
-            appropriate access rights to the user(s) running Basilisk II]
-           # insmod sheep_net.o
-
-         If you copy the sheep_net.o module to a place where it can be found
-         by the kernel module loader ("/lib/modules/<version>/kernel/drivers/net"
-         for 2.4 kernels) and add the line
-
-           alias char-major-10-198 sheep_net
-
-         to "/etc/modules.conf", the kernel should be able to load the module
-         automatically when Basilisk II is started.
-
-         The sheep_net module will allow you to run all networking protocols
-         under MacOS (TCP/IP, AppleTalk, IPX etc.) but there is no connection
-         between Linux networking and MacOS networking. MacOS will only be
-         able to talk to other machines on the Ethernet, but not to other
-         networks that your Linux box routes (e.g. a second Ethernet or a PPP
-         connection to the Internet).
-
-      2. Putting Basilisk II on a virtual Ethernet via the "ethertap" device.
+      1. Putting Basilisk II on a virtual Ethernet via the "ethertap" device.
          In this case, the "ethernet card description" must be the name
          of an ethertap interface, e.g. "tap0". It also requires that you
          configure your kernel to enable routing and ethertap support:
@@ -270,7 +239,7 @@ ether <ethernet card description>
          your network administrator about the nets and zones you can use
          (instead of the ones given in the example above).
 
-      3. Access the network through a "tuntap" interface.
+      2. Access the network through a "tuntap" interface.
          The "ethernet card description" must be set to "tun".
 
          TUN/TAP provides packet reception and transmission for user
@@ -317,7 +286,7 @@ ether <ethernet card description>
            # ifconfig tun0 up
            # brctl addif bridge1 tun0
 
-      4. Access the network through the user mode network stack.
+      3. Access the network through the user mode network stack.
          (the code and this documentation come from QEMU)
 
          By setting the "ethernet card description" to "slirp",

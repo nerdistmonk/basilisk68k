@@ -88,7 +88,6 @@ using std::map;
 
 // Ethernet device types
 enum {
-	NET_IF_SHEEPNET,
 	NET_IF_ETHERTAP,
 	NET_IF_TUNTAP,
 	NET_IF_SLIRP,
@@ -102,7 +101,7 @@ static const char ETHERCONFIG_FILE_NAME[] = DATADIR "/tunconfig";
 #endif
 
 // Global variables
-static int fd = -1;							// fd of sheep_net device
+static int fd = -1;							// fd of Ethernet device
 static pthread_t ether_thread;				// Packet reception thread
 static pthread_attr_t ether_thread_attr;	// Packet reception thread attributes
 static bool thread_active = false;			// Flag: Packet reception thread installed
@@ -266,8 +265,8 @@ bool ether_init(void)
 	}
 #endif
 	else {
-		net_if_type = NET_IF_SHEEPNET;
-		printf("selected Ethernet device type sheep_net\n");
+		printf("WARNING: Unknown Ethernet device type %s, Ethernet disabled\n", name);
+		return false;
 	}
 
 	// Don't raise SIGPIPE, let errno be set to EPIPE
@@ -308,7 +307,7 @@ bool ether_init(void)
 	}
 #endif
 
-	// Open sheep_net or ethertap or TUN/TAP device
+	// Open ethertap or TUN/TAP device
 	char dev_name[16];
 	switch (net_if_type) {
 	case NET_IF_ETHERTAP:
@@ -316,9 +315,6 @@ bool ether_init(void)
 		break;
 	case NET_IF_TUNTAP:
 		strcpy(dev_name, "/dev/net/tun");
-		break;
-	case NET_IF_SHEEPNET:
-		strcpy(dev_name, "/dev/sheep_net");
 		break;
 	}
 
@@ -352,7 +348,7 @@ bool ether_init(void)
 	if (net_if_type != NET_IF_SLIRP && net_if_type != NET_IF_VDE) {
 		fd = open(dev_name, O_RDWR);
 		if (fd < 0) {
-			sprintf(str, GetString(STR_NO_SHEEP_NET_DRIVER_WARN), dev_name, strerror(errno));
+			sprintf(str, GetString(STR_NO_ETHER_DEVICE_WARN), dev_name, strerror(errno));
 			WarningAlert(str);
 			goto open_error;
 		}
@@ -366,7 +362,7 @@ bool ether_init(void)
 		ifr.ifr_flags = IFF_TAP | IFF_NO_PI;
 		strcpy(ifr.ifr_name, "tun%d");
 		if (ioctl(fd, TUNSETIFF, (void *) &ifr) != 0) {
-			sprintf(str, GetString(STR_SHEEP_NET_ATTACH_WARN), strerror(errno));
+			sprintf(str, GetString(STR_ETHER_ATTACH_WARN), strerror(errno));
 			WarningAlert(str);
 			goto open_error;
 		}
@@ -392,15 +388,6 @@ bool ether_init(void)
 	}
 #endif
 
-#if defined(__linux__)
-	// Attach sheep_net to selected Ethernet card
-	if (net_if_type == NET_IF_SHEEPNET && ioctl(fd, SIOCSIFLINK, name) < 0) {
-		sprintf(str, GetString(STR_SHEEP_NET_ATTACH_WARN), strerror(errno));
-		WarningAlert(str);
-		goto open_error;
-	}
-#endif
-
 	// Set nonblocking I/O
 	val = fcntl(fd, F_GETFL, 0);
 	if (val < 0 || fcntl(fd, F_SETFL, val | O_NONBLOCK) < 0) {
@@ -418,26 +405,27 @@ bool ether_init(void)
 		ether_addr[3] = p >> 16;
 		ether_addr[4] = p >> 8;
 		ether_addr[5] = p;
+	}
 #ifdef HAVE_SLIRP
-	} else if (net_if_type == NET_IF_SLIRP) {
+	else if (net_if_type == NET_IF_SLIRP) {
 		ether_addr[0] = 0x52;
 		ether_addr[1] = 0x54;
 		ether_addr[2] = 0x00;
 		ether_addr[3] = 0x12;
 		ether_addr[4] = 0x34;
 		ether_addr[5] = 0x56;
+	}
 #endif
 #ifdef HAVE_LIBVDEPLUG
-	} else if (net_if_type == NET_IF_VDE) {
+	else if (net_if_type == NET_IF_VDE) {
 		ether_addr[0] = 0x52;
 		ether_addr[1] = 0x54;
 		ether_addr[2] = 0x00;
 		ether_addr[3] = 0x12;
 		ether_addr[4] = 0x34;
 		ether_addr[5] = 0x56;
+	}
 #endif
-	} else
-		ioctl(fd, SIOCGIFADDR, ether_addr);
 	D(bug("Ethernet address %02x %02x %02x %02x %02x %02x\n", ether_addr[0], ether_addr[1], ether_addr[2], ether_addr[3], ether_addr[4], ether_addr[5]));
 
 	// Start packet reception thread
@@ -487,7 +475,7 @@ void ether_exit(void)
 	if (net_if_name)
 		free(net_if_name);
 
-	// Close sheep_net device
+	// Close Ethernet device
 	if (fd > 0)
 		close(fd);
 	fd = -1;
@@ -613,15 +601,8 @@ static int16 ether_do_add_multicast(uint8 *addr)
 {
 	switch (net_if_type) {
 	case NET_IF_ETHERTAP:
-	case NET_IF_SHEEPNET:
-		if (ioctl(fd, SIOCADDMULTI, addr) < 0) {
+		if (ioctl(fd, SIOCADDMULTI, addr) < 0)
 			D(bug("WARNING: Couldn't enable multicast address\n"));
-			if (net_if_type == NET_IF_ETHERTAP) {
-				return noErr;
-			} else {
-				return eMultiErr;
-			}
-		}
 		return noErr;
 	default:
 		return noErr;
@@ -637,7 +618,6 @@ static int16 ether_do_del_multicast(uint8 *addr)
 {
 	switch (net_if_type) {
 	case NET_IF_ETHERTAP:
-	case NET_IF_SHEEPNET:
 		if (ioctl(fd, SIOCDELMULTI, addr) < 0) {
 			D(bug("WARNING: Couldn't disable multicast address\n"));
 			return eMultiErr;
@@ -920,7 +900,7 @@ void ether_do_interrupt(void)
 			} else
 #endif
 			{
-				// Read packet from sheep_net device
+				// Read packet from Ethernet device
 #if defined(__linux__)
 				length = read(fd, Mac2HostAddr(packet), net_if_type == NET_IF_ETHERTAP ? 1516 : 1514);
 #else

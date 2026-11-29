@@ -30,9 +30,9 @@ Installation
     make            [or "gmake" if you have GNU make and "make" fails]
     make install    [optionally]
 
-  To use Ethernet networking under Linux, you either have to configure your
-  kernel for ethertap support or make and install the "sheep_net" driver
-  (this is explained in the README file, at the description of the "ether"
+  To use Ethernet networking under Linux, your kernel needs ethertap or TUN/TAP
+  support, or you can use "slirp", which needs no kernel support (this is
+  explained in the README file, at the description of the "ether"
   preferences item).
 
 The ROM file has to be named "ROM" and put in the same directory as the

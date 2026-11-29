@@ -1322,7 +1322,7 @@ static GList *add_ether_names (void)
 {
 	GList *glist = NULL;
 
-	// Get list of all Ethernet interfaces
+	// Get list of ethertap interfaces
 	int s = socket(PF_INET, SOCK_DGRAM, 0);
 	if (s >= 0) {
 		char inbuf[8192];
@@ -1333,7 +1333,7 @@ static GList *add_ether_names (void)
 			struct ifreq req, *ifr = ifc.ifc_req;
 			for (int i=0; i<ifc.ifc_len; i+=sizeof(ifreq), ifr++) {
 				req = *ifr;
-				if (ioctl(s, SIOCGIFHWADDR, &req) == 0 && req.ifr_hwaddr.sa_family == ARPHRD_ETHER) {
+				if (ioctl(s, SIOCGIFHWADDR, &req) == 0 && req.ifr_hwaddr.sa_family == ARPHRD_ETHER && strncmp(ifr->ifr_name, "tap", 3) == 0) {
 					char *str = g_strdup(ifr->ifr_name);
 					glist = g_list_append(glist, str);
 				}
@@ -1493,6 +1493,8 @@ int main (int argc, char *argv[])
 {
 	// Read preferences
 	PrefsInit(0, argc, argv);
+	// GTK must be initialised before any widget is created
+	gtk_init(&argc, &argv);
 	// Show preferences editor
 	bool start = PrefsEditor();
 
@@ -1513,24 +1515,14 @@ int main (int argc, char *argv[])
 			g_free(str);
 		}
 
-		// Search and run the SheepShaver executable
+		// Run the BasiliskII executable from the same directory as the GUI
 		char *p;
 		strcpy(g_app_path, argv[0]);
-		if ((p = strstr(g_app_path, "SheepShaverGUI.app/Contents/MacOS")) != NULL) {
-			strcpy(p, "SheepShaver.app/Contents/MacOS/SheepShaver");
-			if (access(g_app_path, X_OK) < 0) {
-				char *str = g_strdup_printf(GetString(STR_NO_B2_EXE_FOUND), g_app_path, strerror(errno));
-				WarningAlert(str);
-				strcpy(g_app_path, "/Applications/SheepShaver.app/Contents/MacOS/SheepShaver");
-				g_free(str);
-			}
-		} else {
-			p = strrchr(g_app_path, '/');
-			p = p ? p + 1 : g_app_path;
-			strcpy(p, "SheepShaver");
-		}
+		p = strrchr(g_app_path, '/');
+		p = p ? p + 1 : g_app_path;
+		strcpy(p, "BasiliskII");
 
-		char *gui_connection_path = g_strdup_printf("/org/SheepShaver/GUI/%d", getpid());
+		char *gui_connection_path = g_strdup_printf("/org/BasiliskII/GUI/%d", getpid());
 		int pid = fork();
 		if (pid == 0) {
 			D(bug("Trying to execute %s\n", g_app_path));

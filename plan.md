@@ -4,7 +4,7 @@ BasiliskII (68k) is now the only emulator in this repo. It is Linux-only, built 
 
 ## Status
 
-`nerdistmonk/basilisk68k` master is at `9e0d344a`, and it is pushed. Uncommitted: the `adb.cpp` POWERPC block removal, the root `README.md` rewrite, and this `plan.md`.
+`nerdistmonk/basilisk68k` master is at `f86ccd6b`, and it is pushed. Uncommitted: the dead non-Linux branch removal in `xpram_unix.cpp`, and this `plan.md`.
 
 - Done: step 1 (non-Linux removal) and step 7 (SDL2/GTK2 removal, at the user's direction).
 - Dropped: step 2 (the SheepShaver merge). See "Step 2: dropped".
@@ -15,7 +15,7 @@ BasiliskII (68k) is now the only emulator in this repo. It is Linux-only, built 
 
 ## Start here
 
-1. Repo: `/root/macinemu`. The local directory keeps its old name. `origin` is `nerdistmonk/basilisk68k`. `upstream` is `kanjitalk755/macemu`, for reference only. Read this file, then run `git log --oneline -15`.
+1. Repo: `/root/basilisk68k`. `origin` is `nerdistmonk/basilisk68k`. `upstream` is `kanjitalk755/macemu`, for reference only. Read this file, then run `git log --oneline -15`.
 2. Read the Working rules before doing anything.
 3. Build and test using the Handoff section.
 4. Do not start merge work. Step 2 is cancelled.
@@ -34,7 +34,7 @@ BasiliskII (68k) is now the only emulator in this repo. It is Linux-only, built 
 5. **Reach GTK3 config parity with GTK2.** Every setting in the old `prefs_editor_gtk.cpp` must be reachable in `prefs_editor_gtk3.cpp`. Parity tests must exist before step 7.
    *Not verified. GTK2 was removed in `7f5b16f5` before this check, at the user's direction. The old file is in history: `git show d1ded420:BasiliskII/src/Unix/prefs_editor_gtk.cpp`. No parity tests exist.*
 6. **Finish the SDL3 backend.** Complete `video_sdl3.cpp` and `audio_sdl3.cpp` and test them.
-   *In progress. Both build. BasiliskII boots System 7 to the desktop under Xvfb with audio off. Key input, mouse and sound in a full run are not tested. This sandbox has no ALSA device. SDL1 support, the X11 video path, the fbdev pref and `--disable-sdl-video` are removed (uncommitted). SDL3 is the only video backend. `--with-sdl1` exits with an error. `--display` is gone from `--help`. `--disable-sdl-video` and `--enable-xf86-dga` are unknown options: configure warns and ignores them.*
+   *In progress. Both build. BasiliskII boots System 7 to the desktop under Xvfb with audio off. Key input, mouse and sound in a full run are not tested. This sandbox has no ALSA device. SDL1 support, the X11 video path, the fbdev pref and `--disable-sdl-video` are removed (committed in `9e0d344a`). SDL3 is the only video backend. `--with-sdl1` exits with an error. `--display` is gone from `--help`. `--disable-sdl-video` and `--enable-xf86-dga` are unknown options: configure warns and ignores them.*
 7. **Remove GTK2 and SDL2 code.** Originally gated on steps 5 and 6.
    *Done in `7f5b16f5`, at the user's direction. The gate was bypassed. Steps 5 and 6 are still open.*
 
@@ -68,7 +68,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Phase 2
 
-8. **Port the config GUI from GTK3 to SDL3 or Qt6.** Start only after the step 5 parity tests exist.
+8. **Port the config GUI from GTK3 to SDL3.** Chosen by the user over Qt6. Start only after the step 5 parity tests exist.
    *Not started.*
 
 ## Phase 3
@@ -101,8 +101,9 @@ These changes build but are not verified at runtime, or are not verified on this
 - cxmon: `main.cpp` lost an `#include <stdlib.h>` that was not verified. cxmon is used only by `--enable-jit-debug` (`BasiliskII/src/Unix/configure.ac:208`), not by the default build.
 - Keycodes: key input is not confirmed under SDL3. The SDL3 build uses `BasiliskII/src/SDL/keycodes`. The old `BasiliskII/src/Unix/keycodes` table was deleted with the X11 path.
 - Stale SDL2 wording, not changed: `BasiliskII/src/SDL/keycodes:356` ("cocoa (SDL2)"), `BasiliskII/src/SDL/prefs_sdl.cpp:2`, and `BasiliskII/src/SDL/video_sdl3.cpp:130` and `:563`. The SDL3 build also reports `VERSION_STRING` "Basilisk II V1.0 SDL2" (`BasiliskII/src/include/version.h:27`).
-- SheepShaver-named code left in BasiliskII, excluding license headers. Behaviour is involved, so see Open questions: the `.sheepshaver_nvram` file name (`BasiliskII/src/Unix/xpram_unix.cpp:87`), the SheepShaver GUI launch code and `/org/SheepShaver/GUI` path (`BasiliskII/src/Unix/prefs_editor_gtk3.cpp:1531-1548`), and a `"SheepShaver"` fake address string in `BasiliskII/src/Unix/Linux/NetDriver/sheep_net.c:271`.
-- Root `README.md` is now BasiliskII-only and SDL 3 (uncommitted). Its Raspberry Pi link points to a third-party fork, `vaccinemedia/macemu`, which was not checked.
+- SheepShaver-named comments remain in license headers and in `vm_alloc.cpp:40`, `sysdeps.h:214`, `prefs_unix.cpp:4,126` and `audio.cpp` (comments only, no behavior change). The `"SheepShaver"` fake address string was in `sheep_net.c:271`, which was deleted with sheep_net (see Verified).
+- Standalone GUI (`--enable-standalone-gui`) aborted at startup with `Gtk-ERROR: Can't create a GtkStyleContext without a display connection` (exit 133). Its `main()` never called `gtk_init()`. HEAD never had that call in this file (`git grep` at `d1ded420`). The only call was in the GTK2 file that was removed. Fixed in the working tree (see Verified). The default embedded GUI was unaffected because `main_unix.cpp:534` calls `gtk_init()`. The standalone GUI still logs GTK `gtk_application_*` CRITICAL warnings, because it creates windows without a `GtkApplication`. Not fixed.
+- Root `README.md` is now BasiliskII-only and SDL 3 (committed in `f86ccd6b`). Its Raspberry Pi link points to a third-party fork, `vaccinemedia/macemu`, which was not checked.
 - Stale X11 wording, not changed: `BasiliskII/README` lines 150–163 describe `win/` as an X11 window and `dga/<width>/<height>` as XFree86 DGA gated on `--enable-xf86-dga`. Lines 472–478 describe keysyms as X server terms. `BasiliskII/src/Unix/BasiliskII.1:63` says "X server keycodes definitions." The `dga/<w>/<h>` mode is SDL fullscreen, so that text is wrong.
 - Warnings: the default SDL3 build after `7f5b16f5` has 79 `file:line:col: warning:` lines and 0 errors. Counted with `grep -cE '^[^ ]+:[0-9]+:[0-9]+: warning:'`.
 - Non-pthread build (`ac_cv_search_pthread_create=no ./configure --with-sdl3`): fixed in `d1ded420`. Before `7f5b16f5` it gave 0 errors, 0 undefined references and 36 warnings. Not rechecked since the SDL2 and GTK2 removal. Serial, ethernet, audio and slirp are off in this config.
@@ -119,10 +120,11 @@ These changes build but are not verified at runtime, or are not verified on this
   `cd BasiliskII/src/Unix && ./autogen.sh && PKG_CONFIG_PATH=/opt/sdl3/lib/pkgconfig ./configure --with-sdl3 && make clean && make -k -j8`
   Skip `./autogen.sh` if `configure` already exists. Add `--enable-standalone-gui` to the configure line for the standalone GUI variant.
 - A clean default SDL3 build should show 0 errors and 0 undefined references.
-- BasiliskII fails as root because its SCHED_FIFO tick thread cannot start. Run it as `macemutest`.
+- BasiliskII fails as root because its SCHED_FIFO tick thread cannot start. `chrt -f` is refused even as root in this sandbox, so run it as `macemutest`.
+- TUN/TAP needs `CAP_NET_ADMIN`. Give it to `macemutest` as an ambient capability: `setpriv --reuid=1001 --regid=1001 --clear-groups --inh-caps +net_admin --ambient-caps +net_admin -- <command>`. Create `/dev/net/tun` first (char 10:200, mode 666). Without the capability, TUNSETIFF returns EPERM and shows a blocking "Cannot attach to Ethernet card" dialog.
 - Start Xvfb on `:99` before any emulator run. Stop emulator processes by literal PID.
 - Boot command, verified with audio off:
-  `runuser -u macemutest -- env DISPLAY=:99 HOME=/home/macemutest/bii-home XDG_RUNTIME_DIR=/tmp/runtime-macemutest /root/macinemu/BasiliskII/src/Unix/BasiliskII --config <prefs>`
+  `runuser -u macemutest -- env DISPLAY=:99 HOME=/home/macemutest/bii-home XDG_RUNTIME_DIR=/tmp/runtime-macemutest /root/basilisk68k/BasiliskII/src/Unix/BasiliskII --config <prefs>`
 - The System 7 boot used `/tmp/system7-nosound-prefs`. That file is temporary. Recreate it with: `rom /home/macemutest/roms/IICI.ROM`, `disk /home/macemutest/bii-hdd/system7-test.img`, `ramsize 67108864`, `cpu 4`, `fpu true`, `ignoresegv true`, `nogui true`, `nocdrom true` and `nosound true`.
 - Screenshot: `import -window root -display :99 <file>`.
 - The sandbox has no ALSA device. With `nosound false` the emulator fails with "No audio device found".
@@ -136,10 +138,13 @@ These changes build but are not verified at runtime, or are not verified on this
 - Default SDL3 build: 0 errors and 0 undefined references, 79 warnings, at `7f5b16f5`.
 - Preprocessing: 56 of 57 68k sources match HEAD after the SheepShaver removal. The one difference is the empty `migrate_screen_prefs()` in `video_sdl3.cpp`, a no-op for 68k.
 - System 7 boots to the colour desktop as `macemutest` under Xvfb with audio off.
-- SDL1 and X11 removal (uncommitted, after `7f5b16f5`): the default SDL3 build has 0 errors, 0 undefined references and 79 warnings. The `--enable-vosf` build has 0 errors and 0 undefined references. `--with-sdl1` exits with an error. `--disable-sdl-video` is an unrecognized option that configure warns about and ignores. `--display` is gone from `--help`. System 7 boots to the desktop after the removal.
-- fbdev removal (uncommitted): the default SDL3 build has 0 errors, 0 undefined references and 79 warnings. `prefs_editor_gtk3.cpp` compiles in this config. System 7 boots to the desktop under Xvfb as `macemutest`. A prefs file with a legacy `fbdevicefile` line still loads and prints `WARNING: Unknown preferences keyword 'fbdevicefile'`.
-- Mouse and ADB cursor path (uncommitted): the `#ifdef POWERPC_ROM` arm of `BasiliskII/src/adb.cpp` is removed, along with its `thunks.h` include. That header does not exist in the repo, and the macro was defined nowhere. The 68k `#else` path is kept. The default SDL3 build has 0 errors, 0 undefined references and 79 warnings. System 7 boots to the desktop under Xvfb, and xdotool mouse movement moves the Mac cursor.
-- About text (uncommitted): now reads "Built with SDL 3 audio and video" (`BasiliskII/src/Unix/prefs_editor_gtk3.cpp:109,117,128`). Checked in the binary with `strings`. The GTK About dialog was not opened on screen.
+- SDL1 and X11 removal (committed in `9e0d344a`, after `7f5b16f5`): the default SDL3 build has 0 errors, 0 undefined references and 79 warnings. The `--enable-vosf` build has 0 errors and 0 undefined references. `--with-sdl1` exits with an error. `--disable-sdl-video` is an unrecognized option that configure warns about and ignores. `--display` is gone from `--help`. System 7 boots to the desktop after the removal.
+- fbdev removal (committed in `9e0d344a`): the default SDL3 build has 0 errors, 0 undefined references and 79 warnings. `prefs_editor_gtk3.cpp` compiles in this config. System 7 boots to the desktop under Xvfb as `macemutest`. A prefs file with a legacy `fbdevicefile` line still loads and prints `WARNING: Unknown preferences keyword 'fbdevicefile'`.
+- Dead non-Linux branch in `BasiliskII/src/Unix/xpram_unix.cpp` removed (uncommitted): the `#else // __linux__` branch, including `.sheepshaver_nvram`, never compiled on Linux. Preprocessed output for Linux matches HEAD line for line (0 diff lines). The default SDL3 build has 0 errors, 0 undefined references and 79 warnings. The 2 `xpram_unix.cpp` warnings are the pre-existing unused-result warnings.
+- Mouse and ADB cursor path (committed in `f86ccd6b`): the `#ifdef POWERPC_ROM` arm of `BasiliskII/src/adb.cpp` is removed, along with its `thunks.h` include. That header does not exist in the repo, and the macro was defined nowhere. The 68k `#else` path is kept. The default SDL3 build has 0 errors, 0 undefined references and 79 warnings. System 7 boots to the desktop under Xvfb, and xdotool mouse movement moves the Mac cursor.
+- Standalone GUI (uncommitted): `main()` in `prefs_editor_gtk3.cpp` now calls `gtk_init()` after `PrefsInit`, which fixes the startup abort. Start now runs `BasiliskII` from the GUI's directory with `--gui-connection /org/BasiliskII/GUI/<pid>`. The `SheepShaverGUI.app` macOS bundle branch is removed. Tested with `--enable-standalone-gui` under Xvfb as `macemutest`, with no shim: the GUI opens, and Start launches the child, which connects and boots System 7 to the desktop. The default SDL3 build has 0 errors and 79 warnings. After the sheep_net removal the standalone build still has 0 errors. It has 91 warnings: 79 from shared code plus GLib deprecations at `prefs_editor_gtk3.cpp:1446,1561-1567` and `warn_unused_result` in unchanged code.
+- About text (committed in `9e0d344a`): now reads "Built with SDL 3 audio and video" (`BasiliskII/src/Unix/prefs_editor_gtk3.cpp:109,117,128`). Checked in the binary with `strings`. The GTK About dialog was not opened on screen.
+- sheep_net removal (uncommitted): `BasiliskII/src/Unix/Linux/NetDriver/` is deleted, and `ether_unix.cpp` has no sheep_net path. The `ether` dropdown lists only `tap*` names, plus `slirp` when built with slirp. This was chosen over also listing `tun` and `vde`. The unknown-device warning stays a `printf`, not a dialog, by user choice. The default SDL3 build has 0 errors and 79 warnings. Runtime, as `macemutest` under Xvfb: `ether slirp` boots System 7 to the desktop. `ether eth0` prints `WARNING: Unknown Ethernet device type eth0, Ethernet disabled`, and boot continues. `ether tun` with a stub `etherconfig` boots System 7 to the desktop when `macemutest` has `CAP_NET_ADMIN` (see Environment). The log shows `selected Ethernet device type tun` and `Using SDL_Renderer`.
 
 ### Not verified
 
@@ -149,7 +154,7 @@ These changes build but are not verified at runtime, or are not verified on this
 
 ### Repo notes
 
-- The local directory is `/root/macinemu`. The GitHub repo is `nerdistmonk/basilisk68k`, which `origin` points to.
+- The local directory is `/root/basilisk68k` (renamed from `macinemu`). The GitHub repo is `nerdistmonk/basilisk68k`, which `origin` points to.
 - SheepShaver is gone. `SheepShaver/` was deleted in `7f5b16f5`, including its 82 symlinks into `BasiliskII/src/`.
 - `configure` and `Makefile` are gitignored and generated. Regenerate them with `autogen.sh`.
 - `g_resource.cpp` is generated by a rule in `BasiliskII/src/Unix/Makefile.in`. Do not edit it.
@@ -158,14 +163,9 @@ These changes build but are not verified at runtime, or are not verified on this
 - `cxmon/` is used only by `--enable-jit-debug` (`BasiliskII/src/Unix/configure.ac:208`).
 - Lesson: an `#ifdef SHEEPSHAVER` block can sit next to a 68k definition, and removing the block removed the definition too. The `VIDEO_DEPTH_*` enum in `BasiliskII/src/CrossPlatform/video_blit.h` was lost this way and restored. Check each removed block against `git show <commit>:<file>`.
 - Line endings: `BasiliskII/src/Unix/tinyxml2.cpp` is CRLF. `tinyxml2.h` is ASCII.
-- `BasiliskII/README` is UTF-8. Its baseline was ISO-8859-1 (`é` was `0xE9`). The file tools cannot write latin-1.
+- `BasiliskII/README` is UTF-8. Its baseline was ISO-8859-1 (`é` was `0xE9`). The file tools cannot write latin-1. Decision: keep UTF-8.
 - The PPC merge work is archived in the session folder, `files/step2-archive/`, not in the repo.
 
 ## Open questions
 
-- Should `.sheepshaver_nvram` (`BasiliskII/src/Unix/xpram_unix.cpp:87`) be renamed? A rename orphans existing NVRAM files.
-- Should the SheepShaver GUI launch code and `/org/SheepShaver/GUI` path in `BasiliskII/src/Unix/prefs_editor_gtk3.cpp:1531-1548` be removed or renamed?
-- Should the local directory be renamed from `macinemu` to `basilisk68k`?
-- Should `BasiliskII/README` stay UTF-8, or go back to ISO-8859-1?
-- Should `plan.md` be committed?
-- Choose the Phase 2 GUI target: SDL3 or Qt6.
+None open. Decisions recorded: the local directory is `basilisk68k`, the README stays UTF-8, and Phase 2 targets SDL3.

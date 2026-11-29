@@ -79,7 +79,7 @@ CXXFLAGS += $(GUI_CFLAGS)
 endif
 
 ## Rules
-.PHONY: modules install installdirs uninstall mostlyclean clean distclean depend dep
+.PHONY: install installdirs uninstall mostlyclean clean distclean depend dep
 .SUFFIXES:
 .SUFFIXES: .c .cpp .s .o .h
 
@@ -115,9 +115,6 @@ $(APP)$(EXEEXT): $(OBJ_DIR) $(OBJS)
 
 $(GUI_APP)$(EXEEXT): $(OBJ_DIR) $(GUI_OBJS)
 	$(CXX) -o $@ $(LDFLAGS) $(GUI_OBJS) $(GUI_LIBS) $(LIBS)
-
-modules:
-	cd Linux/NetDriver; make
 
 install: $(PROGS) installdirs
 	$(INSTALL_PROGRAM) $(APP)$(EXEEXT) $(DESTDIR)$(bindir)/$(APP)$(EXEEXT)
