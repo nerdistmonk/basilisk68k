@@ -4,7 +4,7 @@ BasiliskII (68k) is now the only emulator in this repo. It is Linux-only, built 
 
 ## Status
 
-`nerdistmonk/basilisk68k` master is at `7f5b16f5`, and it is pushed. Uncommitted: the SDL1, X11, fbdev and `--disable-sdl-video` removal (see step 6), and this `plan.md`.
+`nerdistmonk/basilisk68k` master is at `9e0d344a`, and it is pushed. Uncommitted: the `adb.cpp` POWERPC block removal, the root `README.md` rewrite, and this `plan.md`.
 
 - Done: step 1 (non-Linux removal) and step 7 (SDL2/GTK2 removal, at the user's direction).
 - Dropped: step 2 (the SheepShaver merge). See "Step 2: dropped".
@@ -101,8 +101,8 @@ These changes build but are not verified at runtime, or are not verified on this
 - cxmon: `main.cpp` lost an `#include <stdlib.h>` that was not verified. cxmon is used only by `--enable-jit-debug` (`BasiliskII/src/Unix/configure.ac:208`), not by the default build.
 - Keycodes: key input is not confirmed under SDL3. The SDL3 build uses `BasiliskII/src/SDL/keycodes`. The old `BasiliskII/src/Unix/keycodes` table was deleted with the X11 path.
 - Stale SDL2 wording, not changed: `BasiliskII/src/SDL/keycodes:356` ("cocoa (SDL2)"), `BasiliskII/src/SDL/prefs_sdl.cpp:2`, and `BasiliskII/src/SDL/video_sdl3.cpp:130` and `:563`. The SDL3 build also reports `VERSION_STRING` "Basilisk II V1.0 SDL2" (`BasiliskII/src/include/version.h:27`).
-- SheepShaver-named code left in BasiliskII, excluding license headers. Behaviour is involved, so see Open questions: the `BUILD_SHEEPSHAVER_PROCEDURE` macro (`BasiliskII/src/adb.cpp:409`), the `.sheepshaver_nvram` file name (`BasiliskII/src/Unix/xpram_unix.cpp:87`), the SheepShaver GUI launch code and `/org/SheepShaver/GUI` path (`BasiliskII/src/Unix/prefs_editor_gtk3.cpp:1531-1548`), and a `"SheepShaver"` fake address string in `BasiliskII/src/Unix/Linux/NetDriver/sheep_net.c:271`.
-- Root `README.md` still documents SheepShaver (sections at lines 5 and 21) and its SDL2 setup.
+- SheepShaver-named code left in BasiliskII, excluding license headers. Behaviour is involved, so see Open questions: the `.sheepshaver_nvram` file name (`BasiliskII/src/Unix/xpram_unix.cpp:87`), the SheepShaver GUI launch code and `/org/SheepShaver/GUI` path (`BasiliskII/src/Unix/prefs_editor_gtk3.cpp:1531-1548`), and a `"SheepShaver"` fake address string in `BasiliskII/src/Unix/Linux/NetDriver/sheep_net.c:271`.
+- Root `README.md` is now BasiliskII-only and SDL 3 (uncommitted). Its Raspberry Pi link points to a third-party fork, `vaccinemedia/macemu`, which was not checked.
 - Stale X11 wording, not changed: `BasiliskII/README` lines 150–163 describe `win/` as an X11 window and `dga/<width>/<height>` as XFree86 DGA gated on `--enable-xf86-dga`. Lines 472–478 describe keysyms as X server terms. `BasiliskII/src/Unix/BasiliskII.1:63` says "X server keycodes definitions." The `dga/<w>/<h>` mode is SDL fullscreen, so that text is wrong.
 - Warnings: the default SDL3 build after `7f5b16f5` has 79 `file:line:col: warning:` lines and 0 errors. Counted with `grep -cE '^[^ ]+:[0-9]+:[0-9]+: warning:'`.
 - Non-pthread build (`ac_cv_search_pthread_create=no ./configure --with-sdl3`): fixed in `d1ded420`. Before `7f5b16f5` it gave 0 errors, 0 undefined references and 36 warnings. Not rechecked since the SDL2 and GTK2 removal. Serial, ethernet, audio and slirp are off in this config.
@@ -138,6 +138,7 @@ These changes build but are not verified at runtime, or are not verified on this
 - System 7 boots to the colour desktop as `macemutest` under Xvfb with audio off.
 - SDL1 and X11 removal (uncommitted, after `7f5b16f5`): the default SDL3 build has 0 errors, 0 undefined references and 79 warnings. The `--enable-vosf` build has 0 errors and 0 undefined references. `--with-sdl1` exits with an error. `--disable-sdl-video` is an unrecognized option that configure warns about and ignores. `--display` is gone from `--help`. System 7 boots to the desktop after the removal.
 - fbdev removal (uncommitted): the default SDL3 build has 0 errors, 0 undefined references and 79 warnings. `prefs_editor_gtk3.cpp` compiles in this config. System 7 boots to the desktop under Xvfb as `macemutest`. A prefs file with a legacy `fbdevicefile` line still loads and prints `WARNING: Unknown preferences keyword 'fbdevicefile'`.
+- Mouse and ADB cursor path (uncommitted): the `#ifdef POWERPC_ROM` arm of `BasiliskII/src/adb.cpp` is removed, along with its `thunks.h` include. That header does not exist in the repo, and the macro was defined nowhere. The 68k `#else` path is kept. The default SDL3 build has 0 errors, 0 undefined references and 79 warnings. System 7 boots to the desktop under Xvfb, and xdotool mouse movement moves the Mac cursor.
 - About text (uncommitted): now reads "Built with SDL 3 audio and video" (`BasiliskII/src/Unix/prefs_editor_gtk3.cpp:109,117,128`). Checked in the binary with `strings`. The GTK About dialog was not opened on screen.
 
 ### Not verified
@@ -162,10 +163,8 @@ These changes build but are not verified at runtime, or are not verified on this
 
 ## Open questions
 
-- Should `BUILD_SHEEPSHAVER_PROCEDURE` in `BasiliskII/src/adb.cpp:409` be removed?
 - Should `.sheepshaver_nvram` (`BasiliskII/src/Unix/xpram_unix.cpp:87`) be renamed? A rename orphans existing NVRAM files.
 - Should the SheepShaver GUI launch code and `/org/SheepShaver/GUI` path in `BasiliskII/src/Unix/prefs_editor_gtk3.cpp:1531-1548` be removed or renamed?
-- Should the root `README.md` be rewritten for BasiliskII only?
 - Should the local directory be renamed from `macinemu` to `basilisk68k`?
 - Should `BasiliskII/README` stay UTF-8, or go back to ISO-8859-1?
 - Should `plan.md` be committed?
