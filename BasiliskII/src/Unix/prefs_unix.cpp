@@ -28,16 +28,7 @@ using std::string;
 
 // Platform-specific preferences items
 prefs_desc platform_prefs_items[] = {
-#ifdef SHEEPSHAVER
-	{"ether", TYPE_STRING, false,          "device name of Mac ethernet adapter"},
-	{"etherconfig", TYPE_STRING, false,    "path of network config script"},
-	{"keycodes", TYPE_BOOLEAN, false,      "use keycodes rather than keysyms to decode keyboard"},
-	{"keycodefile", TYPE_STRING, false,    "path of keycode translation file"},
-	{"mousewheelmode", TYPE_INT32, false,  "mouse wheel support mode (0=page up/down, 1=cursor up/down)"},
-	{"mousewheellines", TYPE_INT32, false, "number of lines to scroll in mouse wheel mode 1"},
-#else
 	{"fbdevicefile", TYPE_STRING, false,   "path of frame buffer device specification file"},
-#endif
 	{"dsp", TYPE_STRING, false,            "audio output (dsp) device name"},
 	{"mixer", TYPE_STRING, false,          "audio mixer device name"},
 	{"idlewait", TYPE_BOOLEAN, false,      "sleep when idle"},
@@ -52,19 +43,11 @@ prefs_desc platform_prefs_items[] = {
 
 
 // Standard file names and paths
-#ifdef SHEEPSHAVER
-static const char PREFS_FILE_NAME[] = "/.sheepshaver_prefs";
-static const char XDG_PREFS_FILE_NAME[] = "/prefs";
-static const char XPRAM_FILE_NAME[] = "/.sheepshaver_nvram";
-static const char XDG_XPRAM_FILE_NAME[] = "/nvram";
-static const char XDG_CONFIG_SUBDIR[] = "/SheepShaver";
-#else
 static const char PREFS_FILE_NAME[] = "/.basilisk_ii_prefs";
 static const char XDG_PREFS_FILE_NAME[] = "/prefs";
 static const char XPRAM_FILE_NAME[] = "/.basilisk_ii_xpram";
 static const char XDG_XPRAM_FILE_NAME[] = "/xpram";
 static const char XDG_CONFIG_SUBDIR[] = "/BasiliskII";
-#endif
 
 // Prefs file name and path
 string UserPrefsPath;
@@ -259,11 +242,7 @@ void SavePrefs(void)
 
 
 // Prefs file name and path
-#ifdef SHEEPSHAVER
-static const char PREFS_FILE_NAME[] = ".sheepshaver_prefs";
-#else
 static const char PREFS_FILE_NAME[] = ".basilisk_ii_prefs";
-#endif
 string UserPrefsPath;
 static string prefs_path;
 

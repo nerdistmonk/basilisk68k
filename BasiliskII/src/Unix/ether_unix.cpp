@@ -118,12 +118,7 @@ static int slirp_input_fds[2] = { -1, -1 };	// fds of slirp input pipe
 #ifdef HAVE_LIBVDEPLUG
 static VDECONN *vde_conn;
 #endif
-#ifdef SHEEPSHAVER
-static bool net_open = false;				// Flag: initialization succeeded, network device open
-static uint8 ether_addr[6];					// Our Ethernet address
-#else
 const bool ether_driver_opened = true;		// Flag: is the MacOS driver opened?
-#endif
 
 
 // Attached network protocols, maps protocol type to MacOS handler address
@@ -533,101 +528,6 @@ void ether_exit(void)
  *  Glue around low-level implementation
  */
 
-#ifdef SHEEPSHAVER
-// Error codes
-enum {
-	eMultiErr		= -91,
-	eLenErr			= -92,
-	lapProtErr		= -94,
-	excessCollsns	= -95
-};
-
-// Initialize ethernet
-void EtherInit(void)
-{
-	net_open = false;
-
-	// Do nothing if the user disabled the network
-	if (PrefsFindBool("nonet"))
-		return;
-
-	net_open = ether_init();
-}
-
-// Exit ethernet
-void EtherExit(void)
-{
-	ether_exit();
-	net_open = false;
-}
-
-// Get ethernet hardware address
-void AO_get_ethernet_address(uint32 arg)
-{
-	uint8 *addr = Mac2HostAddr(arg);
-	if (net_open)
-		OTCopy48BitAddress(ether_addr, addr);
-	else {
-		addr[0] = 0x12;
-		addr[1] = 0x34;
-		addr[2] = 0x56;
-		addr[3] = 0x78;
-		addr[4] = 0x9a;
-		addr[5] = 0xbc;
-	}
-	D(bug("AO_get_ethernet_address: got address %02x%02x%02x%02x%02x%02x\n", addr[0], addr[1], addr[2], addr[3], addr[4], addr[5]));
-}
-
-// Add multicast address
-void AO_enable_multicast(uint32 addr)
-{
-	if (net_open)
-		ether_do_add_multicast(Mac2HostAddr(addr));
-}
-
-// Disable multicast address
-void AO_disable_multicast(uint32 addr)
-{
-	if (net_open)
-		ether_do_del_multicast(Mac2HostAddr(addr));
-}
-
-// Transmit one packet
-void AO_transmit_packet(uint32 mp)
-{
-	if (net_open) {
-		switch (ether_do_write(mp)) {
-		case noErr:
-			num_tx_packets++;
-			break;
-		case excessCollsns:
-			num_tx_buffer_full++;
-			break;
-		}
-	}
-}
-
-// Copy packet data from message block to linear buffer
-static inline int ether_arg_to_buffer(uint32 mp, uint8 *p)
-{
-	return ether_msgb_to_buffer(mp, p);
-}
-
-// Ethernet interrupt
-void EtherIRQ(void)
-{
-	D(bug("EtherIRQ\n"));
-	num_ether_irq++;
-
-	OTEnterInterrupt();
-	ether_do_interrupt();
-	OTLeaveInterrupt();
-
-	// Acknowledge interrupt to reception thread
-	D(bug(" EtherIRQ done\n"));
-	sem_post(&int_ack);
-}
-#else
 // Add multicast address
 int16 ether_add_multicast(uint32 pb)
 {
@@ -693,7 +593,6 @@ void EtherInterrupt(void)
 	D(bug(" EtherIRQ done\n"));
 	sem_post(&int_ack);
 }
-#endif
 
 
 /*
@@ -999,8 +898,7 @@ void ether_do_interrupt(void)
 	uint32 packet = ether_packet.addr();
 	ssize_t length;
 
-#ifndef SHEEPSHAVER
-	// Read packets from the UDP tunnel socket
+// Read packets from the UDP tunnel socket
 	while (udp_fd >= 0) {
 		struct sockaddr_in from;
 		socklen_t from_len = sizeof(from);
@@ -1009,7 +907,6 @@ void ether_do_interrupt(void)
 			break;
 		ether_udp_read(packet, length, &from);
 	}
-#endif
 
 	// Read packets from the Ethernet device
 	if (fd < 0)

@@ -93,12 +93,6 @@ static void get_graphics_settings(void);
 static void get_mouse_wheel_mode(void);
 static bool is_jit_capable(void);
 
-#ifdef SHEEPSHAVER
-#define VOLUME_SIZE_DEFAULT "256"
-#define G_RES_PATH "/net/cebix/SheepShaver/ui/"
-#define ABOUT_COPYRIGHT "© 1997-2008 Christian Bauer and Marc Hellwig"
-const char *authors[] = {"Christian Bauer", "Marc Hellwig", "Gwenolé Beauchesne", NULL};
-#else
 #define VOLUME_SIZE_DEFAULT "64"
 #define G_RES_PATH "/net/cebix/BasiliskII/ui/"
 #define ABOUT_COPYRIGHT "© 1997-2008 Christian Bauer et al."
@@ -106,7 +100,6 @@ const char *authors[] = {
 	"Christian Bauer", "Orlando Bassotto", "Gwenolé Beauchesne", "Marc Chabanas", "Marc Hellwig",
 	"Bill Huey", "Brian J. Johnson", "Jürgen Lachmann", "Samuel Lander", "David Lawrence",
 	"Lauri Pesonen", "Bernd Schmidt", "and others", NULL };
-#endif
 
 #if REAL_ADDRESSING
 #define ABOUT_MODE "Addressing mode: Real"
@@ -542,7 +535,6 @@ static void bind_sensitivity(const char *source_name, const char *target_name, G
 	g_object_bind_property(source, "active", target, "sensitive", GBindingFlags(flags | G_BINDING_SYNC_CREATE));
 }
 
-#ifndef SHEEPSHAVER
 // The Ethernet interface is used unless all packets are tunnelled over UDP
 static void cb_udp_ether_sensitivity(GtkToggleButton *, gpointer)
 {
@@ -550,7 +542,6 @@ static void cb_udp_ether_sensitivity(GtkToggleButton *, gpointer)
 	bool appletalk_only = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(gtk_builder_get_object(builder, "udpappletalkonly")));
 	gtk_widget_set_sensitive(GTK_WIDGET(gtk_builder_get_object(builder, "ether")), !tunnel || appletalk_only);
 }
-#endif
 
 static void set_file_menu(GtkApplication *app)
 {
@@ -651,23 +642,6 @@ bool PrefsEditor(void)
 	bind_sensitivity("mousewheelmode", "mousewheellines");
 	bind_sensitivity("keycodes", "keycodefile");
 	bind_sensitivity("keycodes", "keycodefile-browse");
-#ifdef SHEEPSHAVER
-	hide_widget("scsi-expander");
-	bind_sensitivity("jit", "jitfpu");
-	hide_widget("udptunnel");
-	hide_widget("udpport");
-	hide_widget("udpport-label");
-	hide_widget("udpappletalkonly");
-	hide_widget("cpu");
-	hide_widget("cpu-label");
-	hide_widget("modelid");
-	hide_widget("modelid-label");
-	hide_widget("jitcachesize");
-	hide_widget("jitcachesize-label");
-	hide_widget("jitfpu");
-	hide_widget("jitlazyflush");
-	hide_widget("jitinline");
-#else
 	hide_widget("gfxaccel");
 	hide_widget("jit68k");
 	bind_sensitivity("udptunnel", "udpport");
@@ -680,7 +654,6 @@ bool PrefsEditor(void)
 	g_signal_connect(gtk_builder_get_object(builder, "udptunnel"), "toggled", G_CALLBACK(cb_udp_ether_sensitivity), NULL);
 	g_signal_connect(gtk_builder_get_object(builder, "udpappletalkonly"), "toggled", G_CALLBACK(cb_udp_ether_sensitivity), NULL);
 	cb_udp_ether_sensitivity(NULL, NULL);
-#endif
 	if (!is_jit_capable())
 		gtk_widget_set_sensitive(GTK_WIDGET(gtk_builder_get_object(builder, "jit-pane")), false);
 	GList *glist_serial = add_serial_names();

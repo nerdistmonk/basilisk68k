@@ -28,8 +28,8 @@ dnl SDL options.
 AC_ARG_ENABLE(sdl-static,    [  --enable-sdl-static     use SDL static libraries for linking [default=no]], [WANT_SDL_STATIC=$enableval], [WANT_SDL_STATIC=no])
 AC_ARG_ENABLE(sdl-video,     [  --enable-sdl-video      use SDL for video graphics [default=no]], [WANT_SDL_VIDEO=$enableval], [WANT_SDL_VIDEO=yes])
 AC_ARG_ENABLE(sdl-audio,     [  --enable-sdl-audio      use SDL for audio [default=no]], [WANT_SDL_AUDIO=$enableval], [WANT_SDL_AUDIO=yes])
-AC_ARG_WITH(sdl1,            [  --with-sdl1             use SDL 1.x, rather than SDL 2.x [default=no]], [WANT_SDL_VERSION_MAJOR=1], [])
-AC_ARG_WITH(sdl3,            [  --with-sdl3             use SDL 3.x, rather than SDL 2.x [default=no]], [WANT_SDL_VERSION_MAJOR=3], [])
+AC_ARG_WITH(sdl1,            [  --with-sdl1             use SDL 1.x, rather than SDL 3.x [default=no]], [WANT_SDL_VERSION_MAJOR=1], [])
+AC_ARG_WITH(sdl3,            [  --with-sdl3             use SDL 3.x [default=no]], [WANT_SDL_VERSION_MAJOR=3], [])
 
 dnl JIT compiler options.
 AC_ARG_ENABLE(jit-compiler,  [  --enable-jit-compiler   enable JIT compiler [default=yes]], [WANT_JIT=$enableval], [WANT_JIT=yes])
@@ -70,7 +70,7 @@ AC_ARG_WITH(gtk,            [  --with-gtk              use GTK 2 or 3 for user i
   [case "$withval" in
    yes|true|any) WANT_GTK="any";;
    *3)	   	 WANT_GTK="GTK3";;
-   *2)	   	 WANT_GTK="GTK2";;
+   *2)	   	 AC_MSG_ERROR([GTK 2 support was removed; use --with-gtk=3]);;
    *)      	 WANT_GTK="no";;
    esac],
   [WANT_GTK="any"])
@@ -247,7 +247,7 @@ fi
 if [[ "x$WANT_SDL" = "xyes" ]]; then
   TEMP_WANT_SDL_VERSION_MAJOR=$WANT_SDL_VERSION_MAJOR
   if [[ "x$TEMP_WANT_SDL_VERSION_MAJOR" = "x" ]]; then
-    TEMP_WANT_SDL_VERSION_MAJOR=2
+    TEMP_WANT_SDL_VERSION_MAJOR=3
   fi
 
   dnl use PKG_PROG_PKG_CONFIG to declare PKG_CONFIG variables.  Otherwise,
@@ -264,17 +264,6 @@ if [[ "x$WANT_SDL" = "xyes" ]]; then
       LIBS="$LIBS $sdl3_LIBS"
       AC_DEFINE([USE_SDL3], [1], [Use SDL3])
       WANT_SDL_VERSION_MAJOR=3
-    ], [
-      TEMP_WANT_SDL_VERSION_MAJOR=1
-    ])
-  fi
-  if [[ "x$TEMP_WANT_SDL_VERSION_MAJOR" = "x2" ]]; then
-    PKG_CHECK_MODULES([sdl2], [sdl2 >= 2.0], [
-      CFLAGS="$CFLAGS $sdl2_CFLAGS"
-      CXXFLAGS="$CXXFLAGS $sdl2_CFLAGS"
-      LIBS="$LIBS $sdl2_LIBS"
-      AC_DEFINE([USE_SDL2], [1], [Use SDL2])
-      WANT_SDL_VERSION_MAJOR=2
     ], [
       TEMP_WANT_SDL_VERSION_MAJOR=1
     ])
@@ -408,32 +397,13 @@ if [[ "$WANT_GTK" = "any" -o "$WANT_GTK" = "GTK3" ]]; then
       AC_MSG_ERROR([glib-compile-resources not found.])
     fi
   ], [
-    if [[ "$WANT_GTK" = "any" ]]; then
-      AC_MSG_WARN([Could not find GTK3 (version >= 3.14.5), falling back to GTK2.])
-      WANT_GTK=GTK2
-    else
-      AC_MSG_WARN([Could not find GTK3 (version >= 3.14.5), disabling user interface.])
-      WANT_GTK=no
-    fi
-  ])
-fi
-if [[ "$WANT_GTK" = "GTK2" ]]; then
-  PKG_CHECK_MODULES([GTK2], [gtk+-2.0 >= 2.6.4], [
-    WANT_GTK=GTK2
-    GUI_CFLAGS="$GTK2_CFLAGS"
-    GUI_LIBS="$GTK2_LIBS"
-  ], [
-    AC_MSG_WARN([Could not find GTK2 (version >= 2.6.4), disabling user interface.])
+    AC_MSG_WARN([Could not find GTK3 (version >= 3.14.5), disabling user interface.])
     WANT_GTK=no
   ])
 fi
 if [[ "x$WANT_GTK" != "xno" -a "x$WANT_STANDALONE_GUI" = "xno" ]]; then
   AC_DEFINE(ENABLE_GTK, 1, [Define if using GTK.])
-  if [[ "$WANT_GTK" = "GTK3" ]]; then
-    UISRCS="prefs_editor_gtk3.cpp g_resource.cpp color_scheme.cpp"
-  else
-    UISRCS="prefs_editor_gtk.cpp"
-  fi
+  UISRCS="prefs_editor_gtk3.cpp g_resource.cpp color_scheme.cpp"
 fi
 AC_SUBST(GUI_CFLAGS)
 AC_SUBST(GUI_LIBS)
@@ -623,7 +593,7 @@ if [[ "x$WANT_SDL" = "xyes" ]]; then
 fi
 if [[ "x$WANT_SDL_VIDEO" = "xyes" ]]; then
   AC_DEFINE(USE_SDL_VIDEO, 1, [Define to enable SDL video graphics support])
-  VIDEOSRCS="../SDL/video_sdl.cpp ../SDL/video_sdl2.cpp ../SDL/video_sdl3.cpp "
+  VIDEOSRCS="../SDL/video_sdl.cpp ../SDL/video_sdl3.cpp "
   KEYCODES="../SDL/keycodes"
   EXTRASYSSRCS="$EXTRASYSSRCS ../dummy/clip_dummy.cpp"
 else

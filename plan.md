@@ -9,17 +9,18 @@ This is a rough draft. The order of steps reflects revisions made during plannin
 `origin/master` is at `f4f9b083`. The last code change is `909e4c44`.
 
 - Done: steps 1 and 4.
-- In progress: step 2 (the interrupt-flag part is committed in `909e4c44`; the merge has not started) and step 6 (SDL3 backend).
+- Dropped: step 2 (the merge). The user cancelled it. The interrupt-flag part stays committed in `909e4c44`. The uncommitted PPC work is archived in the session files folder (`files/step2-archive/`), not in the repo.
+- In progress: step 6 (SDL3 backend).
 - Committed: the non-pthread build fixes (see Known gaps).
 - Not started: steps 3, 5, 7, 8 and 9.
-- Next: the step 2 merge. It needs the user's go-ahead. Its design decisions are recorded under Step 2 decisions.
+- Next: no step is queued. The user decides the next step.
 
 ## Start here
 
 1. Repo: `/root/macinemu`. `origin` is `nerdistmonk/macinemu`. `upstream` is `kanjitalk755/macemu`, the original project, for reference only. Read this file, then run `git log --oneline -15`.
 2. Read the Working rules before doing anything.
 3. Build and test using the Handoff section.
-4. Before any step 2 code, ask the design questions one at a time (see Open questions).
+4. Step 2 is dropped. Do not start merge work without the user's go-ahead.
 5. Optional history: session checkpoints are in `/root/.copilot/session-state/c03db64816e24d8c890163d53c59f59b/checkpoints/` (see `index.md`). A new session may not have them.
 
 ## Phase 1
@@ -27,7 +28,7 @@ This is a rough draft. The order of steps reflects revisions made during plannin
 1. **Drop non-Linux platforms.** Remove macOS and Windows code paths. Linux is the only supported platform.
    *Done in `25aca163`. Removed macOS, Windows, BeOS, AmigaOS, BSD and other non-Linux code, build logic and docs. See Known gaps.*
 2. **Merge SheepShaver into BasiliskII.** Build one binary with both CPU cores. The prefs file selects the core.
-   *In progress. The interrupt-flag and `tick_inhibit` atomics are committed in `909e4c44`. The merge has not started and needs the user's go-ahead. Design decisions are recorded in Step 2 decisions.*
+   *Dropped. The user cancelled the merge. The interrupt-flag and `tick_inhibit` atomics stay committed in `909e4c44`. The design decisions are kept below for reference only.*
 3. **Port the merged tree to CMake.** Use GCC only. Run the generator chains as CMake custom commands:
    - BasiliskII: `build68k` → `cpudefs.cpp`; `gencpu` → `cpuemu.cpp`; `gencomp` → `compemu.cpp`.
    - SheepShaver: `dyngen` and `genexec.pl` → `ppc-execute-impl.cpp`, plus the precompiled path.
@@ -61,7 +62,7 @@ The user made these decisions during the step 1 scope questions. They are implem
 
 ## Step 2 decisions
 
-The user made these decisions during the step 2 design discussion. The interrupt-flag change below is implemented and committed. The merge itself has not started.
+Dropped. The user cancelled the merge. These decisions are kept for reference only. The interrupt-flag change is committed in `909e4c44`. The PPC work was archived, not committed.
 
 - The 68k branch is the main line. The PPC branch is an offshoot that must be cuttable with little effort. The user stated this. PPC code must sit behind a small, named set of hook points: interrupt dispatch, the CPU-core selector, and the PPC-only config rows. Removing the PPC branch deletes those hooks and the PPC-only files. It must not require rewriting 68k code. This does not reduce the PPC work; it must still be done fully.
 - PPC branch is a build-time option, on by default. The user chose this. Setting it off compiles out `kpx_cpu`, the PPC-only files, and the PPC hooks. Step 2 uses an Autotools configure switch, because the build is still Autotools. Step 3 (CMake port, later) turns it into a CMake option. The prefs choice still applies when it is on.

@@ -70,19 +70,11 @@ using std::vector;
 static vector<VIDEO_MODE> VideoModes;
 
 // Display types
-#ifdef SHEEPSHAVER
-enum {
-	DISPLAY_WINDOW = DIS_WINDOW,					// windowed display
-	DISPLAY_SCREEN = DIS_SCREEN						// fullscreen display
-};
-extern int display_type;							// See enum above
-#else
 enum {
 	DISPLAY_WINDOW,									// windowed display
 	DISPLAY_SCREEN									// fullscreen display
 };
 static int display_type = DISPLAY_WINDOW;			// See enum above
-#endif
 
 // Constants
 const char KEYCODE_FILE_NAME[] = DATADIR "/keycodes";
@@ -203,9 +195,7 @@ static void *vm_acquire_framebuffer(uint32 size)
 	static void *fb = VM_MAP_FAILED;
 	if (fb != VM_MAP_FAILED) {
 		if (vm_acquire_fixed(fb, size) < 0) {
-#ifndef SHEEPSHAVER
 			printf("FATAL: Could not reallocate framebuffer at previous address\n");
-#endif
 			fb = VM_MAP_FAILED;
 		}
 	}
@@ -240,75 +230,6 @@ static inline int get_customized_color_depth(int default_depth)
 		}
 	}
 }
-
-/*
- *  SheepShaver glue
- */
-
-#ifdef SHEEPSHAVER
-// Color depth modes type
-typedef int video_depth;
-
-// 1, 2, 4 and 8 bit depths use a color palette
-static inline bool IsDirectMode(VIDEO_MODE const & mode)
-{
-	return IsDirectMode(mode.viAppleMode);
-}
-
-// Abstract base class representing one (possibly virtual) monitor
-// ("monitor" = rectangular display with a contiguous frame buffer)
-class monitor_desc {
-public:
-	monitor_desc(const vector<VIDEO_MODE> &available_modes, video_depth default_depth, uint32 default_id) {}
-	virtual ~monitor_desc() {}
-
-	// Get current Mac frame buffer base address
-	uint32 get_mac_frame_base(void) const {return screen_base;}
-
-	// Set Mac frame buffer base address (called from switch_to_mode())
-	void set_mac_frame_base(uint32 base) {screen_base = base;}
-
-	// Get current video mode
-	const VIDEO_MODE &get_current_mode(void) const {return VModes[cur_mode];}
-
-	// Called by the video driver to switch the video mode on this display
-	// (must call set_mac_frame_base())
-	virtual void switch_to_current_mode(void) = 0;
-
-	// Called by the video driver to set the color palette (in indexed modes)
-	// or the gamma table (in direct modes)
-	virtual void set_palette(uint8 *pal, int num) = 0;
-};
-
-// Vector of pointers to available monitor descriptions, filled by VideoInit()
-static vector<monitor_desc *> VideoMonitors;
-
-// Find Apple mode matching best specified dimensions
-static int find_apple_resolution(int xsize, int ysize)
-{
-	if (xsize == 640 && ysize == 480)
-		return APPLE_640x480;
-	if (xsize == 800 && ysize == 600)
-		return APPLE_800x600;
-	if (xsize == 1024 && ysize == 768)
-		return APPLE_1024x768;
-	if (xsize == 1152 && ysize == 768)
-		return APPLE_1152x768;
-	if (xsize == 1152 && ysize == 900)
-		return APPLE_1152x900;
-	if (xsize == 1280 && ysize == 1024)
-		return APPLE_1280x1024;
-	if (xsize == 1600 && ysize == 1200)
-		return APPLE_1600x1200;
-	return APPLE_CUSTOM;
-}
-
-// Display error alert
-static void ErrorAlert(int error)
-{
-	ErrorAlert(GetString(error));
-}
-#endif
 
 
 /*
@@ -442,10 +363,6 @@ static void add_mode(int type, int width, int height, int resolution_id, int byt
 
 	// Fill in VideoMode entry
 	VIDEO_MODE mode;
-#ifdef SHEEPSHAVER
-	resolution_id = find_apple_resolution(width, height);
-	mode.viType = type;
-#endif
 	VIDEO_MODE_X = width;
 	VIDEO_MODE_Y = height;
 	VIDEO_MODE_RESOLUTION = resolution_id;
@@ -508,54 +425,6 @@ static SDL_GrabMode set_grab_mode(SDL_GrabMode mode)
 	return (vi && vi->wm_available ? SDL_WM_GrabInput(mode) : SDL_GRAB_OFF);
 }
 
-// Migrate preferences items (XXX to be handled in MigratePrefs())
-static void migrate_screen_prefs(void)
-{
-#ifdef SHEEPSHAVER
-	// Look-up priorities are: "screen", "screenmodes", "windowmodes".
-	if (PrefsFindString("screen"))
-		return;
-
-	uint32 window_modes = PrefsFindInt32("windowmodes");
-	uint32 screen_modes = PrefsFindInt32("screenmodes");
-	int width = 0, height = 0;
-	if (screen_modes) {
-		static const struct {
-			int id;
-			int width;
-			int height;
-		}
-		modes[] = {
-			{  1,	 640,	 480 },
-			{  2,	 800,	 600 },
-			{  4,	1024,	 768 },
-			{ 64,	1152,	 768 },
-			{  8,	1152,	 900 },
-			{ 16,	1280,	1024 },
-			{ 32,	1600,	1200 },
-			{ 0, }
-		};
-		for (int i = 0; modes[i].id != 0; i++) {
-			if (screen_modes & modes[i].id) {
-				if (width < modes[i].width && height < modes[i].height) {
-					width = modes[i].width;
-					height = modes[i].height;
-				}
-			}
-		}
-	} else {
-		if (window_modes & 1)
-			width = 640, height = 480;
-		if (window_modes & 2)
-			width = 800, height = 600;
-	}
-	if (width && height) {
-		char str[32];
-		sprintf(str, "%s/%d/%d", screen_modes ? "dga" : "win", width, height);
-		PrefsReplaceString("screen", str);
-	}
-#endif
-}
 
 void update_sdl_video(SDL_Surface *screen, Sint32 x, Sint32 y, Sint32 w, Sint32 h)
 {
@@ -693,18 +562,6 @@ void driver_base::adapt_to_video_mode() {
 
 
 	bool hardware_cursor = false;
-#ifdef SHEEPSHAVER
-	hardware_cursor = video_can_change_cursor();
-	if (hardware_cursor) {
-		// Create cursor
-		if ((sdl_cursor = SDL_CreateCursor(MacCursor + 4, MacCursor + 36, 16, 16, 0, 0)) != NULL) {
-			SDL_SetCursor(sdl_cursor);
-		}
-	}
-	// Tell the video driver there's a change in cursor type
-	if (private_data)
-		private_data->cursorHardware = hardware_cursor;
-#endif
 	// Hide cursor
 	SDL_ShowCursor(hardware_cursor);
 
@@ -929,14 +786,8 @@ bool SDL_monitor_desc::video_open(void)
 	return true;
 }
 
-#ifdef SHEEPSHAVER
-bool VideoInit(void)
-{
-	const bool classic = false;
-#else
 bool VideoInit(bool classic)
 {
-#endif
 	classic_mode = classic;
 
 #ifdef ENABLE_VOSF
@@ -962,7 +813,6 @@ bool VideoInit(bool classic)
 	mouse_wheel_lines = PrefsFindInt32("mousewheellines");
 
 	// Get screen mode from preferences
-	migrate_screen_prefs();
 	const char *mode_str = NULL;
 	if (classic_mode)
 		mode_str = "win/512/342";
@@ -1019,19 +869,6 @@ bool VideoInit(bool classic)
 		int h;
 		int resolution_id;
 	}
-#ifdef SHEEPSHAVER
-	// Omit Classic resolutions
-	video_modes[] = {
-		{   -1,   -1, 0x80 },
-		{  640,  480, 0x81 },
-		{  800,  600, 0x82 },
-		{ 1024,  768, 0x83 },
-		{ 1152,  870, 0x84 },
-		{ 1280, 1024, 0x85 },
-		{ 1600, 1200, 0x86 },
-		{ 0, }
-	};
-#else
 	video_modes[] = {
 		{   -1,   -1, 0x80 },
 		{  512,  384, 0x80 },
@@ -1043,7 +880,6 @@ bool VideoInit(bool classic)
 		{ 1600, 1200, 0x86 },
 		{ 0, }
 	};
-#endif
 	video_modes[0].w = default_width;
 	video_modes[0].h = default_height;
 
@@ -1086,10 +922,6 @@ bool VideoInit(bool classic)
 		const VIDEO_MODE & mode = (*i);
 		if (VIDEO_MODE_X == default_width && VIDEO_MODE_Y == default_height && VIDEO_MODE_DEPTH == default_depth) {
 			default_id = VIDEO_MODE_RESOLUTION;
-#ifdef SHEEPSHAVER
-			std::vector<VIDEO_MODE>::const_iterator begin = VideoModes.begin();
-			cur_mode = distance(begin, i);
-#endif
 			break;
 		}
 	}
@@ -1097,21 +929,7 @@ bool VideoInit(bool classic)
 		const VIDEO_MODE & mode = VideoModes[0];
 		default_depth = VIDEO_MODE_DEPTH;
 		default_id = VIDEO_MODE_RESOLUTION;
-#ifdef SHEEPSHAVER
-		cur_mode = 0;
-#endif
 	}
-
-#ifdef SHEEPSHAVER
-	for (int i = 0; i < VideoModes.size(); i++)
-		VModes[i] = VideoModes[i];
-	VideoInfo *p = &VModes[VideoModes.size()];
-	p->viType = DIS_INVALID;        // End marker
-	p->viRowBytes = 0;
-	p->viXsize = p->viYsize = 0;
-	p->viAppleMode = 0;
-	p->viAppleID = 0;
-#endif
 
 #if DEBUG
 	D(bug("Available video modes:\n"));
@@ -1217,9 +1035,6 @@ static void do_toggle_fullscreen(void)
 	drv->adapt_to_video_mode();
 
 	// reset the palette
-#ifdef SHEEPSHAVER
-	video_set_palette();
-#endif
 	drv->update_palette();
 
 	// restore the screen contents
@@ -1251,33 +1066,6 @@ static void do_toggle_fullscreen(void)
  *  Execute video VBL routine
  */
 
-#ifdef SHEEPSHAVER
-void VideoVBL(void)
-{
-	// Emergency quit requested? Then quit
-	if (emerg_quit)
-		QuitEmulator();
-
-	if (toggle_fullscreen)
-		do_toggle_fullscreen();
-
-	// Setting the window name must happen on the main thread, else it doesn't work on
-	// some platforms.
-	if (mouse_grabbed_window_name_status != mouse_grabbed) {
-	    set_window_name(mouse_grabbed);
-	    mouse_grabbed_window_name_status = mouse_grabbed;
-	}
-
-	// Temporarily give up frame buffer lock (this is the point where
-	// we are suspended when the user presses Ctrl-Tab)
-	UNLOCK_FRAME_BUFFER;
-	LOCK_FRAME_BUFFER;
-
-	// Execute video VBL
-	if (private_data != NULL && private_data->interruptsEnabled)
-		VSLDoInterruptService(private_data->vslServiceID);
-}
-#else
 void VideoInterrupt(void)
 {
 	// We must fill in the events queue in the same thread that did call SDL_SetVideoMode()
@@ -1302,27 +1090,11 @@ void VideoInterrupt(void)
 	UNLOCK_FRAME_BUFFER;
 	LOCK_FRAME_BUFFER;
 }
-#endif
 
 
 /*
  *  Set palette
  */
-
-#ifdef SHEEPSHAVER
-void video_set_palette(void)
-{
-	monitor_desc * monitor = VideoMonitors[0];
-	int n_colors = palette_size(monitor->get_current_mode().viAppleMode);
-	uint8 pal[256 * 3];
-	for (int c = 0; c < n_colors; c++) {
-		pal[c*3 + 0] = mac_pal[c].red;
-		pal[c*3 + 1] = mac_pal[c].green;
-		pal[c*3 + 2] = mac_pal[c].blue;
-	}
-	monitor->set_palette(pal, n_colors);
-}
-#endif
 
 void SDL_monitor_desc::set_palette(uint8 *pal, int num_in)
 {
@@ -1421,46 +1193,6 @@ void SDL_monitor_desc::set_gamma(uint8 *gamma, int num_in)
  *  Switch video mode
  */
 
-#ifdef SHEEPSHAVER
-int16 video_mode_change(VidLocals *csSave, uint32 ParamPtr)
-{
-	/* return if no mode change */
-	if ((csSave->saveData == ReadMacInt32(ParamPtr + csData)) &&
-	    (csSave->saveMode == ReadMacInt16(ParamPtr + csMode))) return noErr;
-
-	/* first find video mode in table */
-	for (int i=0; VModes[i].viType != DIS_INVALID; i++) {
-		if ((ReadMacInt16(ParamPtr + csMode) == VModes[i].viAppleMode) &&
-		    (ReadMacInt32(ParamPtr + csData) == VModes[i].viAppleID)) {
-			csSave->saveMode = ReadMacInt16(ParamPtr + csMode);
-			csSave->saveData = ReadMacInt32(ParamPtr + csData);
-			csSave->savePage = ReadMacInt16(ParamPtr + csPage);
-
-			// Disable interrupts and pause redraw thread
-			DisableInterrupt();
-			thread_stop_ack = false;
-			thread_stop_req = true;
-			while (!thread_stop_ack) ;
-
-			cur_mode = i;
-			monitor_desc *monitor = VideoMonitors[0];
-			monitor->switch_to_current_mode();
-
-			WriteMacInt32(ParamPtr + csBaseAddr, screen_base);
-			csSave->saveBaseAddr=screen_base;
-			csSave->saveData=VModes[cur_mode].viAppleID;/* First mode ... */
-			csSave->saveMode=VModes[cur_mode].viAppleMode;
-
-			// Enable interrupts and resume redraw thread
-			thread_stop_req = false;
-			EnableInterrupt();
-			return noErr;
-		}
-	}
-	return paramErr;
-}
-#endif
-
 void SDL_monitor_desc::switch_to_current_mode(void)
 {
 	// Close and reopen display
@@ -1474,41 +1206,6 @@ void SDL_monitor_desc::switch_to_current_mode(void)
 		QuitEmulator();
 	}
 }
-
-
-/*
- *  Can we set the MacOS cursor image into the window?
- */
-
-#ifdef SHEEPSHAVER
-bool video_can_change_cursor(void)
-{
-	if (display_type != DISPLAY_WINDOW)
-		return false;
-
-	return true;
-}
-#endif
-
-
-/*
- *  Set cursor image for window
- */
-
-#ifdef SHEEPSHAVER
-void video_set_cursor(void)
-{
-	// Set new cursor image if it was changed
-	if (sdl_cursor) {
-		SDL_FreeCursor(sdl_cursor);
-		sdl_cursor = SDL_CreateCursor(MacCursor + 4, MacCursor + 36, 16, 16, MacCursor[2], MacCursor[3]);
-		if (sdl_cursor) {
-			SDL_ShowCursor(private_data == NULL || private_data->cursorVisible);
-			SDL_SetCursor(sdl_cursor);
-		}
-	}
-}
-#endif
 
 
 /*
@@ -2262,35 +1959,5 @@ static int redraw_func(void *arg)
 }
 #endif
 
-
-/*
- *  Record dirty area from NQD
- */
-
-#ifdef SHEEPSHAVER
-void video_set_dirty_area(int x, int y, int w, int h)
-{
-#ifdef ENABLE_VOSF
-	const VIDEO_MODE &mode = drv->mode;
-	const unsigned screen_width = VIDEO_MODE_X;
-	const unsigned screen_height = VIDEO_MODE_Y;
-	const unsigned bytes_per_row = VIDEO_MODE_ROW_BYTES;
-
-	if (use_vosf) {
-		vosf_set_dirty_area(x, y, w, h, screen_width, screen_height, bytes_per_row);
-		return;
-	}
-#endif
-
-	// XXX handle dirty bounding boxes for non-VOSF modes
-}
-#endif
-
-#ifdef SHEEPSHAVER
-void video_set_gamma(int n_colors)
-{
-	// Not supported in SDL 1.2
-}
-#endif
 
 #endif	// ends: SDL version check

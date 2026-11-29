@@ -52,15 +52,6 @@ extern void update_sdl_video(SDL_Surface *screen, int numrects, SDL_Rect *rects)
 #define VIDEO_DRV_HEIGHT		drv->s->h
 #define VIDEO_DRV_ROW_BYTES		drv->s->pitch
 #else
-#ifdef SHEEPSHAVER
-#define MONITOR_INIT			/* nothing */
-#define VIDEO_DRV_WIN_INIT		/* nothing */
-#define VIDEO_DRV_DGA_INIT		/* nothing */
-#define VIDEO_DRV_WINDOW		the_win
-#define VIDEO_DRV_GC			the_gc
-#define VIDEO_DRV_IMAGE			img
-#define VIDEO_DRV_HAVE_SHM		have_shm
-#else
 #define MONITOR_INIT			X11_monitor_desc &monitor
 #define VIDEO_DRV_WIN_INIT		driver_window *drv
 #define VIDEO_DRV_DGA_INIT		driver_dga *drv
@@ -68,7 +59,6 @@ extern void update_sdl_video(SDL_Surface *screen, int numrects, SDL_Rect *rects)
 #define VIDEO_DRV_GC			drv->gc
 #define VIDEO_DRV_IMAGE			drv->img
 #define VIDEO_DRV_HAVE_SHM		drv->have_shm
-#endif
 #define VIDEO_DRV_LOCK_PIXELS	/* nothing */
 #define VIDEO_DRV_UNLOCK_PIXELS	/* nothing */
 #define VIDEO_DRV_DEPTH			VIDEO_DRV_IMAGE->depth
@@ -232,11 +222,7 @@ static bool video_vosf_profitable(uint32 *duration_p = NULL, uint32 *n_page_faul
 	uint32 n_tries = VOSF_PROFITABLE_TRIES;
 	const uint32 n_page_faults = mainBuffer.pageCount * n_tries;
 
-#ifdef SHEEPSHAVER
-	const bool accel = PrefsFindBool("gfxaccel");
-#else
 	const bool accel = false;
-#endif
 
 	for (uint32 i = 0; i < n_tries; i++) {
 		uint64 start = GetTicks_usec();
