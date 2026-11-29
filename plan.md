@@ -11,7 +11,7 @@ This is a rough draft. The order of steps reflects revisions made during plannin
 - Done: steps 1 and 4.
 - In progress: step 6 (SDL3 backend).
 - Not started: steps 2, 3, 5, 7, 8 and 9.
-- Next by plan order: step 2. Confirm its design questions (see Open questions) before writing code.
+- Next by plan order: step 2. Its design decisions are recorded under Step 2 decisions. Code has not started.
 
 ## Start here
 
@@ -25,8 +25,8 @@ This is a rough draft. The order of steps reflects revisions made during plannin
 
 1. **Drop non-Linux platforms.** Remove macOS and Windows code paths. Linux is the only supported platform.
    *Done in `25aca163`. Removed macOS, Windows, BeOS, AmigaOS, BSD and other non-Linux code, build logic and docs. See Known gaps.*
-2. **Merge SheepShaver into BasiliskII.** Build one binary with both CPU cores. The ROM selects the core.
-   *Not started. Needs a design pass first (see Open questions).*
+2. **Merge SheepShaver into BasiliskII.** Build one binary with both CPU cores. The prefs file selects the core.
+   *Not started. Design decisions are recorded in Step 2 decisions.*
 3. **Port the merged tree to CMake.** Use GCC only. Run the generator chains as CMake custom commands:
    - BasiliskII: `build68k` → `cpudefs.cpp`; `gencpu` → `cpuemu.cpp`; `gencomp` → `compemu.cpp`.
    - SheepShaver: `dyngen` and `genexec.pl` → `ppc-execute-impl.cpp`, plus the precompiled path.
@@ -57,6 +57,33 @@ The user made these decisions during the step 1 scope questions. They are implem
 - Keep the Timothy J. Wood attribution at `sigsegv.cpp:7` as a credit.
 - Keep `build/` in `.gitignore`. Remove `DerivedData/` and the Xcode block.
 - Delete `powerrom_cpu/`, `SheepShaver/doc/BeOS/` and `freebsd-i386.ld`.
+
+## Step 2 decisions
+
+The user made these decisions during the step 2 design discussion. The interrupt-flag change below is implemented but uncommitted. The merge itself has not started.
+
+- The 68k branch is the main line. The PPC branch is an offshoot that must be cuttable with little effort. The user stated this. PPC code must sit behind a small, named set of hook points: interrupt dispatch, the CPU-core selector, and the PPC-only config rows. Removing the PPC branch deletes those hooks and the PPC-only files. It must not require rewriting 68k code. This does not reduce the PPC work; it must still be done fully.
+- PPC branch is a build-time option, on by default. The user chose this. Setting it off compiles out `kpx_cpu`, the PPC-only files, and the PPC hooks. Step 2 uses an Autotools configure switch, because the build is still Autotools. Step 3 (CMake port, later) turns it into a CMake option. The prefs choice still applies when it is on.
+- BasiliskII hosts the merged binary. Its `main_unix.cpp` and main loop are the entry point.
+- `kpx_cpu` lives in its own folder, `BasiliskII/src/kpx_cpu`, next to `uae_cpu`. It is not folded into the BasiliskII source files.
+- The config GUI runs in-process, as in BasiliskII. SheepShaver's RPC GUI process (`SheepShaver/src/Unix/main_unix.cpp:860`) is not carried over.
+- The CPU core is chosen by the prefs file, not by the ROM. The user made this decision. The ROM facts below are for checking that the setting matches the ROM. Interrupts dispatch to the chosen core. SheepShaver's `MODE_68K` is the Mac ROM's own 68k emulator, not a second core.
+- Interrupt flags use atomic operations (GCC `__atomic` builtins), as in SheepShaver. This replaces BasiliskII's `intflag_lock` mutex (`BasiliskII/src/Unix/main_unix.cpp:136`, `:1064-1074`). The flag is one 32-bit word, so atomic read-modify-write is enough. `TakeInterruptFlag` (`BasiliskII/src/Unix/main_unix.cpp`) is one atomic fetch-and, so a tick that lands between the check and the clear is no longer lost. `intlev()` (`BasiliskII/src/uae_cpu/basilisk_glue.cpp`) and `SPCFLAGS_TEST` (`BasiliskII/src/uae_cpu/spcflags.h`) use atomic loads, and spcflags set and clear are atomic. Status: implemented, uncommitted. The build is clean. ThreadSanitizer reports no interrupt-flag or spcflags races. The 68040 config boots to the desktop. Tested with sound on (PipeWire, `nosound false`). The 68040 config reaches the desktop with the audio stream running, and `INTFLAG_AUDIO` goes through `TakeInterruptFlag` (14 hits in about 25 s).
+- `tick_inhibit` (`BasiliskII/src/emul_op.cpp`, `BasiliskII/src/Unix/main_unix.cpp`) is now an atomic bool. `EmulOp` writes it and the tick thread reads it. Status: implemented, uncommitted. ThreadSanitizer no longer reports it, and the 68040 config still boots to the desktop.
+- Only the chosen core receives interrupts. `TriggerInterrupt` signals only that core. The user made this decision. BasiliskII sets `SPCFLAG_INT` (`BasiliskII/src/uae_cpu/basilisk_glue.cpp:154`). SheepShaver calls `ppc_cpu->trigger_interrupt()` (`SheepShaver/src/kpx_cpu/sheepshaver_glue.cpp:945`). The merged binary keeps one dispatch point that forwards to the chosen core.
+- SheepShaver's `main`, `video`, and `emul_op` stay as separate PPC-only files. They are not merged into BasiliskII's versions. The user made this decision.
+- SheepShaver's other top-level files also stay as PPC-only files. These are `ether`, `rom_patches`, `rsrc_patches`, `thunks`, `serial`, `prefs_items`, `macos_util`, `name_registry`, `gfxaccel`, and `user_strings`. The user made this decision.
+- CPU type comes from the prefs file, not auto-detection. The user made this decision. The ROM-detection facts below are still useful for validating that the setting matches the ROM. BasiliskII reads a 16-bit version at byte 8 (`BasiliskII/src/rom_patches.cpp:834`). Your IICI and Q900 ROMs both read `0x067c`. SheepShaver matches a name string at offset `0x30d064` (`SheepShaver/src/rom_patches.cpp:683-693`). `mac_oldworld_rom4mb.rom` reads "Boot TNT". `newworld86.rom` has "NewWorld" at byte 96 and no string at `0x30d064`, so it only matches after `DecodeROM` runs. Unverified: the PPC check may read past the end of a 512 KB 68k ROM. Also not yet tested: booting `newworld86.rom` in SheepShaver.
+- Build: one program with both CPU cores built in. The user made this decision. Step 3's CMake build compiles `uae_cpu` and `kpx_cpu` into the same binary. The prefs setting picks the core at startup.
+- Config window: one shared GTK3 window, `BasiliskII/src/Unix/prefs_editor_gtk3.cpp`. SheepShaver's copy is a symlink to it. The settings differ, from `prefs_items.cpp` and the Unix prefs files. BasiliskII-only: `cpu`, `fpu`, `modelid`, JIT options, UDP tunnel. SheepShaver-only: `cpuclock`, `jit68k`, `ignoreillegal`, `nonet`, `screenmodes`, `windowmodes`, `gfxaccel`, `hardcursor`. Shared: `ether`, `etherconfig`, `keycodes`, `keycodefile`, `mousewheelmode`, `mousewheellines`, `idlewait`, `dsp`, `mixer`. The user decided: show only the rows for the chosen CPU core, hiding the rest. Not exhaustive.
+- Config window selector: the 68k/PPC core selector goes on the Memory/Misc tab, next to the CPU type row. The user chose this. The tabs are Volumes, Audio/Video, Input, Ports, Memory/Misc, and JIT (`BasiliskII/src/Unix/ui/prefs-editor.ui`, tab titles at lines 434, 832, 1238, 1791, 2040, 2178). CPU type is at line 1829.
+- Ports tab networking: `ether` and `etherconfig` are shown for both cores. Both emulators select the host backend (tap, tun, or slirp) with `ether` (`BasiliskII/src/Unix/ether_unix.cpp:240`, `SheepShaver/src/Unix/ether_unix.cpp:240`). `nonet` is shown for PPC only (`SheepShaver/src/prefs_items.cpp:52`). The UDP tunnel rows (`udptunnel`, `udpport`, `udpappletalkonly`) are shown for 68k only. SheepShaver's GUI already hides them. The user chose this.
+- Current hiding mechanism: the shared GTK3 window uses compile-time `#ifdef SHEEPSHAVER` branches to hide rows (`BasiliskII/src/Unix/prefs_editor_gtk3.cpp`, `hide_widget` calls at lines ~650-660). The merged build needs runtime hiding by the chosen core instead.
+- Audio/Video tab, PPC-only settings: `windowmodes`, `screenmodes`, and `hardcursor` get GUI rows, shown when PPC is chosen. The user chose this. These widgets do not exist in `prefs-editor.ui` yet, so they are new UI work for the implementation step. The shared `screen` key (`win/W/H`, `fbdev/W/H`, `dga/W/H`) stays shared between cores. The shared GTK3 window writes it (`BasiliskII/src/Unix/prefs_editor_gtk3.cpp:347-352`).
+- Deferred: row grouping in the Volumes, Input, and Memory/Misc tabs. Volumes rows are all shared. Memory/Misc has BasiliskII-only `cpu` and `modelid`.
+- JIT tab: kept for both cores. It shows only the rows for the chosen core. With 68k that is BasiliskII's `jit`, `jitfpu`, `jitcachesize`, `jitlazyflush`, `jitinline`, `jitdebug`, and `jitblacklist` (`BasiliskII/src/prefs_items.cpp:64-70`). With PPC that is SheepShaver's `jit` and `jit68k` (`SheepShaver/src/prefs_items.cpp:58-59`). The user chose this.
+- Guest memory mapping: one runtime base for both cores. The user chose this. Both x86_64 builds use direct addressing (host = base + guest). BasiliskII's base is set at runtime (`BasiliskII/src/Unix/main_unix.cpp:682`). SheepShaver's base is a fixed `NATMEM_OFFSET` of `0x10000000` (`SheepShaver/src/Unix/config.h:352`, used at `SheepShaver/src/kpx_cpu/src/cpu/vm.hpp:195-196`). The merged build uses the runtime base for both. The SheepShaver PPC core must read it at runtime. The `MEM_BULK` branch in `vm.hpp` already supports a runtime base, but it is untested and has special cases for the zero page and kernel data. An earlier note called BasiliskII a plain cast. That was wrong. The plain cast applies only with real addressing.
+- Unverified: the PPC check may read past the end of a 512 KB 68k ROM. `newworld86.rom` has not been booted in SheepShaver. Code has not started.
 
 ## Phase 2
 
@@ -155,5 +182,4 @@ These changes build but are not verified at runtime:
 - Choose the Phase 2 GUI target: SDL3 or Qt6.
 - Mac OS 8.6 does not boot yet. With the Old World ROM the CD fails to boot. With a NewWorld ROM boot stalls at the Happy Mac. Which ROM and media should be used?
 - Performance and JIT behaviour under direct addressing have not been measured.
-- Step 2: should the PPC core stay in its own `kpx_cpu` tree, or be folded into the BasiliskII source tree?
 - `BasiliskII/README` is now UTF-8. The baseline is ISO-8859-1. Which encoding should it use?

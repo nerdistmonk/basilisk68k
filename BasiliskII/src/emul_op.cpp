@@ -86,7 +86,7 @@ void EmulOp(uint16 opcode, M68kRegisters *r)
 
 		case M68K_EMUL_OP_RESET: {			// MacOS reset
 			D(bug("*** RESET ***\n"));
-			tick_inhibit = true;
+			__atomic_store_n(&tick_inhibit, true, __ATOMIC_SEQ_CST);
 			CDROMRemount(); // for System 7.x
 			TimerReset();
 			EtherReset();
@@ -114,7 +114,7 @@ void EmulOp(uint16 opcode, M68kRegisters *r)
 			r->a[1] = ROMBaseMac + UniversalInfo;						// UniversalInfo
 			r->a[6] = boot_globs;										// BootGlobs
 			r->a[7] = RAMBaseMac + 0x10000;								// Boot stack
-			tick_inhibit = false;
+			__atomic_store_n(&tick_inhibit, false, __ATOMIC_SEQ_CST);
 			break;
 		}
 
@@ -452,8 +452,7 @@ void EmulOp(uint16 opcode, M68kRegisters *r)
 		case M68K_EMUL_OP_IRQ:			// Level 1 interrupt
 			r->d[0] = 0;
 
-			if (InterruptFlags & INTFLAG_60HZ) {
-				ClearInterruptFlag(INTFLAG_60HZ);
+			if (TakeInterruptFlag(INTFLAG_60HZ)) {
 
 				// Increment Ticks variable
 				WriteMacInt32(0x16a, ReadMacInt32(0x16a) + 1);
@@ -477,8 +476,7 @@ void EmulOp(uint16 opcode, M68kRegisters *r)
 				}
 			}
 
-			if (InterruptFlags & INTFLAG_1HZ) {
-				ClearInterruptFlag(INTFLAG_1HZ);
+			if (TakeInterruptFlag(INTFLAG_1HZ)) {
 				if (HasMacStarted()) {
 					SonyInterrupt();
 					DiskInterrupt();
@@ -486,34 +484,28 @@ void EmulOp(uint16 opcode, M68kRegisters *r)
 				}
 			}
 
-			if (InterruptFlags & INTFLAG_SERIAL) {
-				ClearInterruptFlag(INTFLAG_SERIAL);
+			if (TakeInterruptFlag(INTFLAG_SERIAL)) {
 				SerialInterrupt();
 			}
 
-			if (InterruptFlags & INTFLAG_ETHER) {
-				ClearInterruptFlag(INTFLAG_ETHER);
+			if (TakeInterruptFlag(INTFLAG_ETHER)) {
 				EtherInterrupt();
 			}
 #if PRECISE_TIMING
-			if (InterruptFlags & INTFLAG_TIMER) {
-				ClearInterruptFlag(INTFLAG_TIMER);
+			if (TakeInterruptFlag(INTFLAG_TIMER)) {
 				TimerInterrupt();
 			}
 #endif
-			if (InterruptFlags & INTFLAG_AUDIO) {
-				ClearInterruptFlag(INTFLAG_AUDIO);
+			if (TakeInterruptFlag(INTFLAG_AUDIO)) {
 				AudioInterrupt();
 			}
 
-			if (InterruptFlags & INTFLAG_ADB) {
-				ClearInterruptFlag(INTFLAG_ADB);
+			if (TakeInterruptFlag(INTFLAG_ADB)) {
 				if (HasMacStarted())
 					ADBInterrupt();
 			}
 
-			if (InterruptFlags & INTFLAG_NMI) {
-				ClearInterruptFlag(INTFLAG_NMI);
+			if (TakeInterruptFlag(INTFLAG_NMI)) {
 				if (HasMacStarted())
 					TriggerNMI();
 			}

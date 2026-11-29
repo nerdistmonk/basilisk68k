@@ -169,7 +169,7 @@ void TriggerNMI(void)
 
 int intlev(void)
 {
-	return InterruptFlags ? 1 : 0;
+	return __atomic_load_n(&InterruptFlags, __ATOMIC_SEQ_CST) ? 1 : 0;
 }
 
 

@@ -133,15 +133,6 @@ static volatile bool tick_thread_cancel = false;	// Flag: Cancel 60Hz thread
 static pthread_t tick_thread;						// 60Hz thread
 static pthread_attr_t tick_thread_attr;				// 60Hz thread attributes
 
-static pthread_mutex_t intflag_lock = PTHREAD_MUTEX_INITIALIZER;	// Mutex to protect InterruptFlags
-#define LOCK_INTFLAGS pthread_mutex_lock(&intflag_lock)
-#define UNLOCK_INTFLAGS pthread_mutex_unlock(&intflag_lock)
-
-#else
-
-#define LOCK_INTFLAGS
-#define UNLOCK_INTFLAGS
-
 #endif
 
 
@@ -1063,16 +1054,13 @@ uint32 InterruptFlags = 0;
 
 void SetInterruptFlag(uint32 flag)
 {
-	LOCK_INTFLAGS;
-	InterruptFlags |= flag;
-	UNLOCK_INTFLAGS;
+	__atomic_or_fetch(&InterruptFlags, flag, __ATOMIC_SEQ_CST);
 }
 
-void ClearInterruptFlag(uint32 flag)
+// Clears the given flags and returns true if any of them were pending
+bool TakeInterruptFlag(uint32 flag)
 {
-	LOCK_INTFLAGS;
-	InterruptFlags &= ~flag;
-	UNLOCK_INTFLAGS;
+	return (__atomic_fetch_and(&InterruptFlags, ~flag, __ATOMIC_SEQ_CST) & flag) != 0;
 }
 
 
@@ -1155,7 +1143,7 @@ static void *tick_func(void *arg)
 	int64 ticks = 0;
 	uint64 next = start;
 	while (!tick_thread_cancel) {
-		if (!tick_inhibit)
+		if (!__atomic_load_n(&tick_inhibit, __ATOMIC_SEQ_CST))
 			one_tick();
 		next += 16625;
 		int64 delay = next - GetTicks_usec();

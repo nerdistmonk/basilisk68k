@@ -54,21 +54,22 @@ enum {
 };
 
 #define SPCFLAGS_TEST(m) \
-	((regs.spcflags & (m)) != 0)
+	((__atomic_load_n(&regs.spcflags, __ATOMIC_SEQ_CST) & (m)) != 0)
 
 /* Macro only used in m68k_reset() */
 #define SPCFLAGS_INIT(m) do { \
-	regs.spcflags = (m); \
+	__atomic_store_n(&regs.spcflags, (spcflags_t)(m), __ATOMIC_SEQ_CST); \
 } while (0)
 
 #if !(ENABLE_EXCLUSIVE_SPCFLAGS)
 
+/* Atomic: the tick and video threads set SPCFLAG_INT concurrently with the CPU thread */
 #define SPCFLAGS_SET(m) do { \
-	regs.spcflags |= (m); \
+	__atomic_or_fetch(&regs.spcflags, (spcflags_t)(m), __ATOMIC_SEQ_CST); \
 } while (0)
 
 #define SPCFLAGS_CLEAR(m) do { \
-	regs.spcflags &= ~(m); \
+	__atomic_and_fetch(&regs.spcflags, (spcflags_t)~(m), __ATOMIC_SEQ_CST); \
 } while (0)
 
 #elif defined(X86_ASSEMBLY)

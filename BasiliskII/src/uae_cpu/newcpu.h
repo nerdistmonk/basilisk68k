@@ -281,7 +281,7 @@ static __inline__ void m68k_setstopped (int stop)
     regs.stopped = stop;
     /* A traced STOP instruction drops through immediately without
        actually stopping.  */
-    if (stop && (regs.spcflags & SPCFLAG_DOTRACE) == 0)
+    if (stop && !SPCFLAGS_TEST(SPCFLAG_DOTRACE))
     SPCFLAGS_SET( SPCFLAG_STOP );
 }
 
