@@ -587,11 +587,13 @@ AUDIOSRC=audio_oss_esd.cpp
 EXTFSSRC=extfs_unix.cpp
 EXTRASYSSRCS=
 
-dnl Is the slirp library supported?
+dnl Is the slirp library supported? Its glue lives in ether_unix.cpp, which needs pthreads.
 case "$ac_cv_have_byte_bitfields" in
 yes|"guessing yes")
-  CAN_SLIRP=yes
-  ETHERSRC=ether_unix.cpp
+  if [[ "x$HAVE_PTHREADS" = "xyes" ]]; then
+    CAN_SLIRP=yes
+    ETHERSRC=ether_unix.cpp
+  fi
   ;;
 esac
 if [[ -n "$CAN_SLIRP" ]]; then

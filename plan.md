@@ -6,12 +6,13 @@ This is a rough draft. The order of steps reflects revisions made during plannin
 
 ## Status
 
-`origin/master` is at `b6e9d13a`. The last code change is `25aca163`.
+`origin/master` is at `f4f9b083`. The last code change is `909e4c44`.
 
 - Done: steps 1 and 4.
-- In progress: step 6 (SDL3 backend).
-- Not started: steps 2, 3, 5, 7, 8 and 9.
-- Next by plan order: step 2. Its design decisions are recorded under Step 2 decisions. Code has not started.
+- In progress: step 2 (the interrupt-flag part is committed in `909e4c44`; the merge has not started) and step 6 (SDL3 backend).
+- Committed: the non-pthread build fixes (see Known gaps).
+- Not started: steps 3, 5, 7, 8 and 9.
+- Next: the step 2 merge. It needs the user's go-ahead. Its design decisions are recorded under Step 2 decisions.
 
 ## Start here
 
@@ -26,7 +27,7 @@ This is a rough draft. The order of steps reflects revisions made during plannin
 1. **Drop non-Linux platforms.** Remove macOS and Windows code paths. Linux is the only supported platform.
    *Done in `25aca163`. Removed macOS, Windows, BeOS, AmigaOS, BSD and other non-Linux code, build logic and docs. See Known gaps.*
 2. **Merge SheepShaver into BasiliskII.** Build one binary with both CPU cores. The prefs file selects the core.
-   *Not started. Design decisions are recorded in Step 2 decisions.*
+   *In progress. The interrupt-flag and `tick_inhibit` atomics are committed in `909e4c44`. The merge has not started and needs the user's go-ahead. Design decisions are recorded in Step 2 decisions.*
 3. **Port the merged tree to CMake.** Use GCC only. Run the generator chains as CMake custom commands:
    - BasiliskII: `build68k` → `cpudefs.cpp`; `gencpu` → `cpuemu.cpp`; `gencomp` → `compemu.cpp`.
    - SheepShaver: `dyngen` and `genexec.pl` → `ppc-execute-impl.cpp`, plus the precompiled path.
@@ -123,6 +124,7 @@ These changes build but are not verified at runtime:
 - Pre-existing, not fixed: the `distribution` makefiles use `cvs export`, which does not match this git repo.
 - Pre-existing, not fixed: `./configure --with-sdl3` exits 0 even when SDL3 is missing.
 - Warnings are unchanged from baseline: BasiliskII 79, SheepShaver 162.
+- Non-pthread build (`ac_cv_search_pthread_create=no ./configure --with-sdl3`) failed to link before. The fixes are committed: slirp is gated on pthreads in `configure.ac`, `PlayStartupSound` is a no-op stub in `dummy/audio_dummy.cpp`, and the `use_gui` and `tick_inhibit` declarations moved out of their pthread guards in `main_unix.cpp`. From a clean HEAD plus these edits: pthread has 0 errors and 79 warnings (the same set as HEAD). Non-pthread has 0 errors, 0 undefined references and 36 warnings, 3 of them in `audio_dummy.cpp` from existing stubs. Only `--help` was run. Serial, ethernet, audio and slirp are off in this config.
 
 ## Handoff
 

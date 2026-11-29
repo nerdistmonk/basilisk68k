@@ -121,9 +121,9 @@ X11_LOCK_TYPE x_display_lock = X11_LOCK_INIT;		// X11 display lock
 
 static uint8 last_xpram[XPRAM_SIZE];				// Buffer for monitoring XPRAM changes
 
-#ifdef HAVE_PTHREADS
 static int use_gui = -1;   							// Override prefs and show gui
 
+#ifdef HAVE_PTHREADS
 static bool xpram_thread_active = false;			// Flag: XPRAM watchdog installed
 static volatile bool xpram_thread_cancel = false;	// Flag: Cancel XPRAM thread
 static pthread_t xpram_thread;						// XPRAM watchdog
@@ -1135,8 +1135,9 @@ static void one_tick(...)
 	}
 }
 
-#ifdef USE_PTHREADS_SERVICES
 bool tick_inhibit;
+
+#ifdef USE_PTHREADS_SERVICES
 static void *tick_func(void *arg)
 {
 	uint64 start = GetTicks_usec();
