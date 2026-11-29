@@ -29,22 +29,11 @@
 #ifdef HAVE_SYS_MMAN_H
 #include <sys/mman.h>
 #endif
-#ifdef HAVE_MACH_VM
-extern "C" {
-#include <mach/mach.h>
-#include <mach/task.h>
-}
-#endif
-
 /* Return value of `vm_acquire' in case of an error.  */
-#ifdef HAVE_MACH_VM
-#define VM_MAP_FAILED			((void *)-1)
-#else
 #ifdef HAVE_MMAP_VM
 #define VM_MAP_FAILED			((void *)-1)
 #else
 #define VM_MAP_FAILED			0
-#endif
 #endif
 
 /* Option to vm_get_write_watch() to reset the write-tracking state
@@ -63,12 +52,6 @@ extern "C" {
 #define VM_MAP_DEFAULT			(VM_MAP_PRIVATE)
 
 /* Protection bits.  */
-#ifdef HAVE_MACH_VM
-#define VM_PAGE_NOACCESS		VM_PROT_NONE
-#define VM_PAGE_READ			VM_PROT_READ
-#define VM_PAGE_WRITE			VM_PROT_WRITE
-#define VM_PAGE_EXECUTE			VM_PROT_EXECUTE
-#else
 #ifdef HAVE_MMAP_VM
 #define VM_PAGE_NOACCESS		PROT_NONE
 #define VM_PAGE_READ			PROT_READ
@@ -79,7 +62,6 @@ extern "C" {
 #define VM_PAGE_READ			0x1
 #define VM_PAGE_WRITE			0x2
 #define VM_PAGE_EXECUTE			0x4
-#endif
 #endif
 
 /* Default protection bits.  */

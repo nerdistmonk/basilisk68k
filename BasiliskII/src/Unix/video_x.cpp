@@ -1472,10 +1472,6 @@ static void keycode_init(void)
 
 		// Search for server vendor string, then read keycodes
 		const char *vendor = ServerVendor(x_display);
-		// Force use of MacX mappings on MacOS X with Apple's X server
-		int dummy;
-		if (XQueryExtension(x_display, "Apple-DRI", &dummy, &dummy, &dummy))
-			vendor = "MacX";
 		bool vendor_found = false;
 		char line[256];
 		while (fgets(line, 255, f)) {
@@ -2079,13 +2075,8 @@ static int kc_decode(KeySym ks, bool key_down)
 		case XK_Insert: return 0x72;
 		case XK_Home: case XK_Help: return 0x73;
 		case XK_End: return 0x77;
-#ifdef __hpux
-		case XK_Prior: return 0x74;
-		case XK_Next: return 0x79;
-#else
 		case XK_Page_Up: return 0x74;
 		case XK_Page_Down: return 0x79;
-#endif
 
 		case XK_Control_L: return 0x36;
 		case XK_Control_R: return 0x36;

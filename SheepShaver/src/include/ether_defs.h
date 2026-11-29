@@ -27,9 +27,6 @@
 #define PACKED__
 #elif defined __GNUC__
 #define PACKED__ __attribute__ ((packed))
-#elif defined __sgi
-#define PRAGMA_PACK_SUPPORTED 1
-#define PACKED__
 #else
 #error "Packed attribute or pragma shall be supported"
 #endif

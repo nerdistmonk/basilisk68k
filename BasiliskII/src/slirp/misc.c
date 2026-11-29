@@ -179,20 +179,6 @@ strerror(error)
 #endif
 
 
-#ifdef _WIN32
-
-int
-fork_exec(so, ex, do_pty)
-	struct socket *so;
-	char *ex;
-	int do_pty;
-{
-    /* not implemented */
-    return 0;
-}
-
-#else
-
 int
 slirp_openpty(amaster, aslave)
      int *amaster, *aslave;
@@ -426,7 +412,6 @@ fork_exec(so, ex, do_pty)
 		return 1;
 	}
 }
-#endif
 
 #ifndef HAVE_STRDUP
 char *

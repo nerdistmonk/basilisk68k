@@ -24,10 +24,6 @@
 #include <sys/stat.h>
 #include <errno.h>
 
-#ifdef HAVE_AVAILABILITYMACROS_H
-#include <AvailabilityMacros.h>
-#endif
-
 #ifdef __linux__
 #include <sys/mount.h>
 #include <linux/cdrom.h>
@@ -36,19 +32,6 @@
 #include <linux/kdev_t.h>
 #include <dirent.h>
 #include <limits.h>
-#endif
-
-#if defined(__FreeBSD__) || defined(__NetBSD__)
-#include <sys/cdio.h>
-#endif
-
-#if defined __APPLE__ && defined __MACH__
-#include <sys/disk.h>
-#if (defined AQUA || defined HAVE_FRAMEWORK_COREFOUNDATION)
-#ifndef __MACOSX__
-#define __MACOSX__ MAC_OS_X_VERSION_MIN_REQUIRED
-#endif
-#endif
 #endif
 
 #include "main.h"
@@ -93,14 +76,7 @@ struct mac_file_handle {
 	bool is_media_present;		// Flag: media is inserted and available
 	disk_generic *generic_disk;
 
-#if defined(__linux__)
 	int cdrom_cap;		// CD-ROM capability flags (only valid if is_cdrom is true)
-#elif defined(__FreeBSD__)
-	struct ioc_capability cdrom_cap;
-#elif defined(__APPLE__) && defined(__MACH__)
-	char *ioctl_name;	// For CDs on OS X - a device for special ioctls
-	int ioctl_fd;
-#endif
 
 #if defined(BINCUE)
 	bool is_bincue;		// Flag: BIN CUE file
@@ -129,10 +105,6 @@ static bool cdrom_open(mac_file_handle *fh, const char *path = NULL);
 
 void SysInit(void)
 {
-#if defined __MACOSX__
-	extern void DarwinSysInit(void);
-	DarwinSysInit();
-#endif
 }
 
 
@@ -142,10 +114,6 @@ void SysInit(void)
 
 void SysExit(void)
 {
-#if defined __MACOSX__
-	extern void DarwinSysExit(void);
-	DarwinSysExit();
-#endif
 }
 
 
@@ -199,7 +167,7 @@ void SysMediaArrived(const char *path, int type)
 				break;
 			switch (errno) {
 			case ENOENT: // Unlikely
-			case EACCES: // MacOS X is mounting the media
+			case EACCES:
 				sleep(1);
 				continue;
 			}
@@ -242,12 +210,6 @@ void SysMediaRemoved(const char *path, int type)
 			fh->is_media_present = false;
 			break;
 		}
-#if defined __MACOSX__
-		if (fh->ioctl_name && strcmp(fh->ioctl_name, path) == 0) {
-			fh->is_media_present = false;
-			break;
-		}
-#endif
 	}
 }
 
@@ -286,22 +248,6 @@ void SysAddFloppyPrefs(void)
 		PrefsAddString("floppy", "/dev/fd0");
 		PrefsAddString("floppy", "/dev/fd1");
 	}
-#elif defined(__NetBSD__)
-	PrefsAddString("floppy", "/dev/fd0a");
-	PrefsAddString("floppy", "/dev/fd1a");
-#elif defined(__APPLE__) && defined(__MACH__)
-  #if defined(AQUA) || defined(HAVE_FRAMEWORK_COREFOUNDATION)
-	extern	void DarwinAddFloppyPrefs(void);
-
-	DarwinAddFloppyPrefs();
-  #else
-	// Until I can convince the other guys that my Darwin code is useful,
-	// we just add something safe (a non-existent device):
-	PrefsAddString("floppy", "/dev/null");
-  #endif
-#else
-	PrefsAddString("floppy", "/dev/fd0");
-	PrefsAddString("floppy", "/dev/fd1");
 #endif
 }
 
@@ -309,9 +255,6 @@ void SysAddFloppyPrefs(void)
 /*
  *  This gets called when no "disk" prefs items are found
  *  It scans for available HFS volumes and adds appropriate prefs items
- *	On OS X, we could do the same, but on an OS X machine I think it is
- *	very unlikely that any mounted volumes would contain a system which
- *	is old enough to boot a 68k Mac, so we just do nothing here for now.
  */
 
 void SysAddDiskPrefs(void)
@@ -369,17 +312,6 @@ void SysAddCDROMPrefs(void)
 			closedir(cd_dir);
 		}
 	}
-#elif defined __FreeBSD__
-	if (access("/cdrom", F_OK) == 0)
-		PrefsAddString("cdrom", "/cdrom");
-#elif defined __MACOSX__
-	// There is no predefined path for CD-ROMs on MacOS X. Rather, we
-	// define a single fake CD-ROM entry for the emulated MacOS.
-	// XXX this means we handle only CD-ROM drive at a time, wherever
-	// the disk is, the latest one is used.
-	PrefsAddString("cdrom", "/dev/poll/cdrom");
-#elif defined(__FreeBSD__) || defined(__NetBSD__)
-	PrefsAddString("cdrom", "/dev/cd0c");
 #endif
 }
 
@@ -398,23 +330,6 @@ void SysAddSerialPrefs(void)
 		PrefsAddString("seriala", "/dev/tts/0");
 		PrefsAddString("serialb", "/dev/tts/1");
 	}
-#elif defined(__FreeBSD__)
-	PrefsAddString("seriala", "/dev/cuau0");
-	PrefsAddString("serialb", "/dev/cuau1");
-#elif defined(__NetBSD__)
-	PrefsAddString("seriala", "/dev/tty00");
-	PrefsAddString("serialb", "/dev/tty01");
-#elif defined(__APPLE__) && defined(__MACH__)
-  #if defined(AQUA) || defined(HAVE_FRAMEWORK_COREFOUNDATION)
-	extern	void DarwinAddSerialPrefs(void);
-
-	DarwinAddSerialPrefs();
-  #else
-	// Until I can convince the other guys that my Darwin code is useful,
-	// we just add something safe (non-existent devices):
-	PrefsAddString("seriala", "/dev/null");
-	PrefsAddString("serialb", "/dev/null");
-  #endif
 #endif
 }
 
@@ -423,39 +338,12 @@ void SysAddSerialPrefs(void)
  *  Open CD-ROM device and initialize internal data
  */
 
-static bool cdrom_open_1(mac_file_handle *fh)
-{
-#if defined __MACOSX__
-	// In OS X, the device name is OK for sending ioctls to,
-	// but not for reading raw CDROM data from.
-	// (it seems to have extra data padded in)
-	//
-	// So, we keep the already opened file handle,
-	// and open a slightly different file for CDROM data 
-	//
-	fh->ioctl_fd = fh->fd;
-	fh->ioctl_name = fh->name;
-	fh->fd = -1;
-	fh->name = (char *)malloc(strlen(fh->ioctl_name) + 3);
-	if (fh->name) {
-		strcpy(fh->name, fh->ioctl_name);
-		strcat(fh->name, "s1");
-		fh->fd = open(fh->name, O_RDONLY, O_NONBLOCK);
-	}
-	if (fh->ioctl_fd < 0)
-		return false;
-#endif
-	return true;
-}
-
 bool cdrom_open(mac_file_handle *fh, const char *path)
 {
 	if (path)
 		fh->name = strdup(path);
 	fh->fd = open(fh->name, O_RDONLY, O_NONBLOCK);
 	fh->start_byte = 0;
-	if (!cdrom_open_1(fh))
-		return false;
 	return fh->fd >= 0;
 }
 
@@ -475,16 +363,6 @@ void cdrom_close(mac_file_handle *fh)
 		free(fh->name);
 		fh->name = NULL;
 	}
-#if defined __MACOSX__
-	if (fh->ioctl_fd >= 0) {
-		close(fh->ioctl_fd);
-		fh->ioctl_fd = -1;
-	}
-	if (fh->ioctl_name) {
-		free(fh->ioctl_name);
-		fh->ioctl_name = NULL;
-	}
-#endif
 }
 
 
@@ -533,43 +411,18 @@ static mac_file_handle *open_filehandle(const char *name)
 		fh->name = strdup(name);
 		fh->fd = -1;
 		fh->generic_disk = NULL;
-#if defined __MACOSX__
-		fh->ioctl_fd = -1;
-		fh->ioctl_name = NULL;
-#endif
 		return fh;
 }
 
 void *Sys_open(const char *name, bool read_only, bool is_cdrom)
 {
 	bool is_file = strncmp(name, "/dev/", 5) != 0;
-#if defined(__FreeBSD__)
-	                // SCSI                             IDE
-	is_cdrom |= strncmp(name, "/dev/cd", 7) == 0 || strncmp(name, "/dev/acd", 8) == 0;
-#else
 	is_cdrom |= strncmp(name, "/dev/cd", 7) == 0;
-#endif
 	bool is_floppy = strncmp(name, "/dev/fd", 7) == 0;
 
 	bool is_polled_media = strncmp(name, "/dev/poll/", 10) == 0;
 	if (is_floppy) // Floppy open fails if there's no disk inserted
 		is_polled_media = true;
-
-#if defined __MACOSX__
-	// There is no set filename in /dev which is the cdrom,
-	// so we have to see if it is any of the devices that we found earlier
-	{
-		int index = 0;
-		const char *str;
-		while ((str = PrefsFindString("cdrom", index++)) != NULL) {
-			if (is_polled_media || strcmp(str, name) == 0) {
-				is_cdrom = true;
-				read_only = true;
-				break;
-			}
-		}
-	}
-#endif
 
 	D(bug("Sys_open(%s, %s)\n", name, read_only ? "read-only" : "read/write"));
 
@@ -626,26 +479,8 @@ void *Sys_open(const char *name, bool read_only, bool is_cdrom)
 	}
 
 	int open_flags = (read_only ? O_RDONLY : O_RDWR);
-#if defined(__linux__) || defined(__FreeBSD__) || defined(__NetBSD__) || defined(__MACOSX__)
 	open_flags |= (is_cdrom ? O_NONBLOCK : 0);
-#endif
-#if defined(__MACOSX__)
-	open_flags |= (is_file ? O_EXLOCK | O_NONBLOCK : 0);
-#endif
 	int fd = open(name, open_flags);
-#if defined(__MACOSX__)
-	if (fd < 0 && (open_flags & O_EXLOCK)) {
-		if (errno == EOPNOTSUPP) {
-			// File system does not support locking. Try again without.
-			open_flags &= ~O_EXLOCK;
-			fd = open(name, open_flags);
-		} else if (errno == EAGAIN) {
-			// File is likely already locked by another process.
-			printf("WARNING: Cannot open %s (%s)\n", name, strerror(errno));
-			return NULL;
-		}
-	}
-#endif
 	if (fd < 0 && !read_only) {
 		// Read-write failed, try read-only
 		read_only = true;
@@ -682,26 +517,8 @@ void *Sys_open(const char *name, bool read_only, bool is_cdrom)
 							fh->cdrom_cap = 0;
 					}
 #endif
-#elif defined(__FreeBSD__)
-					fh->is_floppy = ((st.st_rdev >> 16) == 2);
-#ifdef CDIOCCAPABILITY
-					if (is_cdrom) {
-						if (ioctl(fh->fd, CDIOCCAPABILITY, &fh->cdrom_cap) < 0)
-							memset(&fh->cdrom_cap, 0, sizeof(fh->cdrom_cap));
-					}
-#endif
-#elif defined(__NetBSD__)
-					fh->is_floppy = ((st.st_rdev >> 16) == 2);
 #endif
 				}
-#if defined __MACOSX__
-				if (is_cdrom) {
-					fh->is_cdrom = true;
-					fh->is_floppy = false;
-					if (cdrom_open_1(fh))
-						fh->is_media_present = true;
-				}
-#endif
 			}
 		}
 		if (fh->is_floppy && first_floppy == NULL)
@@ -822,18 +639,6 @@ loff_t SysGetFileSize(void *arg)
 			return 0;
 		D(bug(" BLKGETSIZE returns %d blocks\n", blocks));
 		return (loff_t)blocks * 512;
-#elif defined __MACOSX__
-		uint32 block_size;
-		if (ioctl(fh->ioctl_fd, DKIOCGETBLOCKSIZE, &block_size) < 0)
-			return 0;
-		D(bug(" DKIOCGETBLOCKSIZE returns %lu bytes\n", (unsigned long)block_size));
-		uint64 block_count;
-		if (ioctl(fh->ioctl_fd, DKIOCGETBLOCKCOUNT, &block_count) < 0)
-			return 0;
-		D(bug(" DKIOCGETBLOCKCOUNT returns %llu blocks\n", (unsigned long long)block_count));
-		return block_count * block_size;
-#else
-		return lseek(fh->fd, 0, SEEK_END) - fh->start_byte;
 #endif
 	}
 }
@@ -863,40 +668,12 @@ void SysEject(void *arg)
 		close(fh->fd);	// Close and reopen so the driver will see the media change
 		fh->fd = open(fh->name, O_RDONLY | O_NONBLOCK);
 	}
-#elif defined(__FreeBSD__) || defined(__NetBSD__)
-	if (fh->is_floppy) {
-		fsync(fh->fd);
-	} else if (fh->is_cdrom) {
-		ioctl(fh->fd, CDIOCEJECT);
-		close(fh->fd);	// Close and reopen so the driver will see the media change
-		fh->fd = open(fh->name, O_RDONLY | O_NONBLOCK);
-	}
-#elif defined(__APPLE__) && defined(__MACH__)
-	if (fh->is_cdrom && fh->is_media_present) {
-		close(fh->fd);
-		fh->fd = -1;
-		if (ioctl(fh->ioctl_fd, DKIOCEJECT) < 0) {
-			D(bug(" DKIOCEJECT failed on file %s: %s\n",
-				   fh->ioctl_name, strerror(errno)));
-
-			// If we are running MacOS X, the device may be in busy
-			// state because the Finder has mounted the disk
-			close(fh->ioctl_fd);
-			fh->ioctl_fd = -1;
-
-			// Try to use "diskutil eject" but it can take up to 5
-			// seconds to complete
-			if (fh->ioctl_name) {
-				static const char eject_cmd[] = "/usr/sbin/diskutil eject %s 2>&1 >/dev/null";
-				char *cmd = (char *)alloca(strlen(eject_cmd) + strlen(fh->ioctl_name) + 1);
-				sprintf(cmd, eject_cmd, fh->ioctl_name);
-				system(cmd);
-			}
-		}
-		fh->is_media_present = false;
-	}
 #endif
 }
+
+
+/*
+ *  Format volume (if applicable)
 
 
 /*
@@ -1006,15 +783,6 @@ bool SysIsDiskInserted(void *arg)
 #endif
 		cdrom_tochdr header;
 		return ioctl(fh->fd, CDROMREADTOCHDR, &header) == 0;
-#elif defined(__FreeBSD__) || defined(__NetBSD__)
-	} else if (fh->is_floppy) {
-		return false;	//!!
-	} else if (fh->is_cdrom) {
-		struct ioc_toc_header header;
-		return ioctl(fh->fd, CDIOREADTOCHEADER, &header) == 0;
-#elif defined __MACOSX__
-	} else if (fh->is_cdrom || fh->is_floppy) {
-		return fh->is_media_present;
 #endif
 
 	} else
@@ -1119,84 +887,6 @@ bool SysCDReadTOC(void *arg, uint8 *toc)
 		*toc++ = toc_size >> 8;
 		*toc++ = toc_size & 0xff;
 		return true;
-#elif defined __MACOSX__ && defined MAC_OS_X_VERSION_10_2
-		if (fh->is_media_present) {
-			extern bool DarwinCDReadTOC(char *name, uint8 *toc);
-			return DarwinCDReadTOC(fh->name, toc);
-		}
-		return false;
-#elif defined(__FreeBSD__)
-		uint8 *p = toc + 2;
-
-		// Header
-		struct ioc_toc_header header;
-		if (ioctl(fh->fd, CDIOREADTOCHEADER, &header) < 0)
-			return false;
-		*p++ = header.starting_track;
-		*p++ = header.ending_track;
-
-		// Tracks
-		struct ioc_read_toc_single_entry entry;
-		for (int i=header.starting_track; i<=header.ending_track; i++) {
-			entry.track = i;
-			entry.address_format = CD_MSF_FORMAT;
-			if (ioctl(fh->fd, CDIOREADTOCENTRY, &entry) < 0)
-				return false;
-			*p++ = 0;
-			*p++ = (entry.entry.addr_type << 4) | entry.entry.control;
-			*p++ = entry.entry.track;
-			*p++ = 0;
-			*p++ = 0;
-			*p++ = entry.entry.addr.msf.minute;
-			*p++ = entry.entry.addr.msf.second;
-			*p++ = entry.entry.addr.msf.frame;
-		}
-
-		// Leadout track
-		entry.track = CD_TRACK_INFO;
-		entry.address_format = CD_MSF_FORMAT;
-		if (ioctl(fh->fd, CDIOREADTOCENTRY, &entry) < 0)
-			return false;
-		*p++ = 0;
-		*p++ = (entry.entry.addr_type << 4) | entry.entry.control;
-		*p++ = entry.entry.track;
-		*p++ = 0;
-		*p++ = 0;
-		*p++ = entry.entry.addr.msf.minute;
-		*p++ = entry.entry.addr.msf.second;
-		*p++ = entry.entry.addr.msf.frame;
-
-		// TOC size
-		int toc_size = p - toc;
-		*toc++ = toc_size >> 8;
-		*toc++ = toc_size & 0xff;
-		return true;
-#elif defined(__NetBSD__)
-		uint8 *p = toc + 2;
-
-		// Header
-		struct ioc_toc_header header;
-		if (ioctl(fh->fd, CDIOREADTOCHEADER, &header) < 0)
-			return false;
-		*p++ = header.starting_track;
-		*p++ = header.ending_track;
-
-		// Tracks (this is nice... :-)
-		struct ioc_read_toc_entry entries;
-		entries.address_format = CD_MSF_FORMAT;
-		entries.starting_track = 1;
-		entries.data_len = 800;
-		entries.data = (cd_toc_entry *)p;
-		if (ioctl(fh->fd, CDIOREADTOCENTRIES, &entries) < 0)
-			return false;
-
-		// TOC size
-		int toc_size = p - toc;
-		*toc++ = toc_size >> 8;
-		*toc++ = toc_size & 0xff;
-		return true;
-#else
-		return false;
 #endif
 	} else
 		return false;
@@ -1241,32 +931,6 @@ bool SysCDGetPosition(void *arg, uint8 *pos)
 		*pos++ = chan.cdsc_reladdr.msf.second;
 		*pos++ = chan.cdsc_reladdr.msf.frame;
 		return true;
-#elif defined(__FreeBSD__) || defined(__NetBSD__)
-		struct ioc_read_subchannel chan;
-		chan.data_format = CD_MSF_FORMAT;
-		chan.address_format = CD_MSF_FORMAT;
-		chan.track = CD_CURRENT_POSITION;
-		if (ioctl(fh->fd, CDIOCREADSUBCHANNEL, &chan) < 0)
-			return false;
-		*pos++ = 0;
-		*pos++ = chan.data->header.audio_status;
-		*pos++ = 0;
-		*pos++ = 12;	// Sub-Q data length
-		*pos++ = 0;
-		*pos++ = (chan.data->what.position.addr_type << 4) | chan.data->what.position.control;
-		*pos++ = chan.data->what.position.track_number;
-		*pos++ = chan.data->what.position.index_number;
-		*pos++ = 0;
-		*pos++ = chan.data->what.position.absaddr.msf.minute;
-		*pos++ = chan.data->what.position.absaddr.msf.second;
-		*pos++ = chan.data->what.position.absaddr.msf.frame;
-		*pos++ = 0;
-		*pos++ = chan.data->what.position.reladdr.msf.minute;
-		*pos++ = chan.data->what.position.reladdr.msf.second;
-		*pos++ = chan.data->what.position.reladdr.msf.frame;
-		return true;
-#else
-		return false;
 #endif
 	} else
 		return false;
@@ -1298,17 +962,6 @@ bool SysCDPlay(void *arg, uint8 start_m, uint8 start_s, uint8 start_f, uint8 end
 		play.cdmsf_sec1 = end_s;
 		play.cdmsf_frame1 = end_f;
 		return ioctl(fh->fd, CDROMPLAYMSF, &play) == 0;
-#elif defined(__FreeBSD__) || defined(__NetBSD__)
-		struct ioc_play_msf play;
-		play.start_m = start_m;
-		play.start_s = start_s;
-		play.start_f = start_f;
-		play.end_m = end_m;
-		play.end_s = end_s;
-		play.end_f = end_f;
-		return ioctl(fh->fd, CDIOCPLAYMSF, &play) == 0;
-#else
-		return false;
 #endif
 	} else
 		return false;
@@ -1333,10 +986,6 @@ bool SysCDPause(void *arg)
 	if (fh->is_cdrom) {
 #if defined(__linux__)
 		return ioctl(fh->fd, CDROMPAUSE) == 0;
-#elif defined(__FreeBSD__) || defined(__NetBSD__)
-		return ioctl(fh->fd, CDIOCPAUSE) == 0;
-#else
-		return false;
 #endif
 	} else
 		return false;
@@ -1362,10 +1011,6 @@ bool SysCDResume(void *arg)
 	if (fh->is_cdrom) {
 #if defined(__linux__)
 		return ioctl(fh->fd, CDROMRESUME) == 0;
-#elif defined(__FreeBSD__) || defined(__NetBSD__)
-		return ioctl(fh->fd, CDIOCRESUME) == 0;
-#else
-		return false;
 #endif
 	} else
 		return false;
@@ -1391,10 +1036,6 @@ bool SysCDStop(void *arg, uint8 lead_out_m, uint8 lead_out_s, uint8 lead_out_f)
 	if (fh->is_cdrom) {
 #if defined(__linux__)
 		return ioctl(fh->fd, CDROMSTOP) == 0;
-#elif defined(__FreeBSD__) || defined(__NetBSD__)
-		return ioctl(fh->fd, CDIOCSTOP) == 0;
-#else
-		return false;
 #endif
 	} else
 		return false;
@@ -1442,11 +1083,6 @@ void SysCDSetVolume(void *arg, uint8 left, uint8 right)
 		vol.channel0 = vol.channel2 = left;
 		vol.channel1 = vol.channel3 = right;
 		ioctl(fh->fd, CDROMVOLCTRL, &vol);
-#elif defined(__FreeBSD__) || defined(__NetBSD__)
-		struct ioc_vol vol;
-		vol.vol[0] = vol.vol[2] = left;
-		vol.vol[1] = vol.vol[3] = right;
-		ioctl(fh->fd, CDIOCSETVOL, &vol);
 #endif
 	}
 }
@@ -1475,11 +1111,6 @@ void SysCDGetVolume(void *arg, uint8 &left, uint8 &right)
 		ioctl(fh->fd, CDROMVOLREAD, &vol);
 		left = vol.channel0;
 		right = vol.channel1;
-#elif defined(__FreeBSD__) || defined(__NetBSD__)
-		struct ioc_vol vol;
-		ioctl(fh->fd, CDIOCGETVOL, &vol);
-		left = vol.vol[0];
-		right = vol.vol[1];
 #endif
 	}
 }

@@ -33,7 +33,6 @@ DYNGEN_CC = @DYNGEN_CC@
 DYNGEN_CFLAGS = @DYNGEN_CFLAGS@
 DYNGEN_CXXFLAGS = @DYNGEN_CXXFLAGS@
 DYNGEN_OP_FLAGS = @DYNGEN_OP_FLAGS@
-BLESS = @BLESS@
 EXEEXT = @EXEEXT@
 KEYCODES = @KEYCODES@
 INSTALL = @INSTALL@
@@ -74,13 +73,11 @@ SRCS = ../main.cpp main_unix.cpp ../prefs.cpp ../prefs_items.cpp prefs_unix.cpp 
     sshpty.c strlcpy.c $(XPLAT_SRCS) $(SYSSRCS) $(CPUSRCS) $(MONSRCS) $(SLIRP_SRCS)
 APP = SheepShaver
 APP_EXE = $(APP)$(EXEEXT)
-APP_APP = $(APP).app
 
 PROGS = $(APP_EXE)
 ifeq ($(STANDALONE_GUI),yes)
 GUI_APP = SheepShaverGUI
 GUI_APP_EXE = $(GUI_APP)$(EXEEXT)
-GUI_APP_APP = $(GUI_APP).app
 PROGS += $(GUI_APP_EXE)
 else
 CXXFLAGS += $(GUI_CFLAGS)
@@ -123,36 +120,11 @@ SRC_PATHS += $(sort $(foreach file, $(SRCS), $(dir $(file))))
 VPATH :=
 VPATH += $(addprefix :, $(subst  ,:, $(filter-out $($(subst, :, ,$(VPATH))), $(SRC_PATHS))))
 
-$(APP_EXE): $(OBJ_DIR) $(OBJS) $(BLESS)
+$(APP_EXE): $(OBJ_DIR) $(OBJS)
 	$(CXX) -o $@ $(LDFLAGS) $(OBJS) $(LIBS)
-	$(BLESS) $(APP_EXE)
 
 $(GUI_APP_EXE): $(OBJ_DIR) $(GUI_OBJS)
 	$(CXX) -o $@ $(LDFLAGS) $(GUI_OBJS) $(GUI_LIBS) $(LIBS)
-
-$(APP)_app: $(APP) ../MacOSX/Info.plist ../MacOSX/$(APP).icns
-	rm -rf $(APP_APP)/Contents
-	mkdir -p $(APP_APP)/Contents
-	./cpr.sh ../MacOSX/Info.plist $(APP_APP)/Contents/
-	echo -n 'APPL????' > $(APP_APP)/Contents/PkgInfo
-	mkdir -p $(APP_APP)/Contents/MacOS
-	./cpr.sh $(APP) $(APP_APP)/Contents/MacOS/
-	strip -x $(APP_APP)/Contents/MacOS/$(APP)
-	mkdir -p $(APP_APP)/Contents/Resources
-	mkdir -p $(APP_APP)/Contents/Resources/English.lproj
-	./cpr.sh ../MacOSX/Launcher/English.lproj/VMSettingsWindow.nib $(APP_APP)/Contents/Resources/English.lproj
-	./cpr.sh ../MacOSX/SheepShaver.icns $(APP_APP)/Contents/Resources/
-
-$(GUI_APP)_app: $(GUI_APP) ../MacOSX/Info.plist ../MacOSX/$(APP).icns
-	rm -rf $(GUI_APP_APP)/Contents
-	mkdir -p $(GUI_APP_APP)/Contents
-	sed -e "s/$(APP)/$(GUI_APP)/" < ../MacOSX/Info.plist > $(GUI_APP_APP)/Contents/Info.plist
-	echo -n 'APPL????' > $(GUI_APP_APP)/Contents/PkgInfo
-	mkdir -p $(GUI_APP_APP)/Contents/MacOS
-	./cpr.sh $(GUI_APP) $(GUI_APP_APP)/Contents/MacOS/
-	strip -x $(GUI_APP_APP)/Contents/MacOS/$(GUI_APP)
-	mkdir -p $(GUI_APP_APP)/Contents/Resources
-	./cpr.sh ../MacOSX/$(APP).icns $(GUI_APP_APP)/Contents/Resources/$(GUI_APP).icns
 
 modules:
 	cd Linux/NetDriver; make
@@ -183,30 +155,22 @@ uninstall:
 clean:
 	rm -f $(PROGS) $(OBJ_DIR)/* core* *.core *~ *.bak ui/*~ ui/*.bak ppc-execute-impl.cpp g_resource.cpp
 	rm -f dyngen {basic,ppc}-dyngen-ops*.hpp ppc_asm.out.s
-	rm -rf $(APP_APP) $(GUI_APP_APP)
 
 distclean: clean
 	rm -rf $(OBJ_DIR)
 	rm -f Makefile
 	rm -f config.cache config.log config.status config.h
-	rm -f ../MacOSX/Info.plist
 
 depend dep:
 	makedepend $(CPPFLAGS)  # Truncate out previous rules
 	# Manually process emitted obj targets to take out extra directory layers
 	makedepend $(CPPFLAGS) -pobj/ -Y. $(SRCS) -f- 2>/dev/null | sed 's#^obj/.*/\(.*\.o\):#obj/\1:#' >> Makefile
 
-$(OBJ_DIR)/SDLMain.o : SDLMain.m
-	$(CC) $(CPPFLAGS) $(DEFS) $(CFLAGS) -c $< -o $@
 $(OBJ_DIR)/%.o : ../slirp/%.c
 	$(CC) $(CPPFLAGS) $(DEFS) $(CFLAGS) $(SLIRP_CFLAGS) -c $< -o $@
 $(OBJ_DIR)/%.o : %.c
 	$(CC) $(CPPFLAGS) $(DEFS) $(CFLAGS) -c $< -o $@
-$(OBJ_DIR)/DiskType.o : DiskType.m
-	$(CC) $(CPPFLAGS) $(DEFS) $(CFLAGS) -c $< -o $@
 $(OBJ_DIR)/%.o : %.cpp
-	$(CXX) $(CPPFLAGS) $(DEFS) $(CXXFLAGS) -c $< -o $@
-$(OBJ_DIR)/%.o : %.mm
 	$(CXX) $(CPPFLAGS) $(DEFS) $(CXXFLAGS) -c $< -o $@
 $(OBJ_DIR)/%.o : %.S
 	$(CPP) $(CPPFLAGS) -D__ASSEMBLY__ $< -o $*.out.s
@@ -224,21 +188,17 @@ ifeq ($(USE_DYNGEN),yes)
 DYNGENDEPS = basic-dyngen-ops.hpp ppc-dyngen-ops.hpp
 
 ifeq ($(USE_DYNGEN_PRECOMPILED),yes)
-basic-dyngen-ops.hpp: dyngen_precompiled/basic-dyngen-ops.hpp basic-dyngen-ops-x86_32.hpp basic-dyngen-ops-x86_64.hpp basic-dyngen-ops-x86_64_macos.hpp
+basic-dyngen-ops.hpp: dyngen_precompiled/basic-dyngen-ops.hpp basic-dyngen-ops-x86_32.hpp basic-dyngen-ops-x86_64.hpp
 	cp -f $< $@
 basic-dyngen-ops-x86_32.hpp: dyngen_precompiled/basic-dyngen-ops-x86_32.hpp
 	cp -f $< $@
 basic-dyngen-ops-x86_64.hpp: dyngen_precompiled/basic-dyngen-ops-x86_64.hpp
 	cp -f $< $@
-basic-dyngen-ops-x86_64_macos.hpp: dyngen_precompiled/basic-dyngen-ops-x86_64_macos.hpp
-	cp -f $< $@
-ppc-dyngen-ops.hpp: dyngen_precompiled/ppc-dyngen-ops.hpp ppc-dyngen-ops-x86_32.hpp ppc-dyngen-ops-x86_64.hpp ppc-dyngen-ops-x86_64_macos.hpp
+ppc-dyngen-ops.hpp: dyngen_precompiled/ppc-dyngen-ops.hpp ppc-dyngen-ops-x86_32.hpp ppc-dyngen-ops-x86_64.hpp
 	cp -f $< $@
 ppc-dyngen-ops-x86_32.hpp: dyngen_precompiled/ppc-dyngen-ops-x86_32.hpp
 	cp -f $< $@
 ppc-dyngen-ops-x86_64.hpp: dyngen_precompiled/ppc-dyngen-ops-x86_64.hpp
-	cp -f $< $@
-ppc-dyngen-ops-x86_64_macos.hpp: dyngen_precompiled/ppc-dyngen-ops-x86_64_macos.hpp
 	cp -f $< $@
 else
 # Only GCC is supported for generating synthetic opcodes

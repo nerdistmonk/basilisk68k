@@ -32,10 +32,6 @@ extern int64 BusClockSpeed;		// Bus clock speed (Hz)
 extern int64 TimebaseSpeed;		// Timebase clock speed (Hz)
 extern char* vde_sock;					// vde switch variable
 
-#ifdef __BEOS__
-extern system_info SysInfo;		// System information
-#endif
-
 // 68k register structure (for Execute68k())
 struct M68kRegisters {
 	uint32 d[8];
@@ -79,7 +75,7 @@ extern void DisableInterrupt(void);							// Disable SIGUSR1 interrupt (can be n
 extern void EnableInterrupt(void);							// Enable SIGUSR1 interrupt (can be nested)
 
 // Array length
-#if __cplusplus >= 201103L || (_MSC_VER >= 1900 && defined __cplusplus)
+#if __cplusplus >= 201103L
 template <typename T, size_t size>
 constexpr size_t lengthof(T (& a)[size])
 {

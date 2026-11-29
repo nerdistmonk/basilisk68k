@@ -67,31 +67,10 @@
 # endif
 #endif
 
-#if defined(__MACH__)
-#include <mach/clock.h>
-#endif
-
-#ifdef ENABLE_NATIVE_M68K
-
-/* Mac and host address space are the same */
-#define REAL_ADDRESSING 1
-
-/* Using 68k natively */
-#define EMULATED_68K 0
-
-/* Mac ROM is not write protected */
-#define ROM_IS_WRITE_PROTECTED 0
-#define USE_SCRATCHMEM_SUBTERFUGE 1
-
-#else
-
 /* Mac and host address space are distinct */
 #ifndef REAL_ADDRESSING
 #define REAL_ADDRESSING 0
 #endif
-
-/* Using 68k emulator */
-#define EMULATED_68K 1
 
 /* The m68k emulator uses a prefetch buffer ? */
 #define USE_PREFETCH_BUFFER 0
@@ -102,8 +81,6 @@
 # define USE_SCRATCHMEM_SUBTERFUGE 1
 #else
 # define ROM_IS_WRITE_PROTECTED 1
-#endif
-
 #endif
 
 /* Direct Addressing requires Video on SEGV signals in plain X11 mode */
@@ -185,9 +162,7 @@ typedef char * caddr_t;
 #endif
 
 /* Time data type for Time Manager emulation */
-#if defined(__MACH__)
-typedef mach_timespec_t tm_time_t;
-#elif defined(HAVE_CLOCK_GETTIME)
+#if defined(HAVE_CLOCK_GETTIME)
 typedef struct timespec tm_time_t;
 #else
 typedef struct timeval tm_time_t;
@@ -254,56 +229,6 @@ static inline int testandset(volatile int *p)
 						 : "0" (1), "m" (*p)
 						 : "memory");
 	return ret;
-}
-#endif
-
-#ifdef __s390__
-#define HAVE_TEST_AND_SET 1
-static inline int testandset(volatile int *p)
-{
-	int ret;
-
-	__asm__ __volatile__("0: cs    %0,%1,0(%2)\n"
-						 "   jl    0b"
-						 : "=&d" (ret)
-						 : "r" (1), "a" (p), "0" (*p)
-						 : "cc", "memory" );
-	return ret;
-}
-#endif
-
-#ifdef __alpha__
-#define HAVE_TEST_AND_SET 1
-static inline int testandset(volatile int *p)
-{
-	int ret;
-	unsigned long one;
-
-	__asm__ __volatile__("0:	mov 1,%2\n"
-						 "	ldl_l %0,%1\n"
-						 "	stl_c %2,%1\n"
-						 "	beq %2,1f\n"
-						 ".subsection 2\n"
-						 "1:	br 0b\n"
-						 ".previous"
-						 : "=r" (ret), "=m" (*p), "=r" (one)
-						 : "m" (*p));
-	return ret;
-}
-#endif
-
-#ifdef __sparc__
-#define HAVE_TEST_AND_SET 1
-static inline int testandset(volatile int *p)
-{
-	int ret;
-
-	__asm__ __volatile__("ldstub	[%1], %0"
-						 : "=r" (ret)
-						 : "r" (p)
-						 : "memory");
-
-	return (ret ? 1 : 0);
 }
 #endif
 
@@ -394,28 +319,11 @@ static inline void do_put_mem_word(uae_u16 *a, uae_u32 v) {*a = v;}
 
 #else /* CPU_CAN_ACCESS_UNALIGNED */
 
-#ifdef sgi
-/* The SGI MIPSPro compilers can do unaligned accesses given enough hints.
- * They will automatically inline these routines. */
-#ifdef __cplusplus
-extern "C" { /* only the C compiler does unaligned accesses */
-#endif
-extern uae_u32 do_get_mem_long(uae_u32 *a);
-extern uae_u32 do_get_mem_word(uae_u16 *a);
-extern void do_put_mem_long(uae_u32 *a, uae_u32 v);
-extern void do_put_mem_word(uae_u16 *a, uae_u32 v);
-#ifdef __cplusplus
-}
-#endif
-
-#else /* sgi */
-
 /* Big-endian CPUs which can not do unaligned accesses (this is not the most efficient way to do this...) */
 static inline uae_u32 do_get_mem_long(uae_u32 *a) {uint8 *b = (uint8 *)a; return (b[0] << 24) | (b[1] << 16) | (b[2] << 8) | b[3];}
 static inline uae_u32 do_get_mem_word(uae_u16 *a) {uint8 *b = (uint8 *)a; return (b[0] << 8) | b[1];}
 static inline void do_put_mem_long(uae_u32 *a, uae_u32 v) {uint8 *b = (uint8 *)a; b[0] = v >> 24; b[1] = v >> 16; b[2] = v >> 8; b[3] = v;}
 static inline void do_put_mem_word(uae_u16 *a, uae_u32 v) {uint8 *b = (uint8 *)a; b[0] = v >> 8; b[1] = v;}
-#endif /* sgi */
 
 #endif /* CPU_CAN_ACCESS_UNALIGNED */
 
@@ -502,9 +410,6 @@ static inline uae_u32 do_byteswap_16(uae_u32 v)
 #if defined(HAVE_PTHREADS) && defined(HAVE_CLOCK_NANOSLEEP)
 #define PRECISE_TIMING 1
 #define PRECISE_TIMING_POSIX 1
-#elif defined(HAVE_PTHREADS) && defined(__MACH__)
-#define PRECISE_TIMING 1
-#define PRECISE_TIMING_MACH 1
 #endif
 
 #endif

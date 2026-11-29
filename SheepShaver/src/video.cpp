@@ -338,12 +338,7 @@ static int16 VideoControl(uint32 pb, VidLocals *csSave)
 			uint8 *blue_gamma = NULL;
 			int gamma_data_width = 0;
 			if (csSave->gammaTable) {
-#ifdef __BEOS__
-				// Windows are gamma-corrected by BeOS
-				const bool can_do_gamma = (display_type == DIS_SCREEN);
-#else
 				const bool can_do_gamma = true;
-#endif
 				if (can_do_gamma) {
 					uint32 gamma_table = csSave->gammaTable;
 					red_gamma = Mac2HostAddr(gamma_table + gFormulaData + ReadMacInt16(gamma_table + gFormulaSize));

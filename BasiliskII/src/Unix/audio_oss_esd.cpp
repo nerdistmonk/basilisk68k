@@ -1,5 +1,5 @@
 /*
- *  audio_oss_esd.cpp - Audio support, implementation for OSS and ESD (Linux and FreeBSD)
+ *  audio_oss_esd.cpp - Audio support, implementation for OSS and ESD (Linux)
  *
  *  Basilisk II (C) 1997-2008 Christian Bauer
  *
@@ -26,13 +26,7 @@
 #include <pthread.h>
 #include <semaphore.h>
 
-#ifdef __linux__
 #include <linux/soundcard.h>
-#endif
-
-#ifdef __FreeBSD__
-#include <sys/soundcard.h>
-#endif
 
 #include "cpu_emulation.h"
 #include "main.h"

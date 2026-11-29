@@ -65,12 +65,6 @@
 /* Define if you have readv */
 #undef HAVE_READV
 
-/* Define if iovec needs to be declared */
-#undef DECLARE_IOVEC
-#ifdef _WIN32
-#define DECLARE_IOVEC
-#endif
-
 /* Define if a declaration of sprintf/fprintf is needed */
 #undef DECLARE_SPRINTF
 
@@ -79,12 +73,6 @@
 
 /* Define if your compiler doesn't like prototypes */
 #undef NO_PROTOTYPES
-
-/* Define if you don't have u_int32_t etc. typedef'd */
-#undef NEED_TYPEDEFS
-#ifdef __sun__
-#define NEED_TYPEDEFS
-#endif
 
 /* Define to sizeof(char *) */
 #define SIZEOF_CHAR_P SIZEOF_VOID_P
@@ -115,9 +103,6 @@
 
 /* Define if you DON'T have unix-domain sockets */
 #undef NO_UNIX_SOCKETS
-#ifdef _WIN32
-#define NO_UNIX_SOCKETS
-#endif
 
 /* Define if gettimeofday only takes one argument */
 #undef GETTIMEOFDAY_ONE_ARG

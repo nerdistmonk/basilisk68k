@@ -33,39 +33,15 @@
 #include "sysdeps.h"
 #include "cxxdemangle.h"
 
-/* object file format defs */
-#ifndef CONFIG_WIN32
-#if defined(__CYGWIN__) || defined(_WIN32)
-#define CONFIG_WIN32 1
-#endif
-#endif
-#ifndef CONFIG_DARWIN
-#if defined(__APPLE__) && defined(__MACH__)
-#define CONFIG_DARWIN 1
-#endif
-#endif
-
 /* host cpu defs */
-#if CONFIG_WIN32
-#define HOST_I386 1
-#elif defined(__i386__)
+#if defined(__i386__)
 #define HOST_I386 1
 #elif defined(__powerpc__) || defined(__ppc__)
 #define HOST_PPC 1
-#elif defined(__s390__)
-#define HOST_S390 1
-#elif defined(__alpha__)
-#define HOST_ALPHA 1
-#elif defined(__ia64__)
-#define HOST_IA64 1
-#elif defined(__sparc__)
-#define HOST_SPARC 1
 #elif defined(__x86_64__)
 #define HOST_X86_64 1
 #elif defined(__m68k__)
 #define HOST_M68K 1
-#elif defined(__mips__)
-#define HOST_MIPS 1
 #endif
 
 /* Debug generated code */
@@ -141,15 +117,7 @@ static int pretty_print(char *buf, uintptr_t addr, uintptr_t base)
 #endif
 #endif
 
-/* NOTE: we test CONFIG_WIN32 instead of _WIN32 to enabled cross
-   compilation */
-#if defined(CONFIG_WIN32)
-#define CONFIG_FORMAT_COFF
-#elif defined(CONFIG_DARWIN)
-#define CONFIG_FORMAT_MACH
-#else
 #define CONFIG_FORMAT_ELF
-#endif
 
 #ifdef CONFIG_FORMAT_ELF
 
@@ -177,41 +145,6 @@ static int pretty_print(char *buf, uintptr_t addr, uintptr_t base)
 #define elf_check_arch(x) ((x) == EM_PPC)
 #define ELF_USES_RELOCA
 
-#elif defined(HOST_S390)
-
-#define ELF_CLASS	ELFCLASS32
-#define ELF_ARCH	EM_S390
-#define elf_check_arch(x) ((x) == EM_S390)
-#define ELF_USES_RELOCA
-
-#elif defined(HOST_ALPHA)
-
-#define ELF_CLASS	ELFCLASS64
-#define ELF_ARCH	EM_ALPHA
-#define elf_check_arch(x) ((x) == EM_ALPHA)
-#define ELF_USES_RELOCA
-
-#elif defined(HOST_IA64)
-
-#define ELF_CLASS	ELFCLASS64
-#define ELF_ARCH	EM_IA_64
-#define elf_check_arch(x) ((x) == EM_IA_64)
-#define ELF_USES_RELOCA
-
-#elif defined(HOST_SPARC)
-
-#define ELF_CLASS	ELFCLASS32
-#define ELF_ARCH	EM_SPARC
-#define elf_check_arch(x) ((x) == EM_SPARC || (x) == EM_SPARC32PLUS)
-#define ELF_USES_RELOCA
-
-#elif defined(HOST_SPARC64)
-
-#define ELF_CLASS	ELFCLASS64
-#define ELF_ARCH	EM_SPARCV9
-#define elf_check_arch(x) ((x) == EM_SPARCV9)
-#define ELF_USES_RELOCA
-
 #elif defined(HOST_ARM)
 
 #define ELF_CLASS	ELFCLASS32
@@ -225,14 +158,6 @@ static int pretty_print(char *buf, uintptr_t addr, uintptr_t base)
 #define ELF_ARCH	EM_68K
 #define elf_check_arch(x) ((x) == EM_68K)
 #define ELF_USES_RELOCA
-
-#elif defined(HOST_MIPS)
-
-#define ELF_CLASS	ELFCLASS32
-#define ELF_ARCH	EM_MIPS
-#define elf_check_arch(x) ((x) == EM_MIPS)
-#define ELF_USES_RELOCA
-#define ELF_USES_ALSO_RELOC
 
 #else
 #error unsupported CPU - please update the code
@@ -276,93 +201,6 @@ typedef ElfW(Rela) elf_rela;
 #define EXE_SYM ElfW(Sym)
 
 #endif /* CONFIG_FORMAT_ELF */
-
-#ifdef CONFIG_FORMAT_COFF
-
-#include "a.out-defs.h"
-
-typedef uint32_t host_ulong;
-
-#define FILENAMELEN 256
-
-typedef struct coff_sym {
-    struct external_syment *st_syment;
-    char st_name[FILENAMELEN];
-    uint32_t st_value;
-    int  st_size;
-    uint8_t st_type;
-    uint8_t st_shndx;
-} coff_Sym;
-
-typedef struct coff_rel {
-    struct external_reloc *r_reloc;
-    int  r_offset;
-    uint8_t r_type;
-} coff_Rel;
-
-#define EXE_RELOC struct coff_rel
-#define EXE_SYM struct coff_sym
-
-#endif /* CONFIG_FORMAT_COFF */
-
-#ifdef CONFIG_FORMAT_MACH
-
-#include <mach-o/loader.h>
-#include <mach-o/nlist.h>
-#include <mach-o/reloc.h>
-#include <mach-o/ppc/reloc.h>
-
-#if defined(HOST_PPC) || defined(HOST_I386)
-
-# if defined(HOST_I386)
-
-#  define mach_check_cputype(x) ((x) == CPU_TYPE_I386)
-# else
-#  define mach_check_cputype(x) ((x) == CPU_TYPE_POWERPC)
-# endif
-# define check_mach_header(x) (x.magic == MH_MAGIC)
-# define SEGMENT_COMMAND segment_command
-# define MACH_HEADER mach_header
-# define SECTION section
-# define NLIST nlist
-typedef uint32_t host_ulong;
-
-#elif defined(HOST_X86_64)
-
-# include <mach-o/x86_64/reloc.h>
-# define mach_check_cputype(x) ((x) == CPU_TYPE_X86_64)
-# define check_mach_header(x) (x.magic == MH_MAGIC_64)
-# define SEGMENT_COMMAND segment_command_64
-# define MACH_HEADER mach_header_64
-# define SECTION section_64
-# define NLIST nlist_64
-typedef uint64_t host_ulong;
-
-#else
-#error unsupported CPU - please update the code
-#endif
-
-struct nlist_extended
-{
-   union {
-#ifdef HOST_X86_64
-       unsigned int n_strx;
-#else
-       char *n_name;
-       long  n_strx;
-#endif
-   } n_un;
-   unsigned char n_type; 
-   unsigned char n_sect; 
-   short st_desc;
-   unsigned long st_value;
-   unsigned long st_size;
-};
-
-#define EXE_RELOC struct relocation_info
-#define EXE_SYM struct nlist_extended
-
-#endif /* CONFIG_FORMAT_MACH */
 
 enum {
     OUT_GEN_OP_ALL,
@@ -841,24 +679,6 @@ int load_object(const char *filename, FILE *outfile)
         relocs = (ELF_RELOC *)sdata[i];
         nb_relocs = shdr[i].sh_size / shdr[i].sh_entsize;
     }
-#ifdef ELF_USES_ALSO_RELOC
-    i = do_find_reloc(text_shndx, SHT_REL);
-    if (i != 0) {
-        if (relocs) {
-            int j, nb_rels = shdr[i].sh_size / shdr[i].sh_entsize;
-            ElfW(Rel) *rels = (ElfW(Rel) *)sdata[i];
-            ELF_RELOC *new_relocs = (ELF_RELOC *)malloc(sizeof(ELF_RELOC) * (nb_relocs + nb_rels));
-            memcpy(new_relocs, relocs, sizeof(ELF_RELOC) * nb_relocs);
-            for (j = 0; j < nb_rels; j++) {
-                new_relocs[j + nb_relocs].r_offset = rels[j].r_offset;
-                new_relocs[j + nb_relocs].r_info = rels[j].r_info;
-                new_relocs[j + nb_relocs].r_addend = 0;
-            }
-            nb_relocs += nb_rels;
-            relocs = new_relocs;
-        }
-    }
-#endif
 
     symtab_sec = find_elf_section(shdr, ehdr.e_shnum, shstr, ".symtab");
     if (!symtab_sec)
@@ -925,692 +745,8 @@ int load_object(const char *filename, FILE *outfile)
 
 #endif /* CONFIG_FORMAT_ELF */
 
-#ifdef CONFIG_FORMAT_COFF
 
-/* COFF file info */
-struct external_scnhdr *shdr;
-uint8_t **sdata;
-struct external_filehdr fhdr;
-struct external_syment *coff_symtab;
-char *strtab;
-int coff_text_shndx, coff_data_shndx;
-
-#define STRTAB_SIZE 4
-
-#define DIR32   0x06
-#define DISP32  0x14
-
-#define T_FUNCTION  0x20
-#define C_EXTERNAL  2
-
-void sym_ent_name(struct external_syment *ext_sym, EXE_SYM *sym)
-{
-    char *q;
-    int c, i, len;
     
-    if (ext_sym->e.e.e_zeroes != 0) {
-        q = sym->st_name;
-        for(i = 0; i < 8; i++) {
-            c = ext_sym->e.e_name[i];
-            if (c == '\0')
-                break;
-            *q++ = c;
-        }
-        *q = '\0';
-    } else {
-        pstrcpy(sym->st_name, sizeof(sym->st_name), strtab + ext_sym->e.e.e_offset);
-    }
-
-    /* now convert the name to a C name (suppress the leading '_') */
-    if (sym->st_name[0] == '_') {
-        len = strlen(sym->st_name);
-        memmove(sym->st_name, sym->st_name + 1, len - 1);
-        sym->st_name[len - 1] = '\0';
-    }
-}
-
-char *name_for_dotdata(struct coff_rel *rel)
-{
-	int i;
-	struct coff_sym *sym;
-	uint32_t text_data;
-
-	text_data = *(uint32_t *)(text + rel->r_offset);
-
-	for (i = 0, sym = symtab; i < nb_syms; i++, sym++) {
-		if (sym->st_syment->e_scnum == data_shndx &&
-                    text_data >= sym->st_value &&
-                    text_data < sym->st_value + sym->st_size) {
-                    
-                    return sym->st_name;
-
-		}
-	}
-	return NULL;
-}
-
-static char *get_sym_name(EXE_SYM *sym)
-{
-    return sym->st_name;
-}
-
-static char *get_rel_sym_name(EXE_RELOC *rel)
-{
-    char *name;
-    name = get_sym_name(symtab + *(uint32_t *)(rel->r_reloc->r_symndx));
-    if (!strcmp(name, ".data"))
-        name = name_for_dotdata(rel);
-    return name;
-}
-
-static host_ulong get_rel_offset(EXE_RELOC *rel)
-{
-    return rel->r_offset;
-}
-
-struct external_scnhdr *find_coff_section(struct external_scnhdr *shdr, int shnum, const char *name)
-{
-    int i;
-    const char *shname;
-    struct external_scnhdr *sec;
-
-    for(i = 0; i < shnum; i++) {
-        sec = &shdr[i];
-        if (!sec->s_name)
-            continue;
-        shname = sec->s_name;
-        if (!strcmp(shname, name))
-            return sec;
-    }
-    return NULL;
-}
-
-/* load a coff object file */
-int load_object(const char *filename, FILE *outfile)
-{
-    int fd;
-    struct external_scnhdr *sec, *text_sec, *data_sec;
-    int i, j;
-    struct external_syment *ext_sym;
-    struct external_reloc *coff_relocs;
-    struct external_reloc *ext_rel;
-    uint32_t *n_strtab;
-    EXE_SYM *sym;
-    EXE_RELOC *rel;
-	
-    fd = open(filename, O_RDONLY 
-#ifdef _WIN32
-              | O_BINARY
-#endif
-              );
-    if (fd < 0) 
-        error("can't open file '%s'", filename);
-    
-    /* Read COFF header.  */
-    if (read(fd, &fhdr, sizeof (fhdr)) != sizeof (fhdr))
-        error("unable to read file header");
-
-    /* Check COFF identification.  */
-    if (fhdr.f_magic != I386MAGIC) {
-        error("bad COFF header");
-    }
-    do_swap = 0;
-
-    /* read section headers */
-    shdr = load_data(fd, sizeof(struct external_filehdr) + fhdr.f_opthdr, fhdr.f_nscns * sizeof(struct external_scnhdr));
-	
-    /* read all section data */
-    sdata = malloc(sizeof(void *) * fhdr.f_nscns);
-    memset(sdata, 0, sizeof(void *) * fhdr.f_nscns);
-    
-    const char *p;
-    for(i = 0;i < fhdr.f_nscns; i++) {
-        sec = &shdr[i];
-        if (!strstart(sec->s_name,  ".bss", &p))
-            sdata[i] = load_data(fd, sec->s_scnptr, sec->s_size);
-    }
-
-
-    /* text section */
-    text_sec = find_coff_section(shdr, fhdr.f_nscns, ".text");
-    if (!text_sec)
-        error("could not find .text section");
-    coff_text_shndx = text_sec - shdr;
-    text = sdata[coff_text_shndx];
-
-    /* data section */
-    data_sec = find_coff_section(shdr, fhdr.f_nscns, ".data");
-    if (!data_sec)
-        error("could not find .data section");
-    coff_data_shndx = data_sec - shdr;
-    data = sdata[coff_data_shndx];
-    
-    coff_symtab = load_data(fd, fhdr.f_symptr, fhdr.f_nsyms*SYMESZ);
-    for (i = 0, ext_sym = coff_symtab; i < nb_syms; i++, ext_sym++) {
-        for(j=0;j<8;j++)
-            printf(" %02x", ((uint8_t *)ext_sym->e.e_name)[j]);
-        printf("\n");
-    }
-
-    nb_syms = fhdr.f_nsyms;
-    n_strtab = load_data(fd, (fhdr.f_symptr + fhdr.f_nsyms*SYMESZ), STRTAB_SIZE);
-    strtab = load_data(fd, (fhdr.f_symptr + fhdr.f_nsyms*SYMESZ), *n_strtab); 
-    
-    for (i = 0, ext_sym = coff_symtab; i < nb_syms; i++, ext_sym++) {
-      if (strstart(ext_sym->e.e_name, ".text", NULL))
-		  text_shndx = ext_sym->e_scnum;
-	  if (strstart(ext_sym->e.e_name, ".data", NULL))
-		  data_shndx = ext_sym->e_scnum;
-    }
-
-	/* set coff symbol */
-	symtab = malloc(sizeof(struct coff_sym) * nb_syms);
-
-	int aux_size;
-	for (i = 0, ext_sym = coff_symtab, sym = symtab; i < nb_syms; i++, ext_sym++, sym++) {
-		memset(sym, 0, sizeof(*sym));
-		sym->st_syment = ext_sym;
-		sym_ent_name(ext_sym, sym);
-		sym->st_value = ext_sym->e_value;
-
-		aux_size = *(int8_t *)ext_sym->e_numaux;
-		if (ext_sym->e_scnum == text_shndx && ext_sym->e_type == T_FUNCTION) {
-			for (j = aux_size + 1; j < nb_syms - i; j++) {
-				if ((ext_sym + j)->e_scnum == text_shndx &&
-					(ext_sym + j)->e_type == T_FUNCTION ){
-					sym->st_size = (ext_sym + j)->e_value - ext_sym->e_value;
-					break;
-				} else if (j == nb_syms - i - 1) {
-					sec = &shdr[coff_text_shndx];
-					sym->st_size = sec->s_size - ext_sym->e_value;
-					break;
-				}
-			}
-		} else if (ext_sym->e_scnum == data_shndx && *(uint8_t *)ext_sym->e_sclass == C_EXTERNAL) {
-			for (j = aux_size + 1; j < nb_syms - i; j++) {
-				if ((ext_sym + j)->e_scnum == data_shndx) {
-					sym->st_size = (ext_sym + j)->e_value - ext_sym->e_value;
-					break;
-				} else if (j == nb_syms - i - 1) {
-					sec = &shdr[coff_data_shndx];
-					sym->st_size = sec->s_size - ext_sym->e_value;
-					break;
-				}
-			}
-		} else {
-			sym->st_size = 0;
-		}
-		
-		sym->st_type = ext_sym->e_type;
-		sym->st_shndx = ext_sym->e_scnum;
-	}
-
-		
-    /* find text relocations, if any */
-    sec = &shdr[coff_text_shndx];
-    coff_relocs = load_data(fd, sec->s_relptr, sec->s_nreloc*RELSZ);
-    nb_relocs = sec->s_nreloc;
-
-    /* set coff relocation */
-    relocs = malloc(sizeof(struct coff_rel) * nb_relocs);
-    for (i = 0, ext_rel = coff_relocs, rel = relocs; i < nb_relocs; 
-         i++, ext_rel++, rel++) {
-        memset(rel, 0, sizeof(*rel));
-        rel->r_reloc = ext_rel;
-        rel->r_offset = *(uint32_t *)ext_rel->r_vaddr;
-        rel->r_type = *(uint16_t *)ext_rel->r_type;
-    }
-    return 0;
-}
-
-#endif /* CONFIG_FORMAT_COFF */
-
-#ifdef CONFIG_FORMAT_MACH
-
-/* File Header */
-struct MACH_HEADER 	mach_hdr;
-
-/* commands */
-struct SEGMENT_COMMAND 	*segment = 0;
-struct dysymtab_command *dysymtabcmd = 0;
-struct symtab_command 	*symtabcmd = 0;
-
-/* section */
-struct SECTION  *section_hdr;
-struct SECTION *text_sec_hdr;
-struct SECTION *data_sec_hdr;
-struct SECTION *literal16_sec_hdr;
-uint8_t 	**sdata;
-
-/* relocs */
-struct relocation_info *relocs;
-	
-/* symbols */
-EXE_SYM			*symtab;
-struct NLIST 	*symtab_std;
-char			*strtab;
-
-/* indirect symbols */
-uint32_t 	*tocdylib;
-
-/* Utility functions */
-
-static inline char *find_str_by_index(int index)
-{
-    return strtab+index;
-}
-
-/* Used by dyngen common code */
-static char *get_sym_name(EXE_SYM *sym)
-{
-	char *name = find_str_by_index(sym->n_un.n_strx);
-	
-	if ( sym->n_type & N_STAB ) /* Debug symbols are ignored */
-		return "debug";
-			
-	if(!name)
-		return name;
-	if(name[0]=='_')
-		return name + 1;
-	else
-		return name;
-}
-
-/* find a section index given its segname, sectname */
-static int find_mach_sec_index(struct SECTION *section_hdr, int shnum, const char *segname, 
-                                  const char *sectname)
-{
-    int i;
-    struct SECTION *sec = section_hdr;
-
-    for(i = 0; i < shnum; i++, sec++) {
-        if (!sec->segname || !sec->sectname)
-            continue;
-        if (!strcmp(sec->sectname, sectname) && !strcmp(sec->segname, segname))
-            return i;
-    }
-    return -1;
-}
-
-/* find a section header given its segname, sectname */
-struct SECTION *find_mach_sec_hdr(struct SECTION *section_hdr, int shnum, const char *segname, 
-                                  const char *sectname)
-{
-	int index = find_mach_sec_index(section_hdr, shnum, segname, sectname);
-	if(index == -1)
-		return NULL;
-	return section_hdr+index;
-}
-
-
-static inline void fetch_next_pair_value(struct relocation_info * rel, unsigned int *value)
-{
-	struct scattered_relocation_info * scarel;
-	
-	if(R_SCATTERED & rel->r_address) {
-		scarel = (struct scattered_relocation_info*)rel;
-		if(scarel->r_type != PPC_RELOC_PAIR)
-			error("fetch_next_pair_value: looking for a pair which was not found (1)");
-		*value = scarel->r_value;
-	} else {
-		if(rel->r_type != PPC_RELOC_PAIR)
-			error("fetch_next_pair_value: looking for a pair which was not found (2)");
-		*value = rel->r_address;
-	}
-}
-
-/* find a sym name given its value, in a section number */
-static const char * find_sym_with_value_and_sec_number( int value, int sectnum, int * offset )
-{
-	int i, ret = -1;
-	
-	for( i = 0 ; i < nb_syms; i++ )
-	{
-	    if( !(symtab[i].n_type & N_STAB) && (symtab[i].n_type & N_SECT) &&
-			 (symtab[i].n_sect ==  sectnum) && (symtab[i].st_value <= value) )
-		{
-			if( (ret<0) || (symtab[i].st_value >= symtab[ret].st_value) )
-				ret = i;
-		}
-	}
-	if( ret < 0 ) {
-		*offset = 0;
-		return 0;
-	} else {
-		*offset = value - symtab[ret].st_value;
-		return get_sym_name(&symtab[ret]);
-	}
-}
-
-/* 
- *  Find symbol name given a (virtual) address, and a section which is of type 
- *  S_NON_LAZY_SYMBOL_POINTERS or S_LAZY_SYMBOL_POINTERS or S_SYMBOL_STUBS
- */
-static const char * find_reloc_name_in_sec_ptr(int address, struct SECTION * sec_hdr)
-{
-	unsigned int tocindex, symindex, size;
-	const char *name = 0;
-
-	/* Sanity check */
-	if(!( address >= sec_hdr->addr && address < (sec_hdr->addr + sec_hdr->size) ) )
-		return (char*)0;
-		
-	if( sec_hdr->flags & S_SYMBOL_STUBS ){
-		size = sec_hdr->reserved2;
-		if(size == 0)
-		    error("size = 0");
-		
-	}
-	else if( (sec_hdr->flags & S_LAZY_SYMBOL_POINTERS) ||
-	            (sec_hdr->flags & S_NON_LAZY_SYMBOL_POINTERS) )
-		size = sizeof(unsigned long);
-	else
-		return 0;
-		
-    /* Compute our index in toc */
-	tocindex = (address - sec_hdr->addr)/size;
-	symindex = tocdylib[sec_hdr->reserved1 + tocindex];
-	
-	name = get_sym_name(&symtab[symindex]);
-
-	return name;
-}
-
-static const char * find_reloc_name_given_its_address(int address)
-{
-    unsigned int i;
-    for(i = 0; i < segment->nsects ; i++)
-    {
-        const char * name = find_reloc_name_in_sec_ptr(address, &section_hdr[i]);
-        if((long)name != -1)
-            return name;
-    }
-    return 0;
-}
-
-static const char * get_reloc_name(EXE_RELOC * rel, int * sslide)
-{
-	char * name = 0;
-	struct scattered_relocation_info * sca_rel = (struct scattered_relocation_info*)rel;
-	int sectnum = rel->r_symbolnum;
-	int sectoffset;
-	unsigned int other_half=0;
-	
-	/* init the slide value */
-#ifdef HOST_X86_64 /* no scattered on x86_64 */
-	switch(rel->r_length)
-	{
-	    case 0: *sslide = *(uint8_t  *)(text + rel->r_address); break;
-	    case 1: *sslide = *(uint16_t *)(text + rel->r_address); break;
-	    case 2: *sslide = *(uint32_t *)(text + rel->r_address); break;
-	    case 3: *sslide = *(uint64_t *)(text + rel->r_address); break;
-	}
-#else
-	*sslide = 0;
-	
-	if (R_SCATTERED & rel->r_address) {
-        char *name = (char *)find_reloc_name_given_its_address(sca_rel->r_value);
-
-        /* search it in the full symbol list, if not found */
-        if (!name) {
-            int i;
-            for (i = 0; i < nb_syms; i++) {
-                EXE_SYM *sym = &symtab[i];
-                if (sym->st_value == sca_rel->r_value) {
-                    name = get_sym_name(sym);
-                    switch (sca_rel->r_type) {
-                    case GENERIC_RELOC_VANILLA:
-                        *sslide = *(uint32_t *)(text + sca_rel->r_address) - sca_rel->r_value;
-                        break;
-                    }
-                    break;
-                }
-            }
-        }
-        return name;
-    }
-#endif
-
-	if(rel->r_extern)
-	{
-		/* ignore debug sym */
-		if ( symtab[rel->r_symbolnum].n_type & N_STAB ) 
-			return 0;
-		return get_sym_name(&symtab[rel->r_symbolnum]);
-	}
-
-#ifdef HOST_X86_64
-	return 0;
-#else
-
-	/* Instruction contains an offset to the symbols pointed to, in the rel->r_symbolnum section */
-	sectoffset = *(uint32_t *)(text + rel->r_address) & 0xffff;
-			
-	if(sectnum==0xffffff)
-		return 0;
-
-	/* Sanity Check */
-	if(sectnum > segment->nsects)
-		error("sectnum > segment->nsects");
-
-	switch(rel->r_type)
-	{
-		case PPC_RELOC_PAIR: // The second relocation entry of a pair. A PPC_RELOC_PAIR entry must follow each of the other relocation entry types, except for PPC_RELOC_VANILLA, PPC_RELOC_BR14, PPC_RELOC_BR24, and PPC_RELOC_PB_LA_PTR.
-			break;
-		case PPC_RELOC_LO16: fetch_next_pair_value(rel+1, &other_half); sectoffset |= (other_half << 16);
-			break;
-		case PPC_RELOC_HI16: fetch_next_pair_value(rel+1, &other_half); sectoffset = (sectoffset << 16) | (uint16_t)(other_half & 0xffff);
-			break;
-		case PPC_RELOC_HA16: fetch_next_pair_value(rel+1, &other_half); sectoffset = (sectoffset << 16) + (int16_t)(other_half & 0xffff);
-			break;
-		case PPC_RELOC_BR24:
-			sectoffset = ( *(uint32_t *)(text + rel->r_address) & 0x03fffffc );
-			if (sectoffset & 0x02000000) sectoffset |= 0xfc000000;
-			break;
-		case GENERIC_RELOC_VANILLA:
-			sectoffset  = *(uint32_t *)(text + rel->r_address);
-			break;
-		default:
-			error("switch(rel->type=%d) not found", rel->r_type);
-	}
-
-	if(rel->r_pcrel) {
-		sectoffset += rel->r_address;
-#ifdef HOST_I386
-		sectoffset += (1 << rel->r_length);
-#endif
-	}
-
-	if (rel->r_type == PPC_RELOC_BR24)
-		name = (char *)find_reloc_name_in_sec_ptr((int)sectoffset, &section_hdr[sectnum-1]);
-
-	/* search it in the full symbol list, if not found */
-	if(!name)
-		name = (char *)find_sym_with_value_and_sec_number(sectoffset, sectnum, sslide);
-	
-	return name;
-#endif
-}
-
-/* Used by dyngen common code */
-static const char * get_rel_sym_name(EXE_RELOC * rel)
-{
-	int sslide;
-	return get_reloc_name( rel, &sslide);
-}
-
-/* Used by dyngen common code */
-static host_ulong get_rel_offset(EXE_RELOC *rel)
-{
-	struct scattered_relocation_info * sca_rel = (struct scattered_relocation_info*)rel;
-	if(R_SCATTERED & rel->r_address)
-		return sca_rel->r_address;
-	else
-		return rel->r_address;
-}
-
-/* load a mach-o object file */
-int load_object(const char *filename, FILE *outfile)
-{
-    int fd;
-    unsigned int offset_to_segment = 0;
-    unsigned int offset_to_dysymtab = 0;
-    unsigned int offset_to_symtab = 0;
-    struct load_command lc;
-    unsigned int i, j;
-    EXE_SYM *sym;
-    struct NLIST *syment;
-    
-    fd = open(filename, O_RDONLY);
-    if (fd < 0) 
-        error("can't open file '%s'", filename);
-		
-    /* Read Mach header.  */
-    if (read(fd, &mach_hdr, sizeof (mach_hdr)) != sizeof (mach_hdr))
-        error("unable to read file header");
-
-    /* Check Mach identification.  */
-    if (!check_mach_header(mach_hdr)) {
-        error("bad Mach header");
-    }
-    
-    if (!mach_check_cputype(mach_hdr.cputype))
-        error("Unsupported CPU");
-        
-    if (mach_hdr.filetype != MH_OBJECT)
-        error("Unsupported Mach Object");
-    
-    /* read segment headers */
-    for(i=0, j=sizeof(mach_hdr); i<mach_hdr.ncmds ; i++)
-    {
-        if(read(fd, &lc, sizeof(struct load_command)) != sizeof(struct load_command))
-            error("unable to read load_command");
-        switch(lc.cmd) {
-#ifdef HOST_X86_64
-            case LC_SEGMENT_64:
-#else
-            case LC_SEGMENT:
-#endif
-                offset_to_segment = j;
-                lseek(fd, offset_to_segment, SEEK_SET);
-                segment = malloc(sizeof(struct SEGMENT_COMMAND));
-                if(read(fd, segment, sizeof(struct SEGMENT_COMMAND)) != sizeof(struct SEGMENT_COMMAND))
-                    error("unable to read LC_SEGMENT");
-                break;
-
-            case LC_DYSYMTAB:
-                offset_to_dysymtab = j;
-                lseek(fd, offset_to_dysymtab, SEEK_SET);
-                dysymtabcmd = malloc(sizeof(struct dysymtab_command));
-                if(read(fd, dysymtabcmd, sizeof(struct dysymtab_command)) != sizeof(struct dysymtab_command))
-                    error("unable to read LC_DYSYMTAB");
-                break;
-
-            case LC_SYMTAB:
-                offset_to_symtab = j;
-                lseek(fd, offset_to_symtab, SEEK_SET);
-                symtabcmd = malloc(sizeof(struct symtab_command));
-                if(read(fd, symtabcmd, sizeof(struct symtab_command)) != sizeof(struct symtab_command))
-                    error("unable to read LC_SYMTAB");
-                break;
-
-            default:
-                error("LC: unknown command: %#x", lc.cmd);
-        }
-        j+=lc.cmdsize;
-
-        lseek(fd, j, SEEK_SET);
-    }
-
-    if(!segment)
-        error("unable to find LC_SEGMENT");
-
-    /* read section headers */
-    section_hdr = load_data(fd, offset_to_segment + sizeof(struct SEGMENT_COMMAND), segment->nsects * sizeof(struct SECTION));
-
-    /* read all section data */
-    sdata = (uint8_t **)malloc(sizeof(void *) * segment->nsects);
-    memset(sdata, 0, sizeof(void *) * segment->nsects);
-    
-    /* Load the data in section data */
-    for(i = 0; i < segment->nsects; i++)
-        sdata[i] = load_data(fd, section_hdr[i].offset, section_hdr[i].size);
-
-    /* .data section */
-    data_sec_hdr = find_mach_sec_hdr(section_hdr, segment->nsects, SEG_DATA, SECT_DATA);
-    i = find_mach_sec_index(section_hdr, segment->nsects, SEG_DATA, SECT_DATA);
-    data = (i == -1) ? NULL : sdata[i];
-
-    /* const section TODO: __cstring __literal4 __literal8 */
-	literal16_sec_hdr = find_mach_sec_hdr(section_hdr, segment->nsects, SEG_TEXT, "__literal16");
-	i = find_mach_sec_index(section_hdr, segment->nsects, SEG_TEXT, "__literal16");
-    literal16 = (i == -1) ? NULL : sdata[i];
-
-    /* .text section */
-    text_sec_hdr = find_mach_sec_hdr(section_hdr, segment->nsects, SEG_TEXT, SECT_TEXT);
-    i = find_mach_sec_index(section_hdr, segment->nsects, SEG_TEXT, SECT_TEXT);
-    if (i == -1 || !text_sec_hdr)
-        error("could not find __TEXT,__text section");
-    text = sdata[i];
-	    
-    /* Make sure dysym was loaded */
-    if(dysymtabcmd == NULL)
-        error("could not find __DYSYMTAB segment");
-    
-    /* read the table of content of the indirect sym */
-    tocdylib = load_data( fd, dysymtabcmd->indirectsymoff, dysymtabcmd->nindirectsyms * sizeof(uint32_t) );
-    
-    /* Make sure symtab was loaded  */
-    if(symtabcmd == NULL)
-        error("could not find __SYMTAB segment");
-    nb_syms = symtabcmd->nsyms;
-
-    symtab_std = load_data(fd, symtabcmd->symoff, symtabcmd->nsyms * sizeof(struct NLIST));
-    strtab = load_data(fd, symtabcmd->stroff, symtabcmd->strsize);
-	
-    symtab = malloc(sizeof(EXE_SYM) * nb_syms);
-	
-    /* Now transform the symtab, to an extended version, with the sym size, and the C name */
-    for(i = 0, sym = symtab, syment = symtab_std; i < nb_syms; i++, sym++, syment++) {
-        struct NLIST *sym_follow, *sym_next = 0;
-        unsigned int j;
-        memset(sym, 0, sizeof(*sym));
-		
-        if ( syment->n_type & N_STAB ) /* Debug symbols are skipped */
-            continue;
-
-        if ( strchr((char*)(strtab + syment->n_un.n_strx), '.') ) /* no Exception handlers */
-            continue;
-
-        memcpy(sym, syment, sizeof(*syment));
-
-        /* Find the following symbol in order to get the current symbol size */
-        for(j = 0, sym_follow = symtab_std; j < nb_syms; j++, sym_follow++) {
-            if ( sym_follow->n_sect != 1 || (sym_follow->n_type & N_STAB) || !(sym_follow->n_value > sym->st_value) )
-                continue;
-            if(!sym_next) {
-                sym_next = sym_follow;
-                continue;
-            }
-            if(!(sym_next->n_value > sym_follow->n_value))
-                continue;
-            sym_next = sym_follow;
-        }
-        if(sym_next)
-            sym->st_size = sym_next->n_value - sym->st_value;
-        else
-            sym->st_size = text_sec_hdr->size - sym->st_value;
-    }
-	
-    /* Find Reloc */
-    relocs = load_data(fd, text_sec_hdr->reloff, text_sec_hdr->nreloc * sizeof(struct relocation_info));
-    nb_relocs = text_sec_hdr->nreloc;
-
-    close(fd);
-    return 0;
-}
-
-#endif /* CONFIG_FORMAT_MACH */
 
 void get_reloc_expr(char *name, int name_size, const char *sym_name)
 {
@@ -1630,14 +766,7 @@ void get_reloc_expr(char *name, int name_size, const char *sym_name)
     } else if (strstart(sym_name, ".LC", NULL)) {
         snprintf(name, name_size, "(long)(gen_const_%s())", gen_dot_prefix(sym_name));	
     } else {
-#ifdef HOST_SPARC
-        if (sym_name[0] == '.')
-            snprintf(name, name_size,
-                     "(long)(&__dot_%s)",
-                     sym_name + 1);
-        else
-#endif
-            snprintf(name, name_size, "(long)(&%s)", sym_name);
+        snprintf(name, name_size, "(long)(&%s)", sym_name);
     }
 }
 
@@ -1769,22 +898,7 @@ void gen_code(const char *name, const char *demangled_name,
     p_end = p_start + size;
     start_offset = offset;
     if (op_execute) {
-        uint8_t *p;
         copy_size = p_end - p_start;
-#ifdef CONFIG_FORMAT_MACH
-#if defined(HOST_PPC)
-        for (p = p_start; p < p_end; p += 4) {
-            if (get32((uint32_t *)p) == 0x18deadff)
-                fprintf(outfile, "DEFINE_CST(op_exec_return_offset,0x%xL)\n\n", (p + 4) - p_start);
-        }
-#elif defined(HOST_I386)
-        static const uint8_t return_insn[] = {0x0f,0xa6,0xf0};
-        for (p = p_start; p < p_end; p++) {
-            if (memcmp(p, return_insn, sizeof(return_insn)) == 0)
-                fprintf(outfile, "DEFINE_CST(op_exec_return_offset,0x%xL)\n\n", (p + sizeof(return_insn)) - p_start);
-        }
-#endif
-#endif
     }
     else
 #if defined(HOST_I386) || defined(HOST_X86_64)
@@ -1808,101 +922,6 @@ void gen_code(const char *name, const char *demangled_name,
             error("empty code for %s", name);
         if (get32((uint32_t *)p) != 0x4e800020)
             error("blr expected at the end of %s", name);
-        copy_size = p - p_start;
-    }
-#elif defined(HOST_S390)
-    {
-        uint8_t *p;
-        p = (void *)(p_end - 2);
-        if (p == p_start)
-            error("empty code for %s", name);
-        if (get16((uint16_t *)p) != 0x07fe && get16((uint16_t *)p) != 0x07f4)
-            error("br %%r14 expected at the end of %s", name);
-        copy_size = p - p_start;
-    }
-#elif defined(HOST_ALPHA)
-    {
-        uint8_t *p;
-        p = p_end - 4;
-#if 0
-        /* XXX: check why it occurs */
-        if (p == p_start)
-            error("empty code for %s", name);
-#endif
-        if (get32((uint32_t *)p) != 0x6bfa8001)
-            error("ret expected at the end of %s", name);
-        copy_size = p - p_start;	    
-    }
-#elif defined(HOST_IA64)
-    {
-        uint8_t *p;
-        p = (void *)(p_end - 4);
-        if (p == p_start)
-            error("empty code for %s", name);
-        /* br.ret.sptk.many b0;; */
-        /* 08 00 84 00 */
-        if (get32((uint32_t *)p) != 0x00840008)
-            error("br.ret.sptk.many b0;; expected at the end of %s", name);
-        copy_size = p - p_start;
-    }
-#elif defined(HOST_SPARC)
-    {
-        uint32_t start_insn, end_insn1, end_insn2;
-        uint8_t *p;
-        p = (void *)(p_end - 8);
-        if (p <= p_start)
-            error("empty code for %s", name);
-        start_insn = get32((uint32_t *)(p_start + 0x0));
-        end_insn1 = get32((uint32_t *)(p + 0x0));
-        end_insn2 = get32((uint32_t *)(p + 0x4));
-        if ((start_insn & ~0x1fff) == 0x9de3a000) {
-            p_start += 0x4;
-            start_offset += 0x4;
-            if ((int)(start_insn | ~0x1fff) < -128)
-                error("Found bogus save at the start of %s", name);
-            if (end_insn1 != 0x81c7e008 || end_insn2 != 0x81e80000)
-                error("ret; restore; not found at end of %s", name);
-        } else {
-            error("No save at the beginning of %s", name);
-        }
-#if 0
-        /* Skip a preceeding nop, if present.  */
-        if (p > p_start) {
-            skip_insn = get32((uint32_t *)(p - 0x4));
-            if (skip_insn == 0x01000000)
-                p -= 4;
-        }
-#endif
-        copy_size = p - p_start;
-    }
-#elif defined(HOST_SPARC64)
-    {
-        uint32_t start_insn, end_insn1, end_insn2, skip_insn;
-        uint8_t *p;
-        p = (void *)(p_end - 8);
-        if (p <= p_start)
-            error("empty code for %s", name);
-        start_insn = get32((uint32_t *)(p_start + 0x0));
-        end_insn1 = get32((uint32_t *)(p + 0x0));
-        end_insn2 = get32((uint32_t *)(p + 0x4));
-        if ((start_insn & ~0x1fff) == 0x9de3a000) {
-            p_start += 0x4;
-            start_offset += 0x4;
-            if ((int)(start_insn | ~0x1fff) < -256)
-                error("Found bogus save at the start of %s", name);
-            if (end_insn1 != 0x81c7e008 || end_insn2 != 0x81e80000)
-                error("ret; restore; not found at end of %s", name);
-        } else {
-            error("No save at the beginning of %s", name);
-        }
-        
-        /* Skip a preceeding nop, if present.  */
-        if (p > p_start) {
-            skip_insn = get32((uint32_t *)(p - 0x4));
-            if (skip_insn == 0x01000000)
-                p -= 4;
-        }
-        
         copy_size = p - p_start;
     }
 #elif defined(HOST_ARM)
@@ -1930,18 +949,6 @@ void gen_code(const char *name, const char *demangled_name,
             p -= 2;
         if (get16((uint16_t *)p) != 0x4e75)
             error("rts expected at the end of %s", name);
-        copy_size = p - p_start;
-    }
-#elif defined(HOST_MIPS)
-    {
-        uint8_t *p;
-        p = (void *)(p_end - 4);
-        if (p == p_start)
-            error("empty code for %s", name);
-        while (p > p_start && get32((uint32_t *)p) != 0x03e00008)
-            p -= 4;
-        if (get32((uint32_t *)p) != 0x03e00008)
-            error("jr ra expected at the end of %s", name);
         copy_size = p - p_start;
     }
 #else
@@ -2040,27 +1047,10 @@ void gen_code(const char *name, const char *demangled_name,
                     
                     /* test if the variable refers to a label inside
                        the code we are generating */
-#ifdef CONFIG_FORMAT_COFF
-                    if (sym->st_shndx == text_shndx) {
-                        ptr = sdata[coff_text_shndx];
-                    } else if (sym->st_shndx == data_shndx) {
-                        ptr = sdata[coff_data_shndx];
-                    } else {
-                        ptr = NULL;
-                    }
-#elif defined(CONFIG_FORMAT_MACH)
-                    if(!sym->n_sect)
-                        continue;
-                    ptr = sdata[sym->n_sect-1];
-#else
                     ptr = sdata[sym->st_shndx];
-#endif
                     if (!ptr)
                         error("__op_labelN in invalid section");
                     offset = sym->st_value;
-#ifdef CONFIG_FORMAT_MACH
-                    offset -= section_hdr[sym->n_sect-1].addr;
-#endif
                     val = *(unsigned long *)(ptr + offset);
 #ifdef ELF_USES_RELOCA
                     {
@@ -2105,79 +1095,6 @@ void patch_relocations(FILE *outfile, const char *name, host_ulong size, host_ul
 	EXE_RELOC *rel;
 	int i;
 #if defined(HOST_I386)
-#ifdef CONFIG_FORMAT_MACH
-	struct scattered_relocation_info *scarel;
-	char final_sym_name[256];
-	const char *sym_name;
-	const char *p;
-	int slide, sslide;
-
-	for (i = 0, rel = relocs; i < nb_relocs; i++, rel++) {
-		unsigned int offset, length, value = 0;
-		unsigned int type, pcrel, isym = 0;
-		unsigned int usesym = 0;
-
-		if (R_SCATTERED & rel->r_address) {
-			scarel = (struct scattered_relocation_info*)rel;
-			offset = (unsigned int)scarel->r_address;
-			length = scarel->r_length;
-			pcrel = scarel->r_pcrel;
-			type = scarel->r_type;
-			value = scarel->r_value;
-		}
-		else {
-			value = isym = rel->r_symbolnum;
-			usesym = (rel->r_extern);
-			offset = rel->r_address;
-			length = rel->r_length;
-			pcrel = rel->r_pcrel;
-			type = rel->r_type;
-		}
-
-		slide = offset - start_offset;
-
-		if (!(offset >= start_offset && offset < start_offset + size)) 
-			continue;  /* not in our range */
-
-		sym_name = get_reloc_name(rel, &sslide);
-
-		if (usesym && (symtab[isym].n_type & N_STAB))
-			continue; /* don't handle STAB (debug sym) */
-
-		if (sym_name && is_op_jmp(sym_name, &p)) {
-			int n;
-			n = strtol(p, NULL, 10);
-			fprintf(outfile, "    jmp_addr[%d] = code_ptr() + %d;\n", n, slide);
-			continue; /* Nothing more to do */
-		}
-
-		if (!sym_name) {
-			fprintf(outfile, "/* #warning relocation not handled in %s (value 0x%x, %s, offset 0x%x, length 0x%x, %s, type 0x%x) */\n",
-				name, value, usesym ? "use sym" : "don't use sym", offset, length, pcrel ? "pcrel":"", type);
-			continue; /* dunno how to handle without final_sym_name */
-		}
-
-		get_reloc_expr(final_sym_name, sizeof(final_sym_name), sym_name);
-
-		if (length != 2)
-			error("unsupported %d-bit relocation", 8 * (1 << length));
-
-		switch (type) {
-			case GENERIC_RELOC_VANILLA:
-				if (pcrel) {
-					fprintf(outfile, "    *(uint32_t *)(code_ptr() + %d) = %s - (long)(code_ptr() + %d) - 4;\n",
-						slide, final_sym_name, slide);
-				}
-				else {
-					fprintf(outfile, "    *(uint32_t *)(code_ptr() + %d) = (%s + %d);\n", 
-						slide, final_sym_name, sslide);
-				}
-				break;
-			default:
-				error("unsupported i386 relocation (%d)", type);
-		}
-	}
-#else
 	char final_sym_name[256];
 	const char *sym_name;
 	const char *p;
@@ -2201,7 +1118,6 @@ void patch_relocations(FILE *outfile, const char *name, host_ulong size, host_ul
 
 			get_reloc_expr(final_sym_name, sizeof(final_sym_name), sym_name);
 			addend = get32((uint32_t *)(text + rel->r_offset));
-#ifdef CONFIG_FORMAT_ELF
 			type = ELF32_R_TYPE(rel->r_info);
 			switch(type) {
 			case R_386_32:
@@ -2215,150 +1131,9 @@ void patch_relocations(FILE *outfile, const char *name, host_ulong size, host_ul
 			default:
 				error("unsupported i386 relocation (%d)", type);
 			}
-#elif defined(CONFIG_FORMAT_COFF)
-			{
-				char *temp_name;
-				int j;
-				EXE_SYM *sym;
-				temp_name = get_sym_name(symtab + *(uint32_t *)(rel->r_reloc->r_symndx));
-				if (!strcmp(temp_name, ".data")) {
-					for (j = 0, sym = symtab; j < nb_syms; j++, sym++) {
-						if (strstart(sym->st_name, sym_name, NULL)) {
-							addend -= sym->st_value;
-						}
-					}
-				}
-			}
-			type = rel->r_type;
-			switch(type) {
-			case DIR32:
-				fprintf(outfile, "    *(uint32_t *)(code_ptr() + %d) = %s + %d;\n", 
-					rel->r_offset - start_offset, final_sym_name, addend);
-				break;
-			case DISP32:
-				fprintf(outfile, "    *(uint32_t *)(code_ptr() + %d) = %s - (long)(code_ptr() + %d) + %d -4;\n", 
-					rel->r_offset - start_offset, final_sym_name, rel->r_offset - start_offset, addend);
-				break;
-			default:
-				error("unsupported i386 relocation (%d)", type);
-			}
-#else
-#error unsupported object format for HOST_I386
-#endif
 		}
 	}
-#endif
 #elif defined(HOST_X86_64)
-#if defined(CONFIG_FORMAT_MACH)
-	char final_sym_name[256];
-	const char *sym_name;
-	const char *p;
-	int slide, sslide;
-	int bytecount, bitlength;
-	int local16;
-
-	for (i = 0, rel = relocs, local16 = 0; i < nb_relocs; i++, rel++) {
-		unsigned int isym, usesym, offset, length, pcrel, type;
-		int adjustment = 0;
-
-		isym = rel->r_symbolnum;
-		usesym = rel->r_extern;
-		offset = rel->r_address;
-		length = rel->r_length;
-		pcrel = rel->r_pcrel;
-		type = rel->r_type;
-
-		if (usesym && (symtab[isym].n_type & N_STAB))
-			continue; /* don't handle STAB (debug sym) */
-                    
-		if (!(offset >= start_offset && offset < start_offset + size)) 
-			continue;  /* not in our range */
-
-		if (length > 3)
-			error("unsupported %d-bit relocation", 8 * (1 << length));
-                    
-		bytecount = (1 << length);
-		bitlength = 8 * bytecount;
-		slide = offset - start_offset;
-
-		if (!usesym) {
-			// local reloc
-			sslide = get32((uint32_t *)(text + offset)) + rel->r_address + 4;
-			if ( literal16_sec_hdr 
-				&& sslide >= literal16_sec_hdr->addr 
-				&& sslide + 16 <= literal16_sec_hdr->addr + literal16_sec_hdr->size ) {
-				sprintf(final_sym_name, "literal16_%d", ++local16);
-				print_data(outfile, final_sym_name, literal16 + sslide - literal16_sec_hdr->addr, 16);
-				fprintf(outfile, "    static uint8 *data_p_%d = NULL;\n", local16);
-				fprintf(outfile, "    if (data_p_%d == NULL)\n", local16);
-				fprintf(outfile, "        data_p_%d = copy_data(%s, %d);\n", local16, final_sym_name, 16);
-				fprintf(outfile, "    *(uint32_t *)(code_ptr() + %d) = (int32_t)((long)data_p_%d - (long)(code_ptr() + %d + %d));\n", 
-						slide, local16, slide, bytecount);
-			} else {
-				fprintf(outfile, "/* #warning relocation not handled in %s (section %d, offset 0x%x, length 0x%x, %s, type 0x%x) */\n",
-						name, isym, offset, length, pcrel ? "pcrel":"", type);
-			}
-			continue;
-		}
-
-		sym_name = get_reloc_name(rel, &sslide);
-		if (!sym_name) {
-			error("external symbol not found in %s (section %d, offset 0x%x, length 0x%x, %s, type 0x%x\n",
-					name, isym, offset, length, pcrel ? "pcrel":"", type);
-		}
-
-		if (is_op_jmp(sym_name, &p)) {
-			int n;
-			n = strtol(p, NULL, 10);
-			fprintf(outfile, "    jmp_addr[%d] = code_ptr() + %d;\n", n, slide);
-			fprintf(outfile, "    *(uint32_t *)(code_ptr() + %d) = 0;\n", slide);
-			continue; /* Nothing more to do */
-		}
-
-		get_reloc_expr(final_sym_name, sizeof(final_sym_name), sym_name);
-
-		switch (type) {
-			case X86_64_RELOC_SIGNED_1:		// Signed displacement with a -1 added.
-				adjustment = -1;
-				type = X86_64_RELOC_SIGNED;
-				break;
-			case X86_64_RELOC_SIGNED_2:		// Signed displacement with a -2 added.
-				adjustment = -2;
-				type = X86_64_RELOC_SIGNED;
-				break;
-			case X86_64_RELOC_SIGNED_4:		// Signed displacement with a -4 added.
-				adjustment = -4;
-				type = X86_64_RELOC_SIGNED;
-				break;
-		}
-
-		if (pcrel || is_op_gen_label(sym_name, &p)) {
-			switch (type) {
-			case X86_64_RELOC_UNSIGNED:     // for absolute addresses
-			case X86_64_RELOC_SIGNED:		// for signed 32-bit displacement
-			case X86_64_RELOC_BRANCH:		// a CALL/JMP instruction with 32-bit displacement
-				fprintf(outfile, "    *(uint%d_t *)(code_ptr() + %d) = (int%d_t)((long)%s - (long)(code_ptr() + %d + %d)) + %d;\n", 
-					bitlength, slide, bitlength, final_sym_name, slide, bytecount, sslide + adjustment);
-				break;
-			default:
-				error("unsupported x86_64 relocation (%d) in %s\n", type, sym_name);
-			}
-		} else {
-			switch (type) {
-			case X86_64_RELOC_UNSIGNED:     // for absolute addresses
-				fprintf(outfile, "    *(uint%d_t *)(code_ptr() + %d) = (uint%d_t)%s + %d;\n", 
-					bitlength, slide, bitlength, final_sym_name, sslide);
-				break;
-			case X86_64_RELOC_SIGNED:		// for signed 32-bit displacement
-				fprintf(outfile, "    *(uint%d_t *)(code_ptr() + %d) = (int%d_t)%s + %d;\n", 
-					bitlength, slide, bitlength, final_sym_name, sslide + adjustment);
-				break;
-			default:
-				error("unsupported x86_64 relocation (%d) in %s\n", type, sym_name);
-			}
-		}
-	}                
-#elif defined (CONFIG_FORMAT_ELF)
 	char final_sym_name[256];
 	const char *sym_name;
 	const char *p;
@@ -2405,11 +1180,12 @@ void patch_relocations(FILE *outfile, const char *name, host_ulong size, host_ul
 			}
 		}
 	}
-#else
-#error unsupported object format for HOST_X86_64 
-#endif
 #elif defined(HOST_PPC)
-#ifdef CONFIG_FORMAT_ELF
+	char final_sym_name[256];
+	const char *sym_name;
+	const char *p;
+	int type;
+	int addend;
 	for(i = 0, rel = relocs;i < nb_relocs; i++, rel++) {
 		if (rel->r_offset >= start_offset &&
 			rel->r_offset < start_offset + copy_size) {
@@ -2455,317 +1231,6 @@ void patch_relocations(FILE *outfile, const char *name, host_ulong size, host_ul
 				break;
 			default:
 				error("unsupported powerpc relocation (%d)", type);
-			}
-		}
-	}
-#elif defined(CONFIG_FORMAT_MACH)
-	struct scattered_relocation_info *scarel;
-	char final_sym_name[256];
-	const char *sym_name;
-	const char *p;
-	int slide, sslide;
-
-	for(i = 0, rel = relocs; i < nb_relocs; i++, rel++) {
-		unsigned int offset, length, value = 0;
-		unsigned int type, pcrel, isym = 0;
-		unsigned int usesym = 0;
-
-		if(R_SCATTERED & rel->r_address) {
-			scarel = (struct scattered_relocation_info*)rel;
-			offset = (unsigned int)scarel->r_address;
-			length = scarel->r_length;
-			pcrel = scarel->r_pcrel;
-			type = scarel->r_type;
-			value = scarel->r_value;
-		} else {
-			value = isym = rel->r_symbolnum;
-			usesym = (rel->r_extern);
-			offset = rel->r_address;
-			length = rel->r_length;
-			pcrel = rel->r_pcrel;
-			type = rel->r_type;
-		}
-
-		slide = offset - start_offset;
-		
-		if (!(offset >= start_offset && offset < start_offset + size)) 
-			continue;  /* not in our range */
-
-		sym_name = get_reloc_name(rel, &sslide);
-	
-		if(usesym && (symtab[isym].n_type & N_STAB))
-			continue; /* don't handle STAB (debug sym) */
-					
-		if (sym_name && is_op_jmp(sym_name, &p)) {
-			int n;
-			n = strtol(p, NULL, 10);
-			fprintf(outfile, "    jmp_addr[%d] = code_ptr() + %d;\n",
-				n, slide);
-			continue; /* Nothing more to do */
-		}
-	
-		if(!sym_name)
-		{
-			fprintf(outfile, "/* #warning relocation not handled in %s (value 0x%x, %s, offset 0x%x, length 0x%x, %s, type 0x%x) */\n",
-				name, value, usesym ? "use sym" : "don't use sym", offset, length, pcrel ? "pcrel":"", type);
-			continue; /* dunno how to handle without final_sym_name */
-		}
-
-		get_reloc_expr(final_sym_name, sizeof(final_sym_name), sym_name);
-
-		switch(type) {
-		case PPC_RELOC_BR24:
-			if (!is_op_param(sym_name, &p)) {
-				fprintf(outfile, "{\n");
-				fprintf(outfile, "    uint32_t imm = *(uint32_t *)(code_ptr() + %d) & 0x3fffffc;\n", slide);
-				fprintf(outfile, "    *(uint32_t *)(code_ptr() + %d) = (*(uint32_t *)(code_ptr() + %d) & ~0x03fffffc) | ((imm + ((long)%s - (long)code_ptr()) + %d) & 0x03fffffc);\n", 
-					slide, slide, final_sym_name, sslide );
-				fprintf(outfile, "}\n");
-			} else {
-				fprintf(outfile, "    *(uint32_t *)(code_ptr() + %d) = (*(uint32_t *)(code_ptr() + %d) & ~0x03fffffc) | (((long)%s - (long)code_ptr() - %d) & 0x03fffffc);\n",
-					slide, slide, final_sym_name, slide);
-			}
-			break;
-		case PPC_RELOC_HI16:
-			fprintf(outfile, "    *(uint16_t *)(code_ptr() + %d + 2) = (%s + %d) >> 16;\n", 
-				slide, final_sym_name, sslide);
-			break;
-		case PPC_RELOC_LO16:
-			fprintf(outfile, "    *(uint16_t *)(code_ptr() + %d + 2) = (%s + %d);\n", 
-				slide, final_sym_name, sslide);
-			break;
-		case PPC_RELOC_HA16:
-			fprintf(outfile, "    *(uint16_t *)(code_ptr() + %d + 2) = (%s + %d + 0x8000) >> 16;\n", 
-				slide, final_sym_name, sslide);
-			break;
-		default:
-			error("unsupported powerpc relocation (%d)", type);
-		}
-	}
-#else
-#error unsupported object format
-#endif
-#elif defined(HOST_S390)
-	char final_sym_name[256];
-	const char *sym_name;
-	int type;
-	int addend;
-	for(i = 0, rel = relocs;i < nb_relocs; i++, rel++) {
-		if (rel->r_offset >= start_offset &&
-			rel->r_offset < start_offset + copy_size) {
-			int slide;
-			sym_name = strtab + symtab[ELFW(R_SYM)(rel->r_info)].st_name;
-			get_reloc_expr(final_sym_name, sizeof(final_sym_name), sym_name);
-			type = ELF32_R_TYPE(rel->r_info);
-			slide = rel->r_offset - start_offset;
-			addend = rel->r_addend;
-			switch(type) {
-			case R_390_32:
-				fprintf(outfile, "    *(uint32_t *)(code_ptr() + %d) = %s + %d;\n", 
-					slide, final_sym_name, addend);
-				break;
-			case R_390_16:
-				fprintf(outfile, "    *(uint16_t *)(code_ptr() + %d) = %s + %d;\n", 
-					slide, final_sym_name, addend);
-				break;
-			case R_390_8:
-				fprintf(outfile, "    *(uint8_t *)(code_ptr() + %d) = %s + %d;\n", 
-					slide, final_sym_name, addend);
-				break;
-			default:
-				error("unsupported s390 relocation (%d)", type);
-			}
-		}
-	}
-#elif defined(HOST_ALPHA)
-	for (i = 0, rel = relocs; i < nb_relocs; i++, rel++) {
-		if (rel->r_offset >= start_offset && rel->r_offset < start_offset + copy_size) {
-			int type;
-
-			type = ELF64_R_TYPE(rel->r_info);
-			sym_name = strtab + symtab[ELF64_R_SYM(rel->r_info)].st_name;
-			switch (type) {
-			case R_ALPHA_GPDISP:
-				/* The gp is just 32 bit, and never changes, so it's easiest to emit it
-					as an immediate instead of constructing it from the pv or ra.  */
-				fprintf(outfile, "    immediate_ldah(code_ptr() + %ld, gp);\n",
-					rel->r_offset - start_offset);
-				fprintf(outfile, "    immediate_lda(code_ptr() + %ld, gp);\n",
-					rel->r_offset - start_offset + rel->r_addend);
-				break;
-			case R_ALPHA_LITUSE:
-				/* jsr to literal hint. Could be used to optimize to bsr. Ignore for
-					now, since some called functions (libc) need pv to be set up.  */
-				break;
-			case R_ALPHA_HINT:
-				/* Branch target prediction hint. Ignore for now.  Should be already
-					correct for in-function jumps.  */
-				break;
-			case R_ALPHA_LITERAL:
-				/* Load a literal from the GOT relative to the gp.  Since there's only a
-					single gp, nothing is to be done.  */
-				break;
-			case R_ALPHA_GPRELHIGH:
-				/* Handle fake relocations against __op_PARAM symbol.  Need to emit the
-					high part of the immediate value instead.  Other symbols need no
-					special treatment.  */
-				if (is_op_param(sym_name, &p))
-					fprintf(outfile, "    immediate_ldah(code_ptr() + %ld, param%s);\n",
-				rel->r_offset - start_offset, p);
-				break;
-			case R_ALPHA_GPRELLOW:
-				if (is_op_param(sym_name, &p))
-					fprintf(outfile, "    immediate_lda(code_ptr() + %ld, param%s);\n",
-				rel->r_offset - start_offset, p);
-				break;
-			case R_ALPHA_BRSGP:
-				/* PC-relative jump. Tweak offset to skip the two instructions that try to
-					set up the gp from the pv.  */
-				fprintf(outfile, "    fix_bsr(code_ptr() + %ld, (uint8_t *) &%s - (code_ptr() + %ld + 4) + 8);\n",
-					rel->r_offset - start_offset, sym_name, rel->r_offset - start_offset);
-				break;
-			default:
-				error("unsupported Alpha relocation (%d)", type);
-			}
-		}
-	}
-#elif defined(HOST_IA64)
-	char final_sym_name[256];
-	const char *sym_name;
-	int type;
-	int addend;
-	for(i = 0, rel = relocs;i < nb_relocs; i++, rel++) {
-		if (rel->r_offset >= start_offset && rel->r_offset < start_offset + copy_size) {
-			sym_name = strtab + symtab[ELF64_R_SYM(rel->r_info)].st_name;
-			get_reloc_expr(final_sym_name, sizeof(final_sym_name), sym_name);
-			type = ELF64_R_TYPE(rel->r_info);
-			addend = rel->r_addend;
-			switch(type) {
-			case R_IA64_LTOFF22:
-				error("must implement R_IA64_LTOFF22 relocation");
-			case R_IA64_PCREL21B:
-				error("must implement R_IA64_PCREL21B relocation");
-			default:
-				error("unsupported ia64 relocation (%d)", type);
-			}
-		}
-	}
-#elif defined(HOST_SPARC)
-	char final_sym_name[256];
-	const char *sym_name;
-	const char *p;
-	int type;
-	int addend;
-	for(i = 0, rel = relocs;i < nb_relocs; i++, rel++) {
-		if (rel->r_offset >= start_offset &&
-			rel->r_offset < start_offset + copy_size) {
-			sym_name = strtab + symtab[ELF32_R_SYM(rel->r_info)].st_name;
-			if (is_op_param(sym_name, &p)) {
-				snprintf(final_sym_name, sizeof(final_sym_name), "param%s", p);
-			} else {
-				if (sym_name[0] == '.')
-					snprintf(final_sym_name, sizeof(final_sym_name),
-						"(long)(&__dot_%s)",
-						sym_name + 1);
-				else
-					snprintf(final_sym_name, sizeof(final_sym_name),
-						 "(long)(&%s)", sym_name);
-			}
-			type = ELF32_R_TYPE(rel->r_info);
-			addend = rel->r_addend;
-			switch(type) {
-			case R_SPARC_32:
-				fprintf(outfile, "    *(uint32_t *)(code_ptr() + %d) = %s + %d;\n", 
-					rel->r_offset - start_offset, final_sym_name, addend);
-				break;
-			case R_SPARC_HI22:
-				fprintf(outfile,
-					"    *(uint32_t *)(code_ptr() + %d) = "
-					"((*(uint32_t *)(code_ptr() + %d)) "
-					" & ~0x3fffff) "
-					" | (((%s + %d) >> 10) & 0x3fffff);\n",
-					rel->r_offset - start_offset,
-					rel->r_offset - start_offset,
-					final_sym_name, addend);
-				break;
-			case R_SPARC_LO10:
-				fprintf(outfile,
-					"    *(uint32_t *)(code_ptr() + %d) = "
-					"((*(uint32_t *)(code_ptr() + %d)) "
-					" & ~0x3ff) "
-					" | ((%s + %d) & 0x3ff);\n",
-					rel->r_offset - start_offset,
-					rel->r_offset - start_offset,
-					final_sym_name, addend);
-				break;
-			case R_SPARC_WDISP30:
-				fprintf(outfile,
-					"    *(uint32_t *)(code_ptr() + %d) = "
-					"((*(uint32_t *)(code_ptr() + %d)) "
-					" & ~0x3fffffff) "
-					" | ((((%s + %d) - (long)(code_ptr() + %d))>>2) "
-					"    & 0x3fffffff);\n",
-					rel->r_offset - start_offset,
-					rel->r_offset - start_offset,
-					final_sym_name, addend,
-					rel->r_offset - start_offset);
-				break;
-			default:
-				error("unsupported sparc relocation (%d)", type);
-			}
-		}
-	}
-#elif defined(HOST_SPARC64)
-	char final_sym_name[256];
-	const char *sym_name;
-	int type;
-	int addend;
-	for(i = 0, rel = relocs;i < nb_relocs; i++, rel++) {
-		if (rel->r_offset >= start_offset &&
-			rel->r_offset < start_offset + copy_size) {
-			sym_name = strtab + symtab[ELF64_R_SYM(rel->r_info)].st_name;
-			get_reloc_expr(final_sym_name, sizeof(final_sym_name), sym_name);
-			type = ELF64_R_TYPE(rel->r_info);
-			addend = rel->r_addend;
-			switch(type) {
-			case R_SPARC_32:
-				fprintf(outfile, "    *(uint32_t *)(code_ptr() + %d) = %s + %d;\n",
-					rel->r_offset - start_offset, final_sym_name, addend);
-				break;
-			case R_SPARC_HI22:
-				fprintf(outfile,
-					"    *(uint32_t *)(code_ptr() + %d) = "
-					"((*(uint32_t *)(code_ptr() + %d)) "
-					" & ~0x3fffff) "
-					" | (((%s + %d) >> 10) & 0x3fffff);\n",
-					rel->r_offset - start_offset,
-					rel->r_offset - start_offset,
-					final_sym_name, addend);
-			    break;
-			case R_SPARC_LO10:
-					fprintf(outfile,
-				    "    *(uint32_t *)(code_ptr() + %d) = "
-				    "((*(uint32_t *)(code_ptr() + %d)) "
-				    " & ~0x3ff) "
-				    " | ((%s + %d) & 0x3ff);\n",
-						rel->r_offset - start_offset,
-				    rel->r_offset - start_offset,
-				    final_sym_name, addend);
-			    break;
-			case R_SPARC_WDISP30:
-			    fprintf(outfile,
-				    "    *(uint32_t *)(code_ptr() + %d) = "
-				    "((*(uint32_t *)(code_ptr() + %d)) "
-				    " & ~0x3fffffff) "
-				    " | ((((%s + %d) - (long)(code_ptr() + %d))>>2) "
-				    "    & 0x3fffffff);\n",
-				    rel->r_offset - start_offset,
-				    rel->r_offset - start_offset,
-				    final_sym_name, addend,
-				    rel->r_offset - start_offset);
-			    break;
-			default:
-				error("unsupported sparc64 relocation (%d)", type);
 			}
 		}
 	}
@@ -2832,48 +1297,6 @@ void patch_relocations(FILE *outfile, const char *name, host_ulong size, host_ul
 			}
 		}
 	}
-#elif defined(HOST_MIPS)
-	char final_sym_name[256];
-	const char *sym_name;
-	int type;
-	int addend;
-	for (i = 0, rel = relocs; i < nb_relocs; i++, rel++) {
-		if (rel->r_offset >= start_offset &&
-			rel->r_offset < start_offset + copy_size) {
-				sym_name = strtab + symtab[ELFW(R_SYM)(rel->r_info)].st_name;
-			if (is_op_jmp(sym_name, &p)) {
-				int n;
-				n = strtol(p, NULL, 10);
-				/* __op_jmp relocations are done at
-					runtime to do translated block
-					chaining: the offset of the instruction
-					needs to be stored */
-				fprintf(outfile, "    jmp_addr[%d] = code_ptr() + %d;\n",
-					n, rel->r_offset - start_offset);
-				continue;
-			}
-
-			get_reloc_expr(final_sym_name, sizeof(final_sym_name), sym_name);
-			type = ELFW(R_TYPE)(rel->r_info);
-			addend = rel->r_addend;
-			if (addend)
-				error("non zero addend (%d), deal with this", addend);
-			switch (type) {
-			case R_MIPS_HI16:
-				fprintf(outfile, "    /* R_MIPS_HI16 reloc, offset %x */\n", rel->r_offset);
-				fprintf(outfile, "    *(uint16_t *)(code_ptr() + %d) = (uint16_t)((uint32_t)(%s)>>16);\n",
-					rel->r_offset - start_offset + 2, final_sym_name);
-				break;
-			case R_MIPS_LO16:
-				fprintf(outfile, "    /* R_MIPS_LO16 reloc, offset %x */\n", rel->r_offset);
-				fprintf(outfile, "    *(uint16_t *)(code_ptr() + %d) = (uint16_t)((uint32_t)(%s)&0xffff);\n",
-					rel->r_offset - start_offset + 2, final_sym_name);
-				break;
-			default:
-				error("unsupported MIPS relocation (%d)", type);
-			}
-		}
-	}
 #else
 #error unsupported CPU
 #endif
@@ -2907,34 +1330,24 @@ int gen_file(FILE *outfile, int out_type)
 				if (strchr(name, '.'))
 					continue;
 				strcpy(func_name, name);
-#if defined(CONFIG_FORMAT_ELF) || defined(CONFIG_FORMAT_COFF)
 				if (sym->st_shndx != text_shndx)
 					error("invalid section for opcode (0x%x)", sym->st_shndx);
-#endif
 				gen_code(func_name, NULL, sym->st_value, sym->st_size, outfile, 3, NULL);
 			}
 			else if (strstart(name, OP_PREFIX "exec_return_offset", NULL)) {
 				host_ulong *long_p;
-#if defined(CONFIG_FORMAT_ELF) || defined(CONFIG_FORMAT_COFF)
 				if (sym->st_shndx != data_shndx)
 					error("invalid section for data (0x%x)", sym->st_shndx);
-#endif
 				if (data == NULL)
 					error("no .data section found");
-#ifdef CONFIG_FORMAT_MACH
-				fprintf(outfile, "DEFINE_CST(%s,0x%xL)\n\n", name, *((host_ulong *)(data + sym->st_value - data_sec_hdr->addr)));
-#else
 				fprintf(outfile, "DEFINE_CST(%s,0x%xL)\n\n", name, *((host_ulong *)(data + sym->st_value)));
-#endif
 			}
 			else if (strstart(name, OP_PREFIX "invoke", NULL)) {
 				const char *prefix = "helper_";
 				strcpy(func_name, prefix);
 				strcat(func_name, name);
-#if defined(CONFIG_FORMAT_ELF) || defined(CONFIG_FORMAT_COFF)
 				if (sym->st_shndx != text_shndx)
 					error("invalid section for opcode (0x%x)", sym->st_shndx);
-#endif
 				gen_code(func_name, NULL, sym->st_value, sym->st_size, outfile, 3, prefix);
 			}
 			else {
@@ -2958,10 +1371,8 @@ int gen_file(FILE *outfile, int out_type)
 						strncpy(func_name, demangled_name, func_name_length);
 						func_name[func_name_length] = '\0';
 						/* emit code generator */
-#if defined(CONFIG_FORMAT_ELF) || defined(CONFIG_FORMAT_COFF)
 						if (sym->st_shndx != text_shndx)
 							error("invalid section for opcode (%s:0x%x)", name, sym->st_shndx);
-#endif
 						gen_code(func_name, demangled_name, sym->st_value, sym->st_size, outfile, 3, NULL);
 					}
 				}

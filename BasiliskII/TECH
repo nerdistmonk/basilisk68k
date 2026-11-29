@@ -38,11 +38,11 @@ compatibility and speed of this approach are very high.
 
 Basilisk II is designed to run on many different hardware platforms and on
 many different operating systems. To provide optimal performance under all
-environments, it can run in four different modes, depending on the features
-of the underlying environment (the modes are selected with the REAL_ADDRESSING,
-DIRECT_ADDRESSING and EMULATED_68K defines in "sysdeps.h"):
+environments, it can run in three different modes, depending on the features
+of the underlying environment (the modes are selected with the REAL_ADDRESSING
+and DIRECT_ADDRESSING defines in "sysdeps.h"):
 
-1. Emulated CPU, "virtual" addressing (EMULATED_68K = 1, REAL_ADDRESSING = 0):
+1. Emulated CPU, "virtual" addressing (REAL_ADDRESSING = 0):
    This mode is designed for non-68k or little-endian systems or systems that
    don't allow accessing RAM at 0x0000..0x1fff. This is also the only mode
    that allows 24-bit addressing, and thus the only mode that allows Mac
@@ -61,7 +61,7 @@ DIRECT_ADDRESSING and EMULATED_68K defines in "sysdeps.h"):
    (mem_banks) and fetches the appropriate specific memory access function,
    lget() in our example. This slows down the emulator, of course.
 
-2. Emulated CPU, "direct" addressing (EMULATED_68K = 1, DIRECT_ADDRESSING = 1):
+2. Emulated CPU, "direct" addressing (DIRECT_ADDRESSING = 1):
    As in the virtual addressing mode, the 68k processor is emulated with the
    UAE CPU engine and two memory areas are set up for RAM and ROM. Mac RAM
    starts at address 0 for the emulated 68k, but it may start at a different
@@ -72,7 +72,7 @@ DIRECT_ADDRESSING and EMULATED_68K defines in "sysdeps.h"):
    (MEMBaseDiff). Therefore, the memory banks are no longer used and the
    memory access functions are replaced by inline memory accesses.
 
-3. Emulated CPU, "real" addressing (EMULATED_68K = 1, REAL_ADDRESSING = 1):
+3. Emulated CPU, "real" addressing (REAL_ADDRESSING = 1):
    This mode is intended for non-68k systems that do allow access to RAM
    at 0x0000..0x1fff. As in the virtual addressing mode, the 68k processor
    is emulated with the UAE CPU engine and two areas are allocated for RAM
@@ -99,57 +99,13 @@ DIRECT_ADDRESSING and EMULATED_68K defines in "sysdeps.h"):
    global variables (e.g. the above mentioned "MemTop" variable which is
    located at 0x0108). For the real addressing mode to work, the host CPU
    needs access to 0x0000..0x1fff. Under most operating systems, this is a
-   big problem. On some systems, patches (like PrepareEmul on the Amiga or
-   the sheep_driver under BeOS) can be installed to "open up" this area. On
-   other systems, it might be possible to use access exception handlers to
+   big problem. On some systems, patches can be installed to "open up" this
+   area. On other systems, it might be possible to use access exception handlers to
    emulate accesses to this area. But if the Low Memory Globals area cannot
    be made available, using the real addressing mode is not possible.
    
-   Note: currently, real addressing mode is known to work only on AmigaOS,
-   NetBSD/m68k, FreeBSD/i386, Linux/ppc and Linux/i386.
-
-4. Native CPU (EMULATED_68K = 0, this also requires REAL_ADDRESSING = 1)
-   This mode is designed for systems that use a 68k (68020 or better) processor
-   as host CPU and is the technically most difficult mode to handle. The Mac
-   CPU is no longer emulated (the UAE CPU emulation is not needed) but MacOS
-   and Mac applications run natively on the existing 68k CPU. This means that
-   the emulator has its maximum possible speed (very close to that of a real
-   Mac with the same CPU). As there is no control over the memory accesses of
-   the CPU, real addressing mode is implied, and so the Low Memory area must
-   be accessible (an MMU might be used to set up different address spaces for
-   the Mac and the host, but this is not implemented in Basilisk II). The
-   native CPU mode has some possible pitfalls that might make its
-   implementation difficult on some systems:
-     a) Implied real addressing (this also means that Mac programs that go out
-        of control can crash the emulator or the whole system)
-     b) MacOS and Mac applications assume that they always run in supervisor
-        mode (more precisely, they assume that they can safely use certain
-        privileged instructions, mostly for interrupt control). So either
-        the whole emulator has to be run in supervisor mode (which usually is
-        not possible on multitasking systems) or privileged instructions have
-        to be trapped and emulated. The Amiga and NetBSD/m68k versions of
-        Basilisk II use the latter approach (it is possible to run supervisor
-        mode tasks under the AmigaOS multitasking kernel (ShapeShifter does
-        this) but it requires modifying the Exec task switcher and makes the
-        emulator more unstable).
-     c) On multitasking systems, interrupts can usually not be handled as on
-        a real Mac (or with the UAE CPU). The interrupt levels of the host
-        will not be the same as on a Mac, and the operating systems might not
-        allow installing hardware interrupt handlers or the interrupt handlers
-        might have different stack frames and run-time environments than 68k
-        hardware interrupts. The usual solution is to use some sort of software
-        interrupts or signals to interrupt the main emulation process and to
-        manually call the Mac 68k interrupt handler with a faked stack frame.
-     d) 68060 systems are a small problem because there is no Mac that ever
-        used the 68060 and MacOS doesn't know about this processor. Basilisk II
-        reports the 68060 as being a 68040 to the MacOS and patches some places
-        where MacOS makes use of certain 68040-specific features such as the
-        FPU state frame layout or the PTEST instruction. Also, Basilisk II
-        requires that all of the Motorola support software for the 68060 to
-        emulate missing FPU and integer instructions and addressing modes is
-        provided by the host operating system (this also applies to the 68040).
-     e) The "EMUL_OP" mechanism described below requires the interception and
-        handling of certain emulator-defined instructions.
+   Note: currently, real addressing mode is known to work only on Linux/ppc and
+   Linux/i386.
 
 3. Memory access
 ----------------

@@ -62,11 +62,7 @@
 #define REG_RESULT EAX_INDEX
 
 /* The registers subroutines take their first and second argument in */
-#if defined( _MSC_VER ) && !USE_NORMAL_CALLING_CONVENTION
-/* Handle the _fastcall parameters of ECX and EDX */
-#define REG_PAR1 ECX_INDEX
-#define REG_PAR2 EDX_INDEX
-#elif defined(__x86_64__)
+#if defined(__x86_64__)
 #define REG_PAR1 EDI_INDEX
 #define REG_PAR2 ESI_INDEX
 #else
@@ -75,11 +71,7 @@
 #endif
 
 #define REG_PC_PRE EAX_INDEX /* The register we use for preloading regs.pc_p */
-#if defined( _MSC_VER ) && !USE_NORMAL_CALLING_CONVENTION
-#define REG_PC_TMP EAX_INDEX
-#else
 #define REG_PC_TMP ECX_INDEX /* Another register that is not the above */
-#endif
 
 #define SHIFTCOUNT_NREG ECX_INDEX  /* Register that can be used for shiftcount.
 			      -1 if any reg will do */
@@ -4023,14 +4015,8 @@ static bool target_check_bsf(void)
 		for (int value = -1; value <= 1; value++) {
 			unsigned long flags = (g_SF << 7) | (g_OF << 11) | (g_ZF << 6) | g_CF;
 			unsigned long tmp = value;
-#ifdef _MSC_VER
-			__writeeflags(flags);
-			_BitScanForward(&tmp, value);
-			flags = __readeflags();
-#else
 			__asm__ __volatile__ ("push %0; popf; bsf %1,%1; pushf; pop %0"
 								  : "+r" (flags), "+r" (tmp) : : "cc");
-#endif
 			int OF = (flags >> 11) & 1;
 			int SF = (flags >>  7) & 1;
 			int ZF = (flags >>  6) & 1;

@@ -340,7 +340,6 @@ static void *rpc_server_func(void *arg)
 
   connection->server_thread_active = 1;
   for (;;) {
-	// XXX broken MacOS X doesn't implement cancellation points correctly
 	pthread_testcancel();
 
 	// wait for data to arrive

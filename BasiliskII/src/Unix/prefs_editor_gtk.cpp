@@ -1023,18 +1023,6 @@ static bool is_jit_capable(void)
 {
 #if USE_JIT && (defined __i386__ || defined __x86_64__)
 	return true;
-#elif defined __APPLE__ && defined __MACH__
-	// XXX run-time detect so that we can use a PPC GUI prefs editor
-	static char cpu[10];
-	if (cpu[0] == 0) {
-		FILE *fp = popen("uname -p", "r");
-		if (fp == NULL)
-			return false;
-		fgets(cpu, sizeof(cpu) - 1, fp);
-		fclose(fp);
-	}
-	if (cpu[0] == 'i' && cpu[2] == '8' && cpu[3] == '6') // XXX assuming i?86
-		return true;
 #endif
 	return false;
 }
@@ -1636,17 +1624,7 @@ static GList *add_serial_names(void)
 	if (d) {
 		struct dirent *de;
 		while ((de = readdir(d)) != NULL) {
-#if defined(__linux__)
 			if (strncmp(de->d_name, "ttyS", 4) == 0 || strncmp(de->d_name, "lp", 2) == 0) {
-#elif defined(__FreeBSD__)
-			if (strncmp(de->d_name, "cua", 3) == 0 || strncmp(de->d_name, "lpt", 3) == 0) {
-#elif defined(__NetBSD__)
-			if (strncmp(de->d_name, "tty0", 4) == 0 || strncmp(de->d_name, "lpt", 3) == 0) {
-#elif defined(sgi)
-			if (strncmp(de->d_name, "ttyf", 4) == 0 || strncmp(de->d_name, "plp", 3) == 0) {
-#else
-			if (false) {
-#endif
 				char *str = new char[64];
 				sprintf(str, "/dev/%s", de->d_name);
 				glist = g_list_append(glist, str);
@@ -1677,13 +1655,7 @@ static GList *add_ether_names(void)
 			struct ifreq req, *ifr = ifc.ifc_req;
 			for (int i=0; i<ifc.ifc_len; i+=sizeof(ifreq), ifr++) {
 				req = *ifr;
-#if defined(__FreeBSD__) || defined(__NetBSD__) || defined(sgi)
-				if (ioctl(s, SIOCGIFADDR, &req) == 0 && (req.ifr_addr.sa_family == ARPHRD_ETHER || req.ifr_addr.sa_family == ARPHRD_ETHER+1)) {
-#elif defined(__linux__)
 				if (ioctl(s, SIOCGIFHWADDR, &req) == 0 && req.ifr_hwaddr.sa_family == ARPHRD_ETHER) {
-#else
-				if (false) {
-#endif
 					char *str = new char[64];
 					strncpy(str, ifr->ifr_name, 63);
 					glist = g_list_append(glist, str);
@@ -1878,7 +1850,6 @@ static void create_memory_pane(GtkWidget *top)
 	}
 	table_make_option_menu(table, 2, STR_MODELID_CTRL, model_options, G_CALLBACK(mn_modelid), active);
 
-#if EMULATED_68K
 	static const combo_desc cpu_options[] = {
 		STR_CPU_68020_LAB,
 		STR_CPU_68020_FPU_LAB,
@@ -1896,7 +1867,6 @@ static void create_memory_pane(GtkWidget *top)
 		case 4: active = 4;
 	}
 	table_make_option_menu(table, 3, STR_CPU_CTRL, cpu_options, G_CALLBACK(mn_cpu), active);
-#endif
 
 	w_rom_file = table_make_file_entry(table, 4, STR_ROM_FILE_CTRL, "rom");
 
@@ -1937,14 +1907,6 @@ static void read_settings(void)
 uint8 XPRAM[XPRAM_SIZE];
 void MountVolume(void *fh) { }
 void FileDiskLayout(loff_t size, uint8 *data, loff_t &start_byte, loff_t &real_size) { }
-
-#if defined __APPLE__ && defined __MACH__
-void DarwinSysInit(void) { }
-void DarwinSysExit(void) { }
-void DarwinAddFloppyPrefs(void) { }
-void DarwinAddSerialPrefs(void) { }
-bool DarwinCDReadTOC(char *, uint8 *) { }
-#endif
 
 
 /*
@@ -2049,7 +2011,7 @@ static void sigchld_handler(int sig, siginfo_t *sip, void *)
 	D(bug("Child %d exited with status = %x\n", sip->si_pid, sip->si_status));
 
 	// XXX perform a new wait because sip->si_status is sometimes not
-	// the exit _value_ on MacOS X but rather the usual status field
+	// the exit _value_ but rather the usual status field
 	// from waitpid() -- we could arrange this code in some other way...
 	int status;
 	if (waitpid(sip->si_pid, &status, 0) < 0)

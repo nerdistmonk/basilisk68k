@@ -32,9 +32,6 @@
 #if defined(__i386__)
 #include "mathlib/ieeefp-i386.hpp"
 #endif
-#if defined(__mips__) || (defined(sgi) && defined(mips))
-#include "mathlib/ieeefp-mips.hpp"
-#endif
 
 #ifdef USE_FENV_H
 #include <fenv.h>

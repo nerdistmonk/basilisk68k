@@ -23,9 +23,6 @@
 #include <stdio.h>
 #include <math.h>
 #include <time.h>
-#ifdef __MINGW64__
-#include <fenv.h>
-#endif
 #include "cpu/vm.hpp"
 #include "cpu/ppc/ppc-cpu.hpp"
 #include "cpu/ppc/ppc-bitfields.hpp"
@@ -905,11 +902,7 @@ void powerpc_cpu::execute_fp_int_convert(uint32 opcode)
  **/
 
 #ifndef FPCLASSIFY_RETURN_T
-#ifdef __MINGW32__
-#define FPCLASSIFY_RETURN_T int
-#else
 #define FPCLASSIFY_RETURN_T uint8
-#endif
 #endif
 
 template< class FP >

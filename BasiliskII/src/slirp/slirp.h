@@ -11,44 +11,6 @@
 #include "config.h"
 #include "slirp_config.h"
 
-#ifdef _WIN32
-# include <inttypes.h>
-
-typedef uint8_t u_int8_t;
-typedef uint16_t u_int16_t;
-typedef uint32_t u_int32_t;
-typedef uint64_t u_int64_t;
-typedef char *caddr_t;
-typedef int socklen_t;
-typedef unsigned long ioctlsockopt_t;
-
-#ifdef __MINGW32__
-#if _WIN32_WINNT < 0x501
-#undef _WIN32_WINNT
-#define _WIN32_WINNT 0x501
-#endif
-#endif
-//# include <windows.h>
-# include <winsock2.h>
-# include <WS2tcpip.h>
-
-# include <sys/timeb.h>
-# include <iphlpapi.h>
-
-# define USE_FIONBIO 1
-# define EWOULDBLOCK WSAEWOULDBLOCK
-# define EINPROGRESS WSAEINPROGRESS
-# define ENOTCONN WSAENOTCONN
-# define EHOSTUNREACH WSAEHOSTUNREACH
-# define ENETUNREACH WSAENETUNREACH
-# define ECONNREFUSED WSAECONNREFUSED
-
-/* Basilisk II Router defines those */
-# define udp_read_completion slirp_udp_read_completion
-# define write_udp slirp_write_udp
-# define init_udp slirp_init_udp
-# define final_udp slirp_final_udp
-#else
 # define WSAGetLastError() (int)(errno)
 # define WSASetLastError(e) (void)(errno = (e))
 # define WSAEWOULDBLOCK EWOULDBLOCK
@@ -61,7 +23,6 @@ typedef int ioctlsockopt_t;
 # define ioctlsocket ioctl
 # define closesocket(s) close(s)
 # define O_BINARY 0
-#endif
 
 #include <sys/types.h>
 #ifdef HAVE_SYS_BITYPES_H
@@ -71,38 +32,7 @@ typedef int ioctlsockopt_t;
 # include <stdint.h>
 #endif
 
-#ifndef _WIN32
 #include <sys/time.h>
-#endif
-
-#ifdef NEED_TYPEDEFS
-typedef char int8_t;
-typedef unsigned char u_int8_t;
-
-# if SIZEOF_SHORT == 2
-    typedef short int16_t;
-    typedef unsigned short u_int16_t;
-# else
-#  if SIZEOF_INT == 2
-    typedef int int16_t;
-    typedef unsigned int u_int16_t;
-#  else
-    #error Cannot find a type with sizeof() == 2
-#  endif
-# endif
-
-# if SIZEOF_SHORT == 4
-   typedef short int32_t;
-   typedef unsigned short u_int32_t;
-# else
-#  if SIZEOF_INT == 4
-    typedef int int32_t;
-    typedef unsigned int u_int32_t;
-#  else
-    #error Cannot find a type with sizeof() == 4
-#  endif
-# endif
-#endif /* NEED_TYPEDEFS */
 
 /* Basilisk II types glue */
 typedef u_int8_t uint8;
@@ -141,11 +71,9 @@ typedef u_int32_t uint32;
 # include <strings.h>
 #endif
 
-#ifndef _WIN32
 #include <sys/uio.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
-#endif
 
 #ifndef _P
 #ifndef NO_PROTOTYPES
@@ -176,9 +104,6 @@ int inet_aton _P((const char *cp, struct in_addr *ia));
 #endif
 
 #include <fcntl.h>
-#ifdef _WIN32
-#include <io.h>
-#endif
 #ifndef NO_UNIX_SOCKETS
 #include <sys/un.h>
 #endif
@@ -186,9 +111,7 @@ int inet_aton _P((const char *cp, struct in_addr *ia));
 #ifdef HAVE_SYS_SIGNAL_H
 # include <sys/signal.h>
 #endif
-#ifndef _WIN32
 #include <sys/socket.h>
-#endif
 
 #if defined(HAVE_SYS_IOCTL_H)
 # include <sys/ioctl.h>
@@ -231,14 +154,6 @@ int inet_aton _P((const char *cp, struct in_addr *ia));
 
 #if defined __GNUC__
 #define PACKED__ __attribute__ ((packed))
-#elif defined _MSC_VER 
-#define PRAGMA_PACK_SUPPORTED 1
-#define PACK_RESET
-#define PACKED__
-#elif defined __sgi
-#define PRAGMA_PACK_SUPPORTED 1
-#define PACK_RESET 0
-#define PACKED__
 #else
 #error "Packed attribute or pragma shall be supported"
 #endif
@@ -316,9 +231,7 @@ extern int do_echo;
  extern inline void remque_32(void *);
 #endif
 
-#ifndef _WIN32
 #include <netdb.h>
-#endif
 
 #define DEFAULT_BAUD 115200
 
@@ -379,14 +292,7 @@ void unload_host_domains();
 #define MAX_MRU 16384
 #endif
 
-#ifndef _WIN32
 #define min(x,y) ((x) < (y) ? (x) : (y))
 #define max(x,y) ((x) > (y) ? (x) : (y))
-#endif
-
-#ifdef _WIN32
-#undef errno
-#define errno (WSAGetLastError())
-#endif
 
 #endif

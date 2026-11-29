@@ -20,13 +20,7 @@ you to run 68k MacOS software on you computer, even if you are using a
 different operating system. However, you still need a copy of MacOS and
 a Macintosh ROM image to use Basilisk II.
 
-Basilisk II has currently been ported to the following systems:
-  - BeOS R4 (PowerPC and x86)
-  - Unix (tested under Linux, Solaris 2.x, FreeBSD 3.x, NetBSD 1.4.x and
-    IRIX 6.5)
-  - AmigaOS 3.x
-  - Windows NT 4.0 (mostly works under Windows 95/98, too)
-  - Mac OS X 10.1 thru 10.4
+Basilisk II is supported on Linux only.
 
 Some features of Basilisk II:
   - Emulates either a Mac Classic (which runs MacOS 0.x thru 7.5)
@@ -43,8 +37,7 @@ Some features of Basilisk II:
   - Serial drivers
   - SCSI Manager (old-style) emulation
   - Emulates extended ADB keyboard and 3-button mouse
-  - Uses UAE 68k emulation or (under AmigaOS and NetBSD/m68k) real 68k
-    processor
+  - Uses UAE 68k emulation
 
 The emulator is not yet complete. See the file "TODO" for a list of
 unimplemented stuff.
@@ -62,21 +55,11 @@ Configuration
 
 Basilisk II is configured via the preferences editor that appears on startup.
 If you have a version without preferences editor (e.g. because of missing GTK+
-under Unix), you have to edit the preferences file manually.
+under Linux), you have to edit the preferences file manually.
 
 The settings are stored in a text file:
 
-BeOS:
-  /boot/home/config/settings/BasiliskII_prefs
-
-Unix, Mac OS X:
   ~/.basilisk_ii_prefs
-
-AmigaOS:
-  ENV:BasiliskII_prefs
-
-Windows:
-  BasiliskII_prefs (in the same directory as the executable)
 
 If no preferences file is present, Basilisk II will create one with the
 default settings upon startup.
@@ -104,12 +87,7 @@ disk <volume description>
   Basilisk II can also handle some types of Mac "disk image" files directly,
   as long as they are uncompressed and unencoded.
 
-  BeOS:
-    To specify an HFS partition, simply specify its path (e.g.
-    "/dev/disk/scsi/0/1/0/0_3"). If you don't specify any volumes, Basilisk II
-    will search for and use all available HFS partitions.
-
-  Unix:
+  Linux:
     To specify an HFS partition, simply specify its path (e.g. "/dev/sda5").
     If you want to access a MacOS-partitioned hard disk or removable volume
     (Jaz, Zip etc.) and your operating system doesn't understand MacOS
@@ -117,21 +95,6 @@ disk <volume description>
     to access the first HFS partition on the device. Under Linux, if you
     don't specify any volumes, Basilisk II will search /etc/fstab for
     unmounted HFS partitions and use these.
-
-  AmigaOS:
-    Partitions/drives are specified in the following format:
-      /dev/<device name>/<unit>/<open flags>/<start block>/<size>/<block size>
-    "start block" and "size" are given in blocks, "block size" is given in
-    bytes.
-
-  Windows:
-    To define a logical volume (Windows NT only), specify its path (e.g. "c:\").
-    To define a physical volume (NT and 9x), additionally give the "physical"
-    keyword (E.g. "physical c:\"). For safety reasons, volumes are mounted as
-    read-only. This is due to the bugs in PC Exchange. If you don't specify
-    any volume, the files *.hfv and *.dsk are searched from the current
-    directory. Note that in this case, Basilisk II tries to boot from the first
-    volume file found, which is random and may not be what you want.
 
 floppy <floppy drive description>
 
@@ -152,8 +115,7 @@ cdrom <CD-ROM drive description>
 extfs <directory path>
 
   This item specifies the root directory for the "Host Directory Tree"
-  file system (the "Unix/BeOS/Amiga/..." icon on the Finder desktop).
-  All objects contained in that directory are accessible by Mac applications.
+  file system   (the "Unix" icon on the Finder desktop).  All objects contained in that directory are accessible by Mac applications.
 
   This feature is only available when File System Manager V1.2 or later
   is installed on the Mac side. FSM 1.2 is built-in beginning with MacOS 7.6
@@ -167,12 +129,7 @@ scsi0 <SCSI target> ... scsi6 <SCSI target>
   to assign a different SCSI target (they don't even have to be on the
   same SCSI bus) for each SCSI ID (0..6) as seen by the MacOS. "scsi0"
   describes the target for ID 0, "scsi1" the target for ID 1 etc.
-  The format of the "SCSI target" is platform specific.
-
-  BeOS:
-    The "SCSI target" has the format "<bus>/<unit>" (e.g. "0/2").
-    Due to a bug in BeOS, using SCSI with Basilisk II may cause the
-    SCSI bus to hang. Use with caution.
+  The format of the "SCSI target" is described below.
 
   Linux:
     The "SCSI target" has to be the name of a device that complies to
@@ -181,17 +138,6 @@ scsi0 <SCSI target> ... scsi6 <SCSI target>
     appropriate access rights to these devices and that Generic SCSI
     support has to be compiled into the kernel.
 
-  FreeBSD:
-    The "SCSI target" has the format "<id>/<lun>" (e.g. "2/0").
-
-  AmigaOS:
-    The "SCSI target" has the format "<device name>/<unit>" (e.g.
-    "scsi.device/2").
-
-  Windows:
-    The "SCSI target" has the format <"Vendor"> <"Model"> (e.g.
-    scsi0 "HP" "CD-Writer+ 7100"). Note the use of quotes.
-
 screen <video mode>
 
   This item describes the type of video display to be used by default for
@@ -199,22 +145,7 @@ screen <video mode>
   1-bit 512x342 and this item is ignored. The format of the "video mode" is
   platform specific.
 
-  BeOS:
-    The "video mode" is one of the following:
-      win/<width>/<height>
-        8-bit color display in a window of the given size. This is the
-        default.
-      scr/<mode>
-        Full-screen display in BWindowScreen. <mode> is the bit number of
-        the video mode to use (see headers/be/interface/GraphicsDefs.h).
-        E.g. 0 = 640x480x8, 1 = 800x600x8 etc., 10 = 640x480x24,
-        11 = 800x600x24 etc., 18 = 640x480x15, 19 = 800x600x15 etc.
-        15 bit modes are preferable to 16 bit modes (which may show false
-        colors on PowerPC machines).
-    When you run in full-screen mode and switch to another Workspace,
-    Basilisk II is put in "suspend" mode (i.e. MacOS will be frozen).
-
-  Unix:
+  Linux:
     The "video mode" is one of the following:
       win/<width>/<height>
         Color display in an X11 window of the given size. There are several
@@ -237,66 +168,6 @@ screen <video mode>
         certain characteristics of the device (doing a "ls -l /dev/fb" should
         tell you what your frame buffer name is).
 
-  AmigaOS:
-    The "video mode" is one of the following:
-      win/<width>/<height>
-        Black-and-white display in a window of the given size on the
-        Workbench screen. This is the default and will also be used when
-        one of the other options (PIP/screen) fails to open.
-      pip/<width>/<height>
-        15-bit truecolor display in a Picasso96 PIP. This requires
-        Picasso96 as well as a PIP-capable graphics card (e.g. Picasso IV).
-      scr/<hexadecimal mode ID>
-        8/15/24-bit fullscreen display on a Picasso96/CyberGraphX screen with
-        the given mode ID. This requires Picasso96 or CyberGraphX. For 15 and
-        24 bit, the frame buffer format must be QuickDraw-compatible
-        (big-endian, xRGB 1:5:5:5 or xRGB 8:8:8:8). The screen size will be
-        the default size for that mode ID.
-
-  Windows:
-    The "video mode" is one of the following:
-      win/<width>/<height>/<bits per pixel>
-        A refreshed screen mode that uses Windows GDI calls to write to the
-        screen. You may have other windows on top of Basilisk II.
-      dx/<width>/<height>/<bits per pixel>
-        A refreshed DirectX mode (minimum version 5.0). There are ways to
-        install DirectX 5 on NT 4. Some new display adapters work fine even
-        with DirectX 3.
-      fb/<width>/<height>/<bits per pixel>
-        A non-refreshed video mode that works only on NT. It accesses the
-        linear frame buffer directly (best performance of all three modes).
-        Use the hotkey Control-Shift-F12 to switch between Windows and Mac
-        displays. Fast task switch (Alt-Tab) and Explorer start menu
-        (Control-Esc) are disabled, Control-Alt-Del is enabled.
-    <width> and <height> can be either zeroes (uses current screen values),
-    or something else. "win" mode can use almost anything, for other modes
-    there must be a corresponding DirectX mode.
-    <bits> is ignored for mode "win" (uses current screen values).
-    If the mode is "win" and the dimensions are different than the desktop
-    dimensions, windowed mode is used. The window can be moved around by
-    dragging with the right mouse button. This mode remembers window positions
-    separately for different dimensions.
-    The supported values are 8,15,16,24,32. It is possible that some of them
-    do not work for you. In particular, it may be that only one of the
-    two modes, 15 and 16, is suitable for your card. You need to find out
-    the best solution by experimenting.
-    Basilisk II checks what display mode you are currently running and uses
-    that mode. The screen is always full screen. When you switch to another
-    application via Alt-Tab, Basilisk II is put in "snooze" mode (i.e. MacOS
-    is frozen).
-
-  Mac OS X:
-    The "video mode" is one of the following:
-      win/<width>/<height>
-      win/<width>/<height>/<bits per pixel>
-        A refreshed (and buffered) Quartz window.
-      full/<width>/<height>
-      full/<width>/<height>/<bits per pixel>
-        A CGDirectDisplay full screen mode. <bits> can currently be 8, 16 or 32.
-        If not specified, the default is 32. There is currently no way to switch
-        between the Mac OS X and Basilisk II display, but Apple-Option-Escape
-        instantly and safely terminates the Basilisk II program.
-
 seriala <serial port description>
 
   This item describes the serial port to be used as Port A (Modem Port)
@@ -304,29 +175,12 @@ seriala <serial port description>
   automatically detect and use installed serial ports. The "serial port
   description" is a platform-dependant description of a serial port.
 
-  BeOS:
-    Either specify the name of a serial port (e.g. "serial1") or one of
-    "parallel1", "parallel2" or "parallel3". See below for more information
+  Linux:
+    Specify the device name of a serial port (e.g. "/dev/ttyS0") or a
+    parallel "lp" port (e.g. "/dev/lp1"). See below for more information
     about parallel ports.
 
-  Unix:
-    Specify the device name of a serial port (e.g. "/dev/ttyS0") or a
-    parallel "lp" port (e.g. "/dev/lp1"; this only works under Linux and
-    FreeBSD). See below for more information about parallel ports.
-
-  AmigaOS:
-    You have to specify the name of the serial device and the device unit
-    as "<device name>/<unit>" (e.g. "serial.device/0"). If the given device
-    is not compatible to serial.device, Basilisk II will crash. If the
-    device name starts with an asterisk (e.g. "*parallel.device/0"), the
-    device is treated as a parallel.device compatible device. See below for
-    more information about parallel ports.
-
-  Windows:
-    Specify "COM1" or "COM2" for com port 1 or 2, respectively.
-
-  Parallel ports: If you select a parallel port it will look like a serial
-  port to MacOS but Basilisk II will only allow data output and ignore baud
+  Parallel ports: If you select a parallel port it will look like a serial  port to MacOS but Basilisk II will only allow data output and ignore baud
   rate settings etc. You should be able to get some printers to work with
   this method (provided that you have the right printer driver, like
   "Power Print" (see www.gdt.com)).
@@ -351,14 +205,6 @@ ether <ethernet card description>
   address to the MacOS (entered into the MacOS TCP/IP (or MacTCP) control
   panel). Otherwise there will be confusion about which operating system will
   handle incoming packets.
-
-  BeOS:
-    It doesn't matter what you give as "ethernet card description", Basilisk II
-    will always use the first Ethernet card it finds as long an an "ether"
-    line exists (e.g. say "ether yes"). Using Ethernet requires the "sheep_net"
-    Net Server add-on to be installed. The first time you start Basilisk II
-    with Ethernet enabled you will be asked whether it's OK to make the
-    necessary changes to your BeOS network configuration to enable sheep_net.
 
   Linux:
     The "ethernet card description" is the name of an Ethernet interface.
@@ -509,22 +355,6 @@ ether <ethernet card description>
 
          When using the built-in TFTP server, the router is also the
          TFTP server.
-
-  FreeBSD:
-    The "ethertap" method described above also works under FreeBSD, but since
-    no-one has found the time to write a section for this manual, you're on
-    your own here...
-
-  AmigaOS:
-    You have to specify the name of the SANA-II Ethernet device and the device
-    unit as "<device name>/<unit>" (e.g. "ariadne.device/0"). If the given
-    device is not a SANA-II device, Basilisk II will crash. If the device is
-    not an Ethernet device, Basilisk II will display a warning message and
-    disable Ethernet networking.
-
-  Mac OS X:
-    The "slirp" method described above now seems to work.
-
 
   See the next item for an alternative way to do networking with Basilisk II.
 
@@ -684,111 +514,14 @@ Unix:
 
     Set this to "true" to ignore illegal memory accesses. The default
     is "false". This feature is only implemented on the following
-    platforms: Linux/x86, Linux/ppc, Darwin/ppc.
+    platforms: Linux/x86, Linux/ppc.
 
   dsp <device name>
   mixer <device name>
 
-    Under Linux and FreeBSD, this specifies the devices to be used for sound
-    output and volume control, respectively. The defaults are "/dev/dsp" and
+    This specifies the devices to be used for sound output and volume
+    control, respectively. The defaults are "/dev/dsp" and
     "/dev/mixer".
-
-AmigaOS:
-
-  sound <sound output description>
-
-    This item specifies what method to use for sound output. The only choice
-    is currently AHI, but you can specify the AHI mode ID to be used. The
-    "sound output description" looks like this:
-
-      ahi/<hexadecimal mode ID>
-
-  scsimemtype <type>
-
-    This item controls the type of memory to use for SCSI buffers. Possible
-    values are:
-      0 Chip memory
-      1 24-bit DMA capable memory
-      2 Any memory
-
-    Be warned that many SCSI host adapters will not work with the "Any memory"
-    setting. Basilisk II has no way of knowing which memory type is supported
-    by the host adapter and setting an unsupported type will result in data
-    corruption.
-
-Windows:
-
-  noscsi <"true" or "false">
-
-    Completely disables SCSI Manager support when set to "true".
-    Note that currently all SCSI operations are executed synchronously,
-    even if Mac application has requested asynchronous operation. What this
-    means is that the control is not returned to the application until the
-    command is completely finished. Normally this is not an issue, but when a
-    CDR/CDRW is closed or erased the burner program typically wants to wait in
-    some progress dialog the result may be that the application reports a
-    time-out error, but the operation completes all right anyway.
-
-  nofloppyboot <"true" or "false">
-
-    Set this to "true" to disable booting from a floppy.
-
-  replacescsi <"Vendor1"> <"Model1"> <"Vendor2"> <"Model2">
-
-    This command tricks the Mac to believe that you have a SCSI device Model2
-    from vendor Vendor2, although your real hardware is Model1 from Vendor1.
-    This is very useful since many devices have almost identical ATAPI and SCSI
-    versions of their hardware, and MacOS applications usually support the SCSI
-    version only. The example below is typical:
-
-      replacescsi "HP" "CD-Writer+ 7100" "PHILIPS" "CDD3600"
-
-    Note the use of quotes.
-
-  rightmouse <0/1>
-
-    Defines what the right mouse button is used for. The default values of 0
-    means that it is used to move windowed mode BasiliskII screen.
-    Value 1 sends a combination Control and mouse click to the MacOS.
-    This may be useful under OS versions 8 and above.
-
-  keyboardfile <path>
-
-    Defines the path of the customized keyboard code file.
-
-  pollmedia <"true" or "false">
-
-    If true (default), tries to automatically detect new media.
-    Applies to all "floppy", "cd" or "disk" removable media except
-    1.44 MB floppies. May cause modest slow down. If unchecked, 
-    use Ctrl-Shift-F11 to manually mount new media.
-    If you have auto-insert notification (AIN) enabled, you may turn this
-    option off. Note that some CD related software require AIN,
-    and some other need it to be turned off. Consult the documentation
-    of your CD software to learn which one is optimal for you.
-
-  framesleepticks <milliseconds>
-
-    The amount of time between video frames.
-
-  showfps <true/false>
-
-    If true, the real frame rate is displayed.
-
-  stickymenu <true/false>
-
-    If true, the main menu bar is kept open even after the mouse button is
-    released, under all OS versions (OS 8 has this feature already). There
-    are extensions to do the same thing, but it's faster to handle this in
-    native code. Default is "true".
-
-  ntdx5hack <"true" or "false">
-
-    You may need this on NT if your display adapter driver has a bug in
-    DirectX palette support. Black and white are reversed. It fixes the
-    palette issue by using GDI palette instead of D3D palette. Default is
-    false.
-
 
 JIT-specific configuration
 --------------------------
@@ -835,15 +568,11 @@ Quitting:
   from the Finder's "Special" menu. You should not kill it from the shell
   unless it hangs. Under Unix, pressing "Esc" while holding the Ctrl key will
   also quit Basilisk II (in case you are using it in DGA mode and it crashed).
-  Under Windows, try Alt-F4 (or Control-Alt-Del to log off and back on again
-  if it crashes really badly).
 
 Suspending:
   The Unix version of Basilisk II can be suspended while running in DGA mode
   by pressing "Tab" while holding the Ctrl key. Pressing "Space" in the
-  "suspended" window will resume the emulation. Under BeOS, switching to
-  a different Workspace when BasiliskII is in full-screen mode will also
-  suspend the emulation.
+  "suspended" window will resume the emulation.
 
 Keyboard:
   On PC-style keyboards, "Alt" is the Mac "Command" key, while the "Windows"
@@ -858,8 +587,7 @@ Mouse:
 Floppy:
   Basilisk II can only handle 1.44MB MFM floppies. Depending on your platform,
   floppy disk changes might not be detected automatically. Under Unix, press
-  Ctrl-F1 to mount a floppy. Under BeOS, select the appropriate "Mount" menu
-  item or press Ctrl-F1 to mount a floppy. Under Windows, press Ctrl-Shift-F11.
+  Ctrl-F1 to mount a floppy.
 
 HFS partitions:
   Having HFS partitions mounted for read-write access under Basilisk II while
@@ -880,8 +608,7 @@ Hardfiles:
 
 Mac Classic emulation:
   Sound output and Ethernet are not supported if you are using a Mac Classic
-  ROM. Also, the video display is fixed to 512x342 in monochrome. The AmigaOS
-  and BeOS/PPC versions of Basilisk II cannot do Mac Classic emulation.
+  ROM. Also, the video display is fixed to 512x342 in monochrome.
 
 Video resolution switching:
   Run-time switching of video resolutions requires the Display Manager. This
@@ -900,7 +627,7 @@ Sound output:
 Ethernet:
   Basilisk II supports all Ethernet protocols. Running a protocol under
   Basilisk II that already runs within the host operating system on the same
-  network card (e.g. running MacTCP under Basilisk II on a BeOS machine) may
+  network card (e.g. running MacTCP under Basilisk II on a Linux machine) may
   or may not work (generally, it should work, but some specific things like
   "ping" may not). If you have problems with FTP, try setting the FTP client
   to passive mode.
@@ -926,7 +653,7 @@ Acknowledgements
 
 Contributions by (in alphabetical order):
  - Orlando Bassotto <future@powercube.mediabit.net>: FreeBSD support
- - Gwenolé Beauchesne <gb@dial.oleane.com>: SPARC assembly optimizations,
+ - GwenolÃ© Beauchesne <gb@dial.oleane.com>: SPARC assembly optimizations,
    lots of work on the Unix video code, fixes and improvements to the
    JIT compiler
  - Marc Chabanas <Marc.Chabanas@france.sun.com>: Solaris sound support
@@ -935,7 +662,7 @@ Contributions by (in alphabetical order):
  - Bill Huey <billh@mag.ucsd.edu>: 15/16 bit DGA and 15/16/32 bit X11
    window support
  - Brian J. Johnson <bjohnson@sgi.com>: IRIX support
- - Jürgen Lachmann <juergen_lachmann@t-online.de>: AmigaOS CyberGraphX support
+ - JÃ¼rgen Lachmann <juergen_lachmann@t-online.de>: AmigaOS CyberGraphX support
  - Samuel Lander <blair_sp@hotmail.com>: tile-based window refresh code
  - David Lawrence <davidl@jlab.org>: incremental window refresh code
  - Bernie Meyer <bmeyer@csse.monash.edu.au>: original UAE-JIT code
@@ -989,16 +716,6 @@ You are encouraged to contact me personally when
 
 There is no point in sending me questions about
  - ROM files and how/where to get them
- - versions of Basilisk II that run on operating systems other than Unix,
-   BeOS and AmigaOS. If you are using any other operating system, there's
-   no point in asking me how to to X or why Y doesn't work because I won't
-   know either. Instead, you should look in the "Acknowledgements" section
-   of this manual to find the person responsible. For example, if your
-   question is specific to the Windows operating system, ask Lauri Pesonen.
-   I don't have Windows and can't answer your questions and I'm too lazy to
-   forward mail to Lauri myself. In any case, it would probably be better
-   to post your questions to a public forum as it will get a much wider
-   audience there.
 
 
 Support

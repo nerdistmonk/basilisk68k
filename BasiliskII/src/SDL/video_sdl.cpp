@@ -51,10 +51,6 @@
 #include <vector>
 #include <string>
 
-#ifdef WIN32
-#include <malloc.h> /* alloca() */
-#endif
-
 #include "cpu_emulation.h"
 #include "main.h"
 #include "adb.h"
@@ -89,11 +85,7 @@ static int display_type = DISPLAY_WINDOW;			// See enum above
 #endif
 
 // Constants
-#if defined(WIN32) || __MACOSX__
-const char KEYCODE_FILE_NAME[] = "BasiliskII_keycodes";
-#else
 const char KEYCODE_FILE_NAME[] = DATADIR "/keycodes";
-#endif
 
 
 // Global variables
@@ -248,44 +240,6 @@ static inline int get_customized_color_depth(int default_depth)
 		}
 	}
 }
-
-/*
- *  Windows message handler
- */
-
-#ifdef WIN32
-#include <dbt.h>
-static WNDPROC sdl_window_proc = NULL;				// Window proc used by SDL
-
-extern void SysMediaArrived(void);
-extern void SysMediaRemoved(void);
-extern HWND GetMainWindowHandle(void);
-
-static LRESULT CALLBACK windows_message_handler(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
-{
-	switch (msg) {
-	case WM_DEVICECHANGE:
-		if (wParam == DBT_DEVICEREMOVECOMPLETE) {
-			DEV_BROADCAST_HDR *p = (DEV_BROADCAST_HDR *)lParam;
-			if (p->dbch_devicetype == DBT_DEVTYP_VOLUME)
-				SysMediaRemoved();
-		}
-		else if (wParam == DBT_DEVICEARRIVAL) {
-			DEV_BROADCAST_HDR *p = (DEV_BROADCAST_HDR *)lParam;
-			if (p->dbch_devicetype == DBT_DEVTYP_VOLUME)
-				SysMediaArrived();
-		}
-		return 0;
-
-	default:
-		if (sdl_window_proc)
-			return CallWindowProc(sdl_window_proc, hwnd, msg, wParam, lParam);
-	}
-
-	return DefWindowProc(hwnd, msg, wParam, lParam);
-}
-#endif
-
 
 /*
  *  SheepShaver glue
@@ -955,13 +909,6 @@ bool SDL_monitor_desc::video_open(void)
 		return false;
 	}
 
-#ifdef WIN32
-	// Chain in a new message handler for WM_DEVICECHANGE
-	HWND the_window = GetMainWindowHandle();
-	sdl_window_proc = (WNDPROC)GetWindowLongPtr(the_window, GWLP_WNDPROC);
-	SetWindowLongPtr(the_window, GWLP_WNDPROC, (LONG_PTR)windows_message_handler);
-#endif
-
 	// Initialize VideoRefresh function
 	VideoRefreshInit();
 
@@ -1201,12 +1148,6 @@ void SDL_monitor_desc::video_close(void)
 {
 	D(bug("video_close()\n"));
 
-#ifdef WIN32
-	// Remove message handler for WM_DEVICECHANGE
-	HWND the_window = GetMainWindowHandle();
-	SetWindowLongPtr(the_window, GWLP_WNDPROC, (LONG_PTR)sdl_window_proc);
-#endif
-
 	// Stop redraw thread
 #ifndef USE_CPU_EMUL_SERVICES
 	if (redraw_thread_active) {
@@ -1321,7 +1262,7 @@ void VideoVBL(void)
 		do_toggle_fullscreen();
 
 	// Setting the window name must happen on the main thread, else it doesn't work on
-	// some platforms - e.g. macOS Sierra.
+	// some platforms.
 	if (mouse_grabbed_window_name_status != mouse_grabbed) {
 	    set_window_name(mouse_grabbed);
 	    mouse_grabbed_window_name_status = mouse_grabbed;
@@ -1350,7 +1291,7 @@ void VideoInterrupt(void)
 		do_toggle_fullscreen();
 
 	// Setting the window name must happen on the main thread, else it doesn't work on
-	// some platforms - e.g. macOS Sierra.
+	// some platforms.
 	if (mouse_grabbed_window_name_status != mouse_grabbed) {
 		set_window_name(mouse_grabbed);
 		mouse_grabbed_window_name_status = mouse_grabbed;
@@ -1545,25 +1486,7 @@ bool video_can_change_cursor(void)
 	if (display_type != DISPLAY_WINDOW)
 		return false;
 
-#if defined(__APPLE__)
-	static char driver[] = "Quartz?";
-	static int quartzok = -1;
-
-	if (quartzok < 0) {
-		if (SDL_VideoDriverName(driver, sizeof driver) == NULL || strncmp(driver, "Quartz", sizeof driver))
-			quartzok = true;
-		else {
-			// Quartz driver bug prevents cursor changing in SDL 1.2.11 to 1.2.14.
-			const SDL_version *vp = SDL_Linked_Version();
-			int version = SDL_VERSIONNUM(vp->major, vp->minor, vp->patch);
-			quartzok = (version <= SDL_VERSIONNUM(1, 2, 10) || version >= SDL_VERSIONNUM(1, 2, 15));
-		}
-	}
-
-	return quartzok;
-#else
 	return true;
-#endif
 }
 #endif
 
@@ -1582,25 +1505,6 @@ void video_set_cursor(void)
 		if (sdl_cursor) {
 			SDL_ShowCursor(private_data == NULL || private_data->cursorVisible);
 			SDL_SetCursor(sdl_cursor);
-
-			// XXX Windows apparently needs an extra mouse event to
-			// make the new cursor image visible.
-			// On Mac, if mouse is grabbed, SDL_ShowCursor() recenters the
-			// mouse, we have to put it back.
-			bool move = false;
-#ifdef WIN32
-			move = true;
-#elif defined(__APPLE__)
-			move = mouse_grabbed;
-#endif
-			if (move) {
-				int visible = SDL_ShowCursor(-1);
-				if (visible) {
-					int x, y;
-					SDL_GetMouseState(&x, &y);
-					SDL_WarpMouse(x, y);
-				}
-			}
 		}
 	}
 }

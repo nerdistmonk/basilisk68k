@@ -29,9 +29,7 @@
 #include "debug.h"
 
 // Default cache size in KB
-#if defined(__alpha__)
-const int JIT_CACHE_SIZE = 2 * 1024;
-#elif defined(__powerpc__) || defined(__ppc__)
+#if defined(__powerpc__) || defined(__ppc__)
 const int JIT_CACHE_SIZE = 4 * 1024;
 #else
 const int JIT_CACHE_SIZE = 8 * 1024;

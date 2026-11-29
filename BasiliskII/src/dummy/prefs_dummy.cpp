@@ -34,11 +34,7 @@ prefs_desc platform_prefs_items[] = {
 
 
 // Prefs file name and path
-#if defined(__APPLE__) && defined(__MACH__)
-const char PREFS_FILE_NAME[] = "/tmp/BasiliskII/BasiliskII_Prefs";	// HACK: for now, just load stuff from a fixed dir, inside /tmp
-#else
 const char PREFS_FILE_NAME[] = "BasiliskII_Prefs";
-#endif
 
 std::string UserPrefsPath;
 

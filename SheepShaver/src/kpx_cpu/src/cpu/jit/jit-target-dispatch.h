@@ -28,10 +28,6 @@
 #undef  amd64
 #define _jit_defined_amd64
 #endif
-#ifdef  mips
-#undef  mips
-#define _jit_defined_mips
-#endif
 
 /* Dispatch arch dependent header */
 #define _JIT_CONCAT4(a,b,c,d) a##b##c##d
@@ -46,8 +42,6 @@
 #include _JIT_MAKE_HEADER(x86,_JIT_HEADER)
 #elif defined(__powerpc__) || defined(__ppc__)
 #include _JIT_MAKE_HEADER(ppc,_JIT_HEADER)
-#elif defined(__mips__) || (defined __sgi && defined __mips)
-#include _JIT_MAKE_HEADER(mips,_JIT_HEADER)
 #else
 #error "Unknown architecture, please submit bug report"
 #endif
@@ -63,8 +57,4 @@
 #ifdef  _jit_defined_amd64
 #undef  _jit_defined_amd64
 #define amd64 1
-#endif
-#ifdef  _jit_defined_mips
-#undef  _jit_defined_mips
-#define mips 1
 #endif

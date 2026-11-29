@@ -130,10 +130,6 @@ void AddPrefsDefaults(void)
 
     PrefsAddInt32("keyboardtype", 5);
 
-#ifdef __APPLE__
-	PrefsAddBool("swap_opt_cmd", false);
-#else
 	PrefsAddBool("swap_opt_cmd", true);
-#endif
 	PrefsAddBool("ignoresegv", true);
 }

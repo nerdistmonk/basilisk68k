@@ -46,18 +46,11 @@
 
 #define USE_MATCH 0
 
-/* kludge for Brian, so he can compile under MSVC++ */
-#if defined(_MSC_VER)
-#define USE_NORMAL_CALLING_CONVENTION 1
-#else
 #define USE_NORMAL_CALLING_CONVENTION 0
-#endif
 
-#ifndef WIN32
 #include <unistd.h>
 #include <sys/types.h>
 #include <sys/mman.h>
-#endif
 
 #include <stdlib.h>
 #include <fcntl.h>
@@ -92,11 +85,9 @@
 #define RECORD_REGISTER_USAGE		1
 #endif
 
-//#ifdef WIN32
 #undef write_log
 #define write_log dummy_write_log
 static void dummy_write_log(const char *, ...) { }
-//#endif
 
 #if JIT_DEBUG
 #undef abort

@@ -731,11 +731,7 @@ void powerpc_cpu::execute(uint32 entry)
 		if (is_logging())
 			record_step(opcode);
 #endif
-#ifdef __MINGW32__
-		assert(ii->execute.default_call_conv_ptr() != 0);
-#else
 		assert(ii->execute.ptr() != 0);
-#endif
 		ii->execute(this, opcode);
 #if PPC_EXECUTE_DUMP_STATE
 		if (dump_state)

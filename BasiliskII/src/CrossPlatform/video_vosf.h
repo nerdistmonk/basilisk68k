@@ -26,9 +26,6 @@
 
 #include "sigsegv.h"
 #include "vm_alloc.h"
-#ifdef _WIN32
-#include "util_windows.h"
-#endif
 
 // Import SDL-backend-specific functions
 #ifdef USE_SDL_VIDEO
@@ -190,10 +187,6 @@ static inline unsigned find_next_page_clear(unsigned page)
 static pthread_mutex_t vosf_lock = PTHREAD_MUTEX_INITIALIZER;	// Mutex to protect frame buffer (dirtyPages in fact)
 #define LOCK_VOSF pthread_mutex_lock(&vosf_lock);
 #define UNLOCK_VOSF pthread_mutex_unlock(&vosf_lock);
-#elif defined(_WIN32)
-static mutex_t vosf_lock;										// Mutex to protect frame buffer (dirtyPages in fact)
-#define LOCK_VOSF vosf_lock.lock();
-#define UNLOCK_VOSF vosf_lock.unlock();
 #elif defined(HAVE_SPINLOCKS)
 static spinlock_t vosf_lock = SPIN_LOCK_UNLOCKED;				// Mutex to protect frame buffer (dirtyPages in fact)
 #define LOCK_VOSF spin_lock(&vosf_lock)

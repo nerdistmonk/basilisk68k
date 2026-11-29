@@ -27,27 +27,6 @@
 #define DEBUG 0
 #include "debug.h"
 
-// For NetBSD with broken pthreads headers
-#ifndef CLOCK_REALTIME
-#define CLOCK_REALTIME 0
-#endif
-
-#if defined(__MACH__)
-#include <mach/mach.h>
-#include <mach/clock.h>
-
-static clock_serv_t host_clock;
-static bool host_clock_inited = false;
-
-static inline void mach_current_time(tm_time_t &t) {
-	if(!host_clock_inited) {
-		host_get_clock_service(mach_host_self(), SYSTEM_CLOCK, &host_clock);
-		host_clock_inited = true;
-	}
-	
-	clock_get_time(host_clock, (mach_timespec_t *)&t);
-}
-#else
 tm_time_t host_clock;
 static bool host_clock_inited = false;
 static void host_uptime(tm_time_t & t) {
@@ -60,7 +39,6 @@ static void host_uptime(tm_time_t & t) {
 	timer_current_time(cur);
 	timer_sub_time(t, cur, host_clock);
 }
-#endif
 
 
 /*
@@ -70,11 +48,6 @@ static void host_uptime(tm_time_t & t) {
 void Microseconds(uint32 &hi, uint32 &lo)
 {
 	D(bug("Microseconds\n"));
-#if defined(__MACH__)
-	tm_time_t t;
-	mach_current_time(t);
-	uint64 tl = (uint64)t.tv_sec * 1000000 + t.tv_nsec / 1000;
-#else
 	tm_time_t t;
 	host_uptime(t);
 	#if defined(HAVE_CLOCK_GETTIME)
@@ -82,7 +55,6 @@ void Microseconds(uint32 &hi, uint32 &lo)
 	#else
 		uint64 tl = (uint64)t.tv_sec * 1000000 + t.tv_usec;
 	#endif
-#endif
 	hi = tl >> 32;
 	lo = tl;
 }
@@ -104,9 +76,7 @@ uint32 TimerDateTime(void)
 
 void timer_current_time(tm_time_t &t)
 {
-#if defined(__MACH__)
-	mach_current_time(t);
-#elif defined(HAVE_CLOCK_GETTIME)
+#if defined(HAVE_CLOCK_GETTIME)
 	clock_gettime(CLOCK_REALTIME, &t);
 #else
 	gettimeofday(&t, NULL);
@@ -120,7 +90,7 @@ void timer_current_time(tm_time_t &t)
 
 void timer_add_time(tm_time_t &res, tm_time_t a, tm_time_t b)
 {
-#if defined(HAVE_CLOCK_GETTIME) || defined(__MACH__)
+#if defined(HAVE_CLOCK_GETTIME)
 	res.tv_sec = a.tv_sec + b.tv_sec;
 	res.tv_nsec = a.tv_nsec + b.tv_nsec;
 	if (res.tv_nsec >= 1000000000) {
@@ -144,7 +114,7 @@ void timer_add_time(tm_time_t &res, tm_time_t a, tm_time_t b)
 
 void timer_sub_time(tm_time_t &res, tm_time_t a, tm_time_t b)
 {
-#if defined(HAVE_CLOCK_GETTIME) || defined(__MACH__)
+#if defined(HAVE_CLOCK_GETTIME)
 	res.tv_sec = a.tv_sec - b.tv_sec;
 	res.tv_nsec = a.tv_nsec - b.tv_nsec;
 	if (res.tv_nsec < 0) {
@@ -168,7 +138,7 @@ void timer_sub_time(tm_time_t &res, tm_time_t a, tm_time_t b)
 
 int timer_cmp_time(tm_time_t a, tm_time_t b)
 {
-#if defined(HAVE_CLOCK_GETTIME) || defined(__MACH__)
+#if defined(HAVE_CLOCK_GETTIME)
 	if (a.tv_sec == b.tv_sec)
 		return a.tv_nsec - b.tv_nsec;
 	else
@@ -188,7 +158,7 @@ int timer_cmp_time(tm_time_t a, tm_time_t b)
 
 void timer_mac2host_time(tm_time_t &res, int32 mactime)
 {
-#if defined(HAVE_CLOCK_GETTIME) || defined(__MACH__)
+#if defined(HAVE_CLOCK_GETTIME)
 	if (mactime > 0) {
 		// Time in milliseconds
 		res.tv_sec = mactime / 1000;
@@ -223,7 +193,7 @@ int32 timer_host2mac_time(tm_time_t hosttime)
 	if (hosttime.tv_sec < 0)
 		return 0;
 	else {
-#if defined(HAVE_CLOCK_GETTIME) || defined(__MACH__)
+#if defined(HAVE_CLOCK_GETTIME)
 		uint64 t = (uint64)hosttime.tv_sec * 1000000 + hosttime.tv_nsec / 1000;
 #else
 		uint64 t = (uint64)hosttime.tv_sec * 1000000 + hosttime.tv_usec;
@@ -242,11 +212,7 @@ int32 timer_host2mac_time(tm_time_t hosttime)
 
 uint64 GetTicks_usec(void)
 {
-#if defined(__MACH__)
-	tm_time_t t;
-	mach_current_time(t);
-	return (uint64)t.tv_sec * 1000000 + t.tv_nsec / 1000;
-#elif defined(HAVE_CLOCK_GETTIME)
+#if defined(HAVE_CLOCK_GETTIME)
 	struct timespec t;
 	clock_gettime(CLOCK_REALTIME, &t);
 	return (uint64)t.tv_sec * 1000000 + t.tv_nsec / 1000;
@@ -264,77 +230,17 @@ uint64 GetTicks_usec(void)
  *  the highest accuracy possible)
  */
 
-#if defined(linux)
-// Linux select() changes its timeout parameter upon return to contain
-// the remaining time. Most other unixen leave it unchanged or undefined.
-#define SELECT_SETS_REMAINING
-#elif defined(__FreeBSD__) || defined(__sun__) || (defined(__MACH__) && defined(__APPLE__))
-#define USE_NANOSLEEP
-#elif defined(HAVE_PTHREADS) && defined(sgi)
-// SGI pthreads has a bug when using pthreads+signals+nanosleep,
-// so instead of using nanosleep, wait on a CV which is never signalled.
-#include <pthread.h>
-#define USE_COND_TIMEDWAIT
-#endif
-
 void Delay_usec(uint64 usec)
 {
 	int was_error;
-
-#if defined(USE_NANOSLEEP)
-	struct timespec elapsed, tv;
-#elif defined(USE_COND_TIMEDWAIT)
-	// Use a local mutex and cv, so threads remain independent
-	pthread_cond_t delay_cond = PTHREAD_COND_INITIALIZER;
-	pthread_mutex_t delay_mutex = PTHREAD_MUTEX_INITIALIZER;
-	struct timespec elapsed;
-	uint64 future;
-#else
 	struct timeval tv;
-#ifndef SELECT_SETS_REMAINING
-	uint64 then, now, elapsed;
-#endif
-#endif
-
 	// Set the timeout interval - Linux only needs to do this once
-#if defined(SELECT_SETS_REMAINING)
-    tv.tv_sec = 0;
-    tv.tv_usec = usec;
-#elif defined(USE_NANOSLEEP)
-    elapsed.tv_sec = 0;
-    elapsed.tv_nsec = usec * 1000;
-#elif defined(USE_COND_TIMEDWAIT)
-	future = GetTicks_usec() + usec;
-	elapsed.tv_sec = future / 1000000;
-	elapsed.tv_nsec = (future % 1000000) * 1000;
-#else
-    then = GetTicks_usec();
-#endif
+	tv.tv_sec = 0;
+	tv.tv_usec = usec;
 
 	do {
 		errno = 0;
-#if defined(USE_NANOSLEEP)
-		tv.tv_sec = elapsed.tv_sec;
-		tv.tv_nsec = elapsed.tv_nsec;
-		was_error = nanosleep(&tv, &elapsed);
-#elif defined(USE_COND_TIMEDWAIT)
-		was_error = pthread_mutex_lock(&delay_mutex);
-		was_error = pthread_cond_timedwait(&delay_cond, &delay_mutex, &elapsed);
-		was_error = pthread_mutex_unlock(&delay_mutex);
-#else
-#ifndef SELECT_SETS_REMAINING
-		// Calculate the time interval left (in case of interrupt)
-		now = GetTicks_usec();
-		elapsed = now - then;
-		then = now;
-		if (elapsed >= usec)
-			break;
-		usec -= elapsed;
-		tv.tv_sec = 0;
-		tv.tv_usec = usec;
-#endif
 		was_error = select(0, NULL, NULL, NULL, &tv);
-#endif
 	} while (was_error && (errno == EINTR));
 }
 

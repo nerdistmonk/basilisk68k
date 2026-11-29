@@ -10,9 +10,6 @@
 #include <slirp.h>
 #include "ip_icmp.h"
 #include "main.h"
-#ifdef __sun__
-#include <sys/filio.h>
-#endif
 #include <assert.h>
 #include <stdbool.h>
 #include <ctype.h>
@@ -993,11 +990,7 @@ solisten(port, laddr, lport, flags)
 		close(s);
 		sofree(so);
 		/* Restore the real errno */
-#ifdef _WIN32
-		WSASetLastError(tmperrno);
-#else
 		errno = tmperrno;
-#endif
 		return NULL;
 	}
 	setsockopt(s,SOL_SOCKET,SO_OOBINLINE,(char *)&opt,sizeof(int));

@@ -85,7 +85,7 @@ extern void ClearInterruptFlag(uint32 flag);
 extern char* vde_sock;
 
 // Array length
-#if __cplusplus >= 201103L || (_MSC_VER >= 1900 && defined __cplusplus)
+#if __cplusplus >= 201103L
 template <typename T, size_t size>
 constexpr size_t lengthof(T (& a)[size])
 {

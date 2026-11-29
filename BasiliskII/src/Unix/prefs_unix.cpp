@@ -341,7 +341,6 @@ void AddPlatformPrefsDefaults(void)
 	PrefsReplaceString("extfs", "/");
 	PrefsReplaceInt32("mousewheelmode", 1);
 	PrefsReplaceInt32("mousewheellines", 3);
-#ifdef __linux__
 	if (access("/dev/sound/dsp", F_OK) == 0)
 	{
 		PrefsReplaceString("dsp", "/dev/sound/dsp");
@@ -358,12 +357,5 @@ void AddPlatformPrefsDefaults(void)
 	{
 		PrefsReplaceString("mixer", "/dev/mixer");
 	}
-#elif defined (__NetBSD__)
-	PrefsReplaceString("dsp", "/dev/audio");
-	PrefsReplaceString("mixer", "/dev/mixer");
-#else
-	PrefsReplaceString("dsp", "/dev/dsp");
-	PrefsReplaceString("mixer", "/dev/mixer");
-#endif
 	PrefsAddBool("idlewait", true);
 }

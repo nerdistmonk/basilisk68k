@@ -281,18 +281,13 @@ bool ThunksInit(void)
 	native_op[NATIVE_GET_1_NAMED_RESOURCE].func = get_1_named_resource_func;
 #endif
 #else
-#if defined(__linux__) || defined(__NetBSD__) || (defined(__APPLE__) && defined(__MACH__))
+#if defined(__linux__)
 #define DEFINE_NATIVE_OP(ID, FUNC) do {				\
 		uintptr base = SheepMem::Reserve(8);		\
 		WriteMacInt32(base + 0, (uint32)FUNC);		\
 		WriteMacInt32(base + 4, (uint32)TOC);		\
 		native_op[ID].tvect = base;					\
 		native_op[ID].func  = (uint32)FUNC;			\
-	} while (0)
-#elif defined(__BEOS__)
-#define DEFINE_NATIVE_OP(ID, FUNC) do {				\
-		native_op[ID].tvect = FUNC;					\
-		native_op[ID].func  = ((uint32 *)FUNC)[0];	\
 	} while (0)
 #else
 #error "FIXME: define NativeOp for your platform"

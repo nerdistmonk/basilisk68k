@@ -6,7 +6,7 @@ This is a rough draft. The order of steps reflects revisions made during plannin
 
 ## Phase 1
 
-1. **Drop non-Linux platforms.** Remove macOS and Windows code paths. Linux is the only supported platform.
+1. **Drop non-Linux platforms.** Remove macOS and Windows code paths. Linux is the only supported platform. (done)
 2. **Merge SheepShaver into BasiliskII.** Build one binary with both CPU cores. The ROM selects the core.
 3. **Port the merged tree to CMake.** Use GCC only. Run the generator chains as CMake custom commands:
    - BasiliskII: `build68k` → `cpudefs.cpp`; `gencpu` → `cpuemu.cpp`; `gencomp` → `compemu.cpp`.

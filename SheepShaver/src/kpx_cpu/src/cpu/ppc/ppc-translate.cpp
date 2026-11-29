@@ -1514,11 +1514,7 @@ powerpc_cpu::compile_block(uint32 entry_point)
 			typedef void (*func_t)(dyngen_cpu_base, uint32);
 			func_t func;
 		  do_generic:
-		  #ifdef __MINGW32__
-			func = (func_t)ii->execute.default_call_conv_ptr();
-		  #else
 			func = (func_t)ii->execute.ptr();
-		  #endif
 			goto do_invoke;
 		  do_illegal:
 			func = &powerpc_cpu::call_execute_illegal;

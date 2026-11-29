@@ -558,18 +558,6 @@ STATIC_INLINE int end_block(uae_u16 opcode)
 	(prop[opcode].is_const_jump && !currprefs.comp_constjump);
 }
 
-#ifdef _WIN32
-LONG WINAPI EvalException(LPEXCEPTION_POINTERS info);
-#if defined(_MSC_VER) && !defined(NO_WIN32_EXCEPTION_HANDLER)
-#ifdef _WIN64
-/* Structured exception handling is table based for Windows x86-64, so
- * Windows will not be able to find the exception handler. */
-#else
-#define USE_STRUCTURED_EXCEPTION_HANDLING
-#endif
-#endif
-#endif
-
 void jit_abort(const char *format,...);
 #if SIZEOF_TCHAR != 1
 void jit_abort(const TCHAR *format, ...);

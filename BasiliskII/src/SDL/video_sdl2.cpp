@@ -51,14 +51,6 @@
 #include <string>
 #include <math.h>
 
-#ifdef __MACOSX__
-#include "utils_macosx.h"
-#endif
-
-#ifdef WIN32
-#include <malloc.h> /* alloca() */
-#endif
-
 #include <cpu_emulation.h>
 #include "main.h"
 #include "adb.h"
@@ -97,13 +89,8 @@ static int display_type = DISPLAY_WINDOW;			// See enum above
 #endif
 
 // Constants
-#if defined(__MACOSX__) || defined(WIN32)
-const char KEYCODE_FILE_NAME[] = "keycodes";
-const char KEYCODE_FILE_NAME2[] = "BasiliskII_keycodes";
-#else
 const char KEYCODE_FILE_NAME[] = DATADIR "/keycodes";
 const char KEYCODE_FILE_NAME2[] = DATADIR "/BasiliskII_keycodes";
-#endif
 
 
 // Global variables
@@ -235,7 +222,7 @@ extern void SysMountFirstFloppy(void);
 
 static void *vm_acquire_framebuffer(uint32 size)
 {
-#if defined(HAVE_MACH_VM) || defined(HAVE_MMAP_VM) && defined(__aarch64__)
+#if defined(HAVE_MMAP_VM) && defined(__aarch64__)
 	return vm_acquire_reserved(size);
 #else
 	// always try to reallocate framebuffer at the same address
@@ -256,7 +243,7 @@ static void *vm_acquire_framebuffer(uint32 size)
 
 static inline void vm_release_framebuffer(void *fb, uint32 size)
 {
-#if !(defined(HAVE_MACH_VM) || defined(HAVE_MMAP_VM) && defined(__aarch64__))
+#if !(defined(HAVE_MMAP_VM) && defined(__aarch64__))
 	vm_release(fb, size);
 #endif
 }
@@ -282,44 +269,6 @@ static inline int get_customized_color_depth(int default_depth)
 		}
 	}
 }
-
-/*
- *  Windows message handler
- */
-
-#ifdef WIN32
-#include <dbt.h>
-static WNDPROC sdl_window_proc = NULL;				// Window proc used by SDL
-
-extern void SysMediaArrived(void);
-extern void SysMediaRemoved(void);
-extern HWND GetMainWindowHandle(void);
-
-static LRESULT CALLBACK windows_message_handler(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
-{
-	switch (msg) {
-	case WM_DEVICECHANGE:
-		if (wParam == DBT_DEVICEREMOVECOMPLETE) {
-			DEV_BROADCAST_HDR *p = (DEV_BROADCAST_HDR *)lParam;
-			if (p->dbch_devicetype == DBT_DEVTYP_VOLUME)
-				SysMediaRemoved();
-		}
-		else if (wParam == DBT_DEVICEARRIVAL) {
-			DEV_BROADCAST_HDR *p = (DEV_BROADCAST_HDR *)lParam;
-			if (p->dbch_devicetype == DBT_DEVTYP_VOLUME)
-				SysMediaArrived();
-		}
-		return 0;
-
-	default:
-		if (sdl_window_proc)
-			return CallWindowProc(sdl_window_proc, hwnd, msg, wParam, lParam);
-	}
-
-	return DefWindowProc(hwnd, msg, wParam, lParam);
-}
-#endif
-
 
 /*
  *  SheepShaver glue
@@ -757,9 +706,6 @@ static SDL_Surface *init_sdl_video(int width, int height, int depth, Uint32 flag
 	
 	SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, PrefsFindBool("scale_nearest") ? "nearest" : "linear");
 	
-#if defined(__MACOSX__) && SDL_VERSION_ATLEAST(2,0,14)
-	if (MetalIsAvailable()) window_flags |= SDL_WINDOW_METAL;
-#endif
 	
 	if (!sdl_window) {
 		float m = get_mag_rate();
@@ -792,13 +738,7 @@ static SDL_Surface *init_sdl_video(int width, int height, int depth, Uint32 flag
 			SDL_SetHint(SDL_HINT_RENDER_DRIVER, render_driver);
 		}
 		else {
-#ifdef WIN32
-			SDL_SetHint(SDL_HINT_RENDER_DRIVER, "software");
-#elif defined(__MACOSX__) && SDL_VERSION_ATLEAST(2,0,14)
-			SDL_SetHint(SDL_HINT_RENDER_DRIVER, window_flags & SDL_WINDOW_METAL ? "metal" : "opengl");
-#else
 			SDL_SetHint(SDL_HINT_RENDER_DRIVER, "");
-#endif
 	    }
 
 		bool sdl_vsync = PrefsFindBool("sdl_vsync");
@@ -1369,13 +1309,6 @@ bool SDL_monitor_desc::video_open(void)
 		return false;
 	}
 
-#ifdef WIN32
-	// Chain in a new message handler for WM_DEVICECHANGE
-	HWND the_window = GetMainWindowHandle();
-	sdl_window_proc = (WNDPROC)GetWindowLongPtr(the_window, GWLP_WNDPROC);
-	SetWindowLongPtr(the_window, GWLP_WNDPROC, (LONG_PTR)windows_message_handler);
-#endif
-
 	// Initialize VideoRefresh function
 	VideoRefreshInit();
 
@@ -1619,12 +1552,6 @@ void SDL_monitor_desc::video_close(void)
 {
 	D(bug("video_close()\n"));
 
-#ifdef WIN32
-	// Remove message handler for WM_DEVICECHANGE
-	HWND the_window = GetMainWindowHandle();
-	SetWindowLongPtr(the_window, GWLP_WNDPROC, (LONG_PTR)sdl_window_proc);
-#endif
-
 	// Stop redraw thread
 #ifndef USE_CPU_EMUL_SERVICES
 	if (redraw_thread_active) {
@@ -1711,9 +1638,7 @@ static void do_toggle_fullscreen(void)
 			float m = get_mag_rate();
 			SDL_SetWindowSize(sdl_window, m * VIDEO_MODE_X, m * VIDEO_MODE_Y);
 			SDL_SetWindowGrab(sdl_window, SDL_FALSE);
-#ifndef __MACOSX__
 			SDL_SetWindowPosition(sdl_window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
-#endif
 		} else {
 			display_type = DISPLAY_SCREEN;
 			SDL_SetWindowFullscreen(sdl_window, SDL_WINDOW_FULLSCREEN_DESKTOP);
@@ -1754,21 +1679,11 @@ static void do_toggle_fullscreen(void)
 
 static bool is_fullscreen(SDL_Window * window)
 {
-#ifdef __MACOSX__
-	// On OSX, SDL, at least as of 2.0.5 (and possibly beyond), does not always
-	// report changes to fullscreen via the SDL_WINDOW_FULLSCREEN flag.
-	// (Example: https://bugzilla.libsdl.org/show_bug.cgi?id=3766 , which
-	// involves fullscreen/windowed toggles via window-manager UI controls).
-	// Until it does, or adds a facility to do so, we'll use a platform-specific
-	// code path to detect fullscreen changes.
-	return is_fullscreen_osx(sdl_window);
-#else
 	if (!window) {
 		return false;
 	}
 	const Uint32 sdl_window_flags = SDL_GetWindowFlags(sdl_window);
 	return (sdl_window_flags & SDL_WINDOW_FULLSCREEN) != 0;
-#endif
 }
 
 #ifdef SHEEPSHAVER
@@ -1981,41 +1896,6 @@ int16 video_mode_change(VidLocals *csSave, uint32 ParamPtr)
 }
 #endif
 
-#ifdef SHEEPSHAVER
-static bool is_cursor_in_mac_screen()
-{
-	int windowX, windowY;
-	int cursorX, cursorY;
-	int deltaX, deltaY;
-	bool out;
-	
-	// TODO figure out a check for full screen mode
-	if (display_type == DISPLAY_SCREEN)
-		return true; 
-
-	if (display_type == DISPLAY_WINDOW) {
-
-		if (sdl_window == NULL || SDL_GetMouseFocus() != sdl_window)
-			return false;
-
-		SDL_GetWindowPosition(sdl_window, &windowX, &windowY);
-		SDL_GetGlobalMouseState(&cursorX, &cursorY);
-		deltaX = cursorX - windowX;
-		deltaY = cursorY - windowY;
-		D(bug("cursor relative {%d,%d}\n", deltaX, deltaY));
-		const VIDEO_MODE &mode = drv->mode;
-		float m = get_mag_rate();
-		out = deltaX >= 0 && deltaX < VIDEO_MODE_X * m &&
-				deltaY >= 0 && deltaY < VIDEO_MODE_Y * m;
-		D(bug("cursor in window? %s\n", out? "yes" : "no"));
-		return out;
-	}
-
-	return false;
-}
-#endif
-	
-void SDL_monitor_desc::switch_to_current_mode(void)
 {
 	// Close and reopen display
 	LOCK_EVENTS;
@@ -2056,30 +1936,6 @@ void video_set_cursor(void)
 		if (sdl_cursor) {
 			SDL_ShowCursor(private_data == NULL || private_data->cursorVisible);
 			SDL_SetCursor(sdl_cursor);
-
-			// XXX Windows apparently needs an extra mouse event to
-			// make the new cursor image visible.
-			// On Mac, if mouse is grabbed, SDL_ShowCursor() recenters the
-			// mouse, we have to put it back.
-			bool move = false;
-#ifdef WIN32
-			move = true;
-#elif defined(__APPLE__)
-			move = mouse_grabbed;
-#endif
-			if (move) {
-				int visible = SDL_ShowCursor(-1);
-				if (visible) {
-					bool cursor_in_window = is_cursor_in_mac_screen();
-
-					if (cursor_in_window) {
-						int x, y;
-						SDL_GetMouseState(&x, &y);
-						D(bug("WarpMouse to {%d,%d} via video_set_cursor\n", x, y));
-						SDL_WarpMouseInWindow(sdl_window, x, y);
-					}
-				}
-			}
 		}
 	}
 }
@@ -2315,17 +2171,7 @@ static int SDLCALL on_sdl_event_generated(void *userdata, SDL_Event * event)
 						(display_type == DISPLAY_SCREEN && !is_full);
 					if (adjust_fullscreen) {
 						do_toggle_fullscreen();
-						
-#if __MACOSX__
-						// HACK-FIX: on OSX hosts, make sure that the OSX menu
-						// bar does not show up in fullscreen mode, when the
-						// cursor is near the top of the screen, lest the
-						// guest OS' menu bar be obscured.
-						if (is_full) {
-							set_menu_bar_visible_osx(false);
-						}
-#endif
-					}
+											}
 				} break;
 			}
 		} break;

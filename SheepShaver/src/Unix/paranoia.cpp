@@ -166,11 +166,7 @@ static void *emul_func(void *)
 
 	// Fill in register and wait for an interrupt from the tick thread
 	D(bug("[emul_thread] filling in registers and waiting for interrupt\n"));
-#if defined(__APPLE__) && defined(__MACH__)
-#define REG(n) "r" #n
-#else
 #define REG(n) #n
-#endif
 	asm volatile ("stw  " REG(2) ",2*4(%0)\n"
 				  "mr   " REG(2) ",%0\n"
 #define SAVE_REG(n) \

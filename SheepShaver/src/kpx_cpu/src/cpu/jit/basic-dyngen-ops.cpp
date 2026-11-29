@@ -226,19 +226,6 @@ DEFINE_OP(8,T0,1,T2);
 #ifdef __ppc__
 #define FORCE_RET() asm volatile ("blr")
 #endif
-#ifdef __s390__
-#define FORCE_RET() asm volatile ("br %r14")
-#endif
-#ifdef __alpha__
-#define FORCE_RET() asm volatile ("ret")
-#endif
-#ifdef __ia64__
-#define FORCE_RET() asm volatile ("br.ret.sptk.many b0;;")
-#endif
-#ifdef __sparc__
-#define FORCE_RET() asm volatile ("jmpl %i0 + 8, %g0\n" \
-                                  "nop")
-#endif
 #ifdef __arm__
 #define FORCE_RET() asm volatile ("b exec_loop")
 #endif
@@ -298,23 +285,7 @@ void OPPROTO op_jmp_A0(void)
 
 // Register calling conventions based arches don't need a stack frame
 // XXX enable on x86 too because we allocated a frame in op_execute()
-#if (defined __APPLE__ && defined __MACH__)
-#define DEFINE_OP(NAME, CODE)									\
-static void OPPROTO impl_##NAME(void) __attribute__((used));	\
-void OPPROTO impl_##NAME(void)									\
-{																\
-	asm volatile (#NAME ":");									\
-	CODE;														\
-	FORCE_RET();												\
-	asm volatile ("." #NAME ":");								\
-	asm volatile (ASM_SIZE(NAME));								\
-}																\
-extern void OPPROTO NAME(void) __attribute__((weak_import));	\
-asm(".set  helper_" #NAME "," #NAME);
-#elif defined(__powerpc__) || ((defined(__x86_64__) || defined(__i386__)) && !defined(_WIN32))
-// XXX there is a problem on Windows: coff_text_shndx != text_shndx
-// The latter is found by searching for ".text" in all symbols and
-// assigning its e_scnum.
+#if defined(__powerpc__) || defined(__x86_64__) || defined(__i386__)
 #define DEFINE_OP(NAME, CODE)									\
 static void OPPROTO impl_##NAME(void) __attribute__((used));	\
 void OPPROTO impl_##NAME(void)									\
@@ -336,15 +307,7 @@ void OPPROTO NAME(void)							\
 }
 #endif
 
-#if defined __mips__
-#define CALL(FUNC, ARGS) ({										\
-		register uintptr func asm("t9");						\
-		asm volatile ("move %0,%1" : "=r" (func) : "r" (FUNC));	\
-		((func_t)func) ARGS;									\
-})
-#else
 #define CALL(FUNC, ARGS) ((func_t)FUNC) ARGS
-#endif
 
 DEFINE_OP(op_invoke, {
 	typedef void (*func_t)(void);

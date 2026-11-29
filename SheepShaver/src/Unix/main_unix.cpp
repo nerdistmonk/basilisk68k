@@ -125,17 +125,10 @@
 
 #ifdef USE_SDL
 #include "my_sdl.h"
-#if !SDL_VERSION_ATLEAST(3, 0, 0)
-#define SDL_PLATFORM_MACOS      __MACOSX__
-#endif
 #endif
 
 #ifndef USE_SDL_VIDEO
 #include <X11/Xlib.h>
-#endif
-
-#if SDL_PLATFORM_MACOS
-#include "utils_macosx.h"
 #endif
 
 #ifdef ENABLE_GTK
@@ -210,10 +203,6 @@ uint32 ROMEnd;
 // vde switch variable
 char* vde_sock;
 
-#if defined(__APPLE__) && defined(__x86_64__) || defined(MEM_BULK)
-uint8 gZeroPage[0x3000], gKernelData[0x2000];
-#endif
-
 // Global variables
 #ifndef USE_SDL_VIDEO
 char *x_display_name = NULL;				// X11 display name
@@ -269,10 +258,8 @@ uintptr SheepMem::data;						// Top of SheepShaver data (stack like storage)
 
 
 // Prototypes
-#if !defined(__APPLE__) || !defined(__x86_64__)
 static bool kernel_data_init(void);
 static bool shm_map_address(int kernel_area, uint32 addr);
-#endif
 static void Quit(void);
 static void *emul_func(void *arg);
 static void *nvram_func(void *arg);
@@ -424,42 +411,6 @@ static void get_system_info(void)
 	PVR = 0x000c0000;			// Default: 7400 (with AltiVec)
 	int pref_cpu_clock = PrefsFindInt32("cpuclock");
 	if (pref_cpu_clock) CPUClockSpeed = 1000000 * pref_cpu_clock;
-#elif defined(__APPLE__) && defined(__MACH__)
-	proc_file = popen("ioreg -c IOPlatformDevice", "r");
-	if (proc_file) {
-		char line[256];
-		bool powerpc_node = false;
-		while (fgets(line, sizeof(line) - 1, proc_file)) {
-			// Read line
-			int len = strlen(line);
-			if (len == 0)
-				continue;
-			line[len - 1] = 0;
-
-			// Parse line
-			if (strstr(line, "o PowerPC,"))
-				powerpc_node = true;
-			else if (powerpc_node) {
-				uint32 value;
-				char head[256];
-				if (sscanf(line, "%[ |]\"cpu-version\" = <%x>", head, &value) == 2)
-					PVR = value;
-				else if (sscanf(line, "%[ |]\"clock-frequency\" = <%x>", head, &value) == 2)
-					CPUClockSpeed = value;
-				else if (sscanf(line, "%[ |]\"bus-frequency\" = <%x>", head, &value) == 2)
-					BusClockSpeed = value;
-				else if (sscanf(line, "%[ |]\"timebase-frequency\" = <%x>", head, &value) == 2)
-					TimebaseSpeed = value;
-				else if (strchr(line, '}'))
-					powerpc_node = false;
-			}
-		}
-		fclose(proc_file);
-	} else {
-		char str[256];
-		sprintf(str, GetString(STR_PROC_CPUINFO_WARN), strerror(errno));
-		WarningAlert(str);
-	}
 #else
 	proc_file = fopen("/proc/cpuinfo", "r");
 	if (proc_file) {
@@ -817,10 +768,6 @@ int main(int argc, char **argv)
 #endif
 #endif
 
-#if SDL_PLATFORM_MACOS
-	set_current_directory();
-#endif
-	
 #ifdef USE_SDL
 	// Initialize SDL system
 	if (!init_sdl())
@@ -922,17 +869,6 @@ int main(int argc, char **argv)
 	if (use_gui == -1)
 		use_gui = !PrefsFindBool("nogui");
 
-#if SDL_PLATFORM_MACOS
-#if SDL_VERSION_ATLEAST(2,0,0)
-	// On Mac OS X hosts, SDL2 will create its own menu bar.  This is mostly OK,
-	// except that it will also install keyboard shortcuts, such as Command + Q,
-	// which can interfere with keyboard shortcuts in the guest OS.
-	//
-	// HACK: disable these shortcuts, while leaving all other pieces of SDL2's
-	// menu bar in-place.
-	disable_SDL2_macosx_menu_bar_keyboard_shortcuts();
-#endif
-#endif
 	
 	// Any command line arguments left?
 	for (int i=1; i<argc; i++) {
@@ -1008,11 +944,9 @@ int main(int argc, char **argv)
 		goto quit;
 	}
 
-#if !(defined(__APPLE__) && defined(__x86_64__) || defined(MEM_BULK))
 	// Create areas for Kernel Data
 	if (!kernel_data_init())
 		goto quit;
-#endif
 	kernel_data = (KernelData *)Mac2HostAddr(KERNEL_DATA_BASE);
 	emulator_data = &kernel_data->ed;
 	KernelDataAddr = KERNEL_DATA_BASE;
@@ -1063,7 +997,6 @@ int main(int argc, char **argv)
 	}
 #endif
 	if (!memory_mapped_from_zero) {
-#if !defined(PAGEZERO_HACK) && !defined(MEM_BULK)
 		// Create Low Memory area (0x0000..0x3000)
 		if (vm_mac_acquire_fixed(0, 0x3000) < 0) {
 			sprintf(str, GetString(STR_LOW_MEM_MMAP_ERR), strerror(errno));
@@ -1071,7 +1004,6 @@ int main(int argc, char **argv)
 			goto quit;
 		}
 		lm_area_mapped = true;
-#endif
 #if REAL_ADDRESSING
 		// Allocate RAM at any address. Since ROM must be higher than RAM, allocate the RAM
 		// and ROM areas contiguously, plus a little extra to allow for ROM address alignment.
@@ -1313,7 +1245,6 @@ static void Quit(void)
 	exit(0);
 }
 
-#if !defined(__APPLE__) || !defined(__x86_64__)
 /*
  *  Initialize Kernel Data segments
  */
@@ -1353,7 +1284,6 @@ static bool shm_map_address(int kernel_area, uint32 addr)
 	void *kernel_addr = Mac2HostAddr(addr);
 	return shmat(kernel_area, kernel_addr, 0) == kernel_addr;
 }
-#endif  // !defined(__APPLE__) || !defined(__x86_64__)
 
 
 /*
@@ -1635,7 +1565,7 @@ struct B2_mutex {
 	    pthread_mutexattr_init(&attr);
 	    // Initialize the mutex for priority inheritance --
 	    // required for accurate timing.
-#if defined(HAVE_PTHREAD_MUTEXATTR_SETPROTOCOL) && !defined(__CYGWIN__)
+#if defined(HAVE_PTHREAD_MUTEXATTR_SETPROTOCOL)
 	    pthread_mutexattr_setprotocol(&attr, PTHREAD_PRIO_INHERIT);
 #endif
 #if defined(HAVE_PTHREAD_MUTEXATTR_SETTYPE) && defined(PTHREAD_MUTEX_NORMAL)
@@ -2318,7 +2248,7 @@ bool SheepMem::Init(void)
 	page_size = getpagesize();
 
 	// Allocate SheepShaver globals
-#if defined(NATMEM_OFFSET) || defined(MEM_BULK)
+#if defined(NATMEM_OFFSET)
 	if (vm_mac_acquire_fixed(ROM_BASE + ROM_AREA_SIZE + SIG_STACK_SIZE, size) < 0)
 		return false;
 	uint8 *adr = Mac2HostAddr(ROM_BASE + ROM_AREA_SIZE + SIG_STACK_SIZE);

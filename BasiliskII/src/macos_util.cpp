@@ -134,12 +134,6 @@ uint32 TimeToMacTime(time_t t)
 
 	// Convert to number of seconds elapsed since 1-Jan-1904
 
-	#ifdef WIN32
-	if (t == -1) {
-		// failsafe as this will segfault
-		return 0;
-	}
-	#endif
 	struct tm *local = localtime(&t);
 	const int TM_EPOCH_YEAR = 1900;
 	const int MAC_EPOCH_YEAR = 1904;
@@ -159,13 +153,6 @@ uint32 TimeToMacTime(time_t t)
 	return local->tm_sec + 60 * (local->tm_min + 60 * (local->tm_hour + 24 * (days - dayofs)));
 }
 
-#ifdef WIN32
-// mktime() here can't produce negative values so we have to start later
-#define MKTIME_START_LATER 1
-#else
-#define MKTIME_START_LATER 0
-#endif
-
 /*
  *  Convert MacOS time to time_t (seconds since 1.1.1970)
  */
@@ -176,13 +163,7 @@ time_t MacTimeToTime(uint32 t)
 
 	// Find the time_t time of our local time starting point 1904-Jan-1 0:00 local time
 	struct tm local;
-#if MKTIME_START_LATER
-	// If we need to start later for mktime(),
-	// first find 1971-Jan-1 0:00 local time
-	local.tm_year = 71;
-#else
 	local.tm_year = 4;
-#endif
 	local.tm_mon = 0;
 	local.tm_mday = 1;
 	local.tm_hour = 0;
@@ -195,11 +176,6 @@ time_t MacTimeToTime(uint32 t)
 		return -1;
 	}
 
-#if MKTIME_START_LATER
-	// Then, if necessary, subtract from 1971 to go back to 1904
-	out -= 2114380800; // Seconds between 1904 and 1971
-#endif
-
 	// Now we want the time t seconds after the starting point
 	out += (time_t) t;
 
@@ -207,13 +183,9 @@ time_t MacTimeToTime(uint32 t)
 	int32 yearofs = PrefsFindInt32("yearofs");
 	int32 dayofs = PrefsFindInt32("dayofs");
 	if (dayofs != 0 || yearofs != 0) {
-#ifdef WIN32
-		struct tm *out_tm = localtime(&out);
-#else
 		struct tm result;
 		localtime_r(&out, &result);
 		struct tm *out_tm = &result;
-#endif
 		if (out_tm) {
 			out_tm->tm_year -= yearofs;
 			out_tm->tm_mday -= dayofs;

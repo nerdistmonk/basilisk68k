@@ -22,7 +22,7 @@
  * Limitations:	1) cue files must reference single bin file
  *              2) only supports raw mode1 data and audio
  *              3) no support for audio flags
- *              4) requires SDL audio or OS X core audio
+ *              4) requires SDL audio
  *              5) limited cue file keyword support
  *
  * Creating cue/bin files:
@@ -43,18 +43,8 @@
 
 #include <list>
 
-#ifdef OSX_CORE_AUDIO
-#include "../MacOSX/MacOSX_sound_if.h"
-static int bincue_core_audio_callback(void);
-#endif
-
 #ifdef USE_SDL_AUDIO
 #include "my_sdl.h"
-#endif
-
-#ifdef WIN32
-#define bzero(b,len) (memset((b), '\0', (len)), (void) 0)  
-#define bcopy(b1,b2,len) (memmove((b2), (b1), (len)), (void) 0)
 #endif
 
 #include "bincue.h"
@@ -128,9 +118,6 @@ typedef struct CDPlayer {
 	bool audio_enabled;			// audio initialized for this player?
 	bool scanning;				// is there currently scanning in progress
 	int reverse;                // for scanning, 0=forward, 1=reverse
-#ifdef OSX_CORE_AUDIO
-	OSXsoundOutput soundoutput;
-#endif
 #ifdef USE_SDL_AUDIO
 	SDL_AudioStream *stream;
 #endif
@@ -463,11 +450,7 @@ static bool LoadCueSheet(const char *cuefile, CueSheet *cs)
 		if (!ParseCueSheet(fh, cs, cuefile)) goto fail;
 
 		// Open bin file and find length
-		#ifdef WIN32
-			binfh = open(cs->binfile,O_RDONLY|O_BINARY);
-		#else
-			binfh = open(cs->binfile,O_RDONLY);
-		#endif
+		binfh = open(cs->binfile,O_RDONLY);
 		if (binfh < 0) {
 			D(bug("Can't read bin file %s\n", cs->binfile));
 			goto fail;
@@ -530,9 +513,6 @@ void *open_bincue(const char *name)
 		player->volume_mono = 0;
 		player->audio_enabled = false;
 		player->scanning = false;
-#ifdef OSX_CORE_AUDIO
-		player->audio_enabled = true;
-#endif
 		if (player->audio_enabled)
 			player->audiostatus = CDROM_AUDIO_NO_STATUS;
 		else
@@ -774,9 +754,6 @@ bool CDStop_bincue(void *fh)
 		// Pause another player if needed
 		CDPause_playing(player);
 		
-#ifdef OSX_CORE_AUDIO
-		player->soundoutput.stop();
-#endif
 		if (player->audiostatus != CDROM_AUDIO_INVALID)
 			player->audiostatus = CDROM_AUDIO_NO_STATUS;
 
@@ -807,12 +784,6 @@ bool CDResume_bincue(void *fh)
 bool static PreparePlayOrScanAudio(CDPlayer *player) {
 	if (player->audio_enabled) {
 		player->audiostatus = CDROM_AUDIO_PLAY;
-#ifdef OSX_CORE_AUDIO
-		D(bug("starting os x sound\n"));
-		player->soundoutput.setCallback(bincue_core_audio_callback);
-		// should be from current track !
-		player->soundoutput.start(16, 2, 44100);
-#endif
 		currently_playing = player;
 		return true;
 	} else {
@@ -1225,21 +1196,3 @@ void CloseAudio_bincue() {
 }
 #endif
 
-#ifdef OSX_CORE_AUDIO
-static int bincue_core_audio_callback(void)
-{
-	for (std::list<CDPlayer*>::iterator it = players.begin(); it != players.end(); ++it)
-	{
-		CDPlayer *player = *it;
-		
-		int frames = player->soundoutput.bufferSizeFrames();
-		uint8 *buf = fill_buffer(frames*4);
-
-		//  D(bug("Audio request %d\n", stream_len));
-
-		player->soundoutput.sendAudioBuffer((void *) buf, (buf ? frames : 0));
-
-		return 1;
-	}
-}
-#endif

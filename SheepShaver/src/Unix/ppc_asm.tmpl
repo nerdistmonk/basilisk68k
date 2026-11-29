@@ -25,25 +25,6 @@
 #define xglue(x, y)		x ## y
 #define glue(x, y)		xglue(x, y)
 
-/* Apple assembler perticularities */
-#if (defined(__APPLE__) && defined(__MACH__))
-#define C_SYMBOL_NAME(NAME)	glue(_, NAME)
-#define ASM_TYPE(NAME, TYPE)	/* nothing */
-#define ASM_ALIGN_2(EXP)	EXP
-#define ASM_HA16(VAR)		ha16(VAR)
-#define ASM_LO16(VAR)		lo16(VAR)
-#define ASM_MACRO_END		.endmacro
-#define ASM_MACRO_ARG_SEP	,
-#define ASM_MACRO_ARG0_DEF	/* nothing! */
-#define ASM_MACRO_ARG0		$0
-#define ASM_MACRO_ARG1_DEF	/* nothing! */
-#define ASM_MACRO_ARG1		$1
-#define ASM_MACRO_ARG2_DEF	/* nothing! */
-#define ASM_MACRO_ARG2		$2
-#define ASM_MACRO_ARG3_DEF	/* nothing! */
-#define ASM_MACRO_ARG3		$3
-#endif
-
 /* Defaults for GNU assembler */
 #ifndef ASM_TYPE
 #define ASM_TYPE(NAME, TYPE)	.type NAME, TYPE
@@ -84,7 +65,7 @@
 #endif
 
 /* Register names */
-#if defined(__linux__) || defined(__NetBSD__)
+#if defined(__linux__)
 #define	r0	0
 #define	r1	1
 #define	r2	2
@@ -119,7 +100,7 @@
 #define	r31	31
 #endif
 
-#if defined(__linux__) || defined(__NetBSD__)
+#if defined(__linux__)
 #define	f0	0
 #define	f1	1
 #define	f2	2

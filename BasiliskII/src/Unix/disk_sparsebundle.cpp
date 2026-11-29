@@ -25,10 +25,6 @@
 #include <limits.h>
 #include <algorithm>
 
-#if defined __APPLE__ && defined __MACH__
-#define __MACOSX__ 1
-#endif
-
 struct disk_sparsebundle : disk_generic {
 	disk_sparsebundle(const char *bands, int fd, bool read_only,
 		loff_t band_size, loff_t total_size)
@@ -236,23 +232,9 @@ protected:
 };
 
 
-static int try_open(const char *path, bool read_only, bool *locked) {
+static int try_open(const char *path, bool read_only) {
 	int oflags = (read_only ? O_RDONLY : O_RDWR);
-	int lockflags = 0;
-#if defined(__MACOSX__)
-	lockflags = O_NONBLOCK | (read_only ? O_SHLOCK : O_EXLOCK);
-#endif
-	int fd = open(path, oflags | lockflags);
-#if defined(__MACOSX__)
-	if (fd == -1) {
-		if (errno == EOPNOTSUPP) { // no locking support, try again
-			fd = open(path, oflags);
-		} else if (errno == EAGAIN) { // locked
-			*locked = true;
-		}
-	}
-#endif
-	return fd;
+	return open(path, oflags);
 }
 
 disk_generic::status disk_sparsebundle_factory(const char *path,
@@ -289,19 +271,15 @@ disk_generic::status disk_sparsebundle_factory(const char *path,
 	// Check if we can open it
 	if (snprintf(buf, PATH_MAX, "%s/%s", path, "token") >= PATH_MAX)
 		return disk_generic::DISK_INVALID;
-	bool locked = false;
-	int token = try_open(buf, read_only, &locked);
+	int token = try_open(buf, read_only);
 	if (token == -1 && !read_only) { // try again, read-only
-		token = try_open(buf, true, &locked);
+		token = try_open(buf, true);
 		if (token != -1 && !read_only)
 			fprintf(stderr, "sparsebundle: Can only mount read-only\n");
 		read_only = true;
 	}
 	if (token == -1) {
-		if (locked)
-			fprintf(stderr, "sparsebundle: Refusing to double-mount\n");
-		else
-			perror("sparsebundle: open failed:");
+		perror("sparsebundle: open failed:");
 		return disk_generic::DISK_INVALID;
 	}
 	

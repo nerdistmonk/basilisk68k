@@ -69,21 +69,6 @@
 # endif
 #endif
 
-#ifdef __MACH__
-#include <mach/mach_types.h>
-#endif
-
-// Fix offsetof() on FreeBSD and GCC >= 3.4
-#if defined(__FreeBSD__) && defined(__cplusplus) && __GNUC__ < 4
-#undef offsetof
-/* The cast to "char &" below avoids problems with user-defined
-   "operator &", which can appear in a POD type.  */
-#define offsetof(TYPE, MEMBER)                          \
-  (__offsetof__ (reinterpret_cast <size_t>              \
-                 (&reinterpret_cast <char &>            \
-                  (static_cast<TYPE *> (0)->MEMBER))))
-#endif
-
 // Define for external components
 #define SHEEPSHAVER 1
 
@@ -92,7 +77,7 @@
 #if !defined(EMULATED_PPC)
 #define REAL_ADDRESSING 1
 #include "ppc_asm.tmpl"
-#elif defined(NATMEM_OFFSET) || defined(MEM_BULK)
+#elif defined(NATMEM_OFFSET)
 #define DIRECT_ADDRESSING 1
 #else
 #define REAL_ADDRESSING 1
@@ -308,56 +293,6 @@ static inline int testandset(volatile int *p)
 }
 #endif
 
-#ifdef __s390__
-#define HAVE_TEST_AND_SET 1
-static inline int testandset(volatile int *p)
-{
-	int ret;
-
-	__asm__ __volatile__("0: cs    %0,%1,0(%2)\n"
-						 "   jl    0b"
-						 : "=&d" (ret)
-						 : "r" (1), "a" (p), "0" (*p) 
-						 : "cc", "memory" );
-	return ret;
-}
-#endif
-
-#ifdef __alpha__
-#define HAVE_TEST_AND_SET 1
-static inline int testandset(volatile int *p)
-{
-	int ret;
-	unsigned long one;
-
-	__asm__ __volatile__("0:	mov 1,%2\n"
-						 "	ldl_l %0,%1\n"
-						 "	stl_c %2,%1\n"
-						 "	beq %2,1f\n"
-						 ".subsection 2\n"
-						 "1:	br 0b\n"
-						 ".previous"
-						 : "=r" (ret), "=m" (*p), "=r" (one)
-						 : "m" (*p));
-	return ret;
-}
-#endif
-
-#ifdef __sparc__
-#define HAVE_TEST_AND_SET 1
-static inline int testandset(volatile int *p)
-{
-	int ret;
-
-	__asm__ __volatile__("ldstub	[%1], %0"
-						 : "=r" (ret)
-						 : "r" (p)
-						 : "memory");
-
-	return (ret ? 1 : 0);
-}
-#endif
-
 #ifdef __arm__
 #define HAVE_TEST_AND_SET 1
 static inline int testandset(volatile int *p)
@@ -410,9 +345,7 @@ static inline int spin_trylock(spinlock_t *lock)
 #endif
 
 // Time data type for Time Manager emulation
-#if defined(__MACH__)
-typedef mach_timespec_t tm_time_t;
-#elif defined(HAVE_CLOCK_GETTIME)
+#if defined(HAVE_CLOCK_GETTIME)
 typedef struct timespec tm_time_t;
 #else
 typedef struct timeval tm_time_t;
@@ -430,9 +363,6 @@ typedef struct timeval tm_time_t;
 #if defined(HAVE_PTHREADS) && defined(HAVE_CLOCK_NANOSLEEP)
 #define PRECISE_TIMING 1
 #define PRECISE_TIMING_POSIX 1
-#elif defined(HAVE_PTHREADS) && defined(__MACH__)
-#define PRECISE_TIMING 1
-#define PRECISE_TIMING_MACH 1
 #endif
 
 // Timing functions

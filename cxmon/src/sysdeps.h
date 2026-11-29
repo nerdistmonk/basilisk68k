@@ -42,12 +42,6 @@
 
 /* Data types */
 
-#ifdef __BEOS__
-
-#include <support/ByteOrder.h>
-
-#else
-
 typedef unsigned char uint8;
 typedef signed char int8;
 #if SIZEOF_SHORT == 2
@@ -90,7 +84,5 @@ typedef int64 intptr;
 #else
 #error "Unsupported size of pointer"
 #endif
-
-#endif	// def __BEOS__
 
 #endif

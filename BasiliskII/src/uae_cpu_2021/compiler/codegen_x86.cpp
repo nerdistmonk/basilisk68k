@@ -70,11 +70,7 @@
 #define REG_RESULT EAX_INDEX
 
 /* The registers subroutines take their first and second argument in */
-#ifdef _WIN32
-/* Handle the _fastcall parameters of ECX and EDX */
-#define REG_PAR1 ECX_INDEX
-#define REG_PAR2 EDX_INDEX
-#elif defined(CPU_x86_64)
+#if defined(CPU_x86_64)
 #define REG_PAR1 EDI_INDEX
 #define REG_PAR2 ESI_INDEX
 #else
@@ -83,11 +79,7 @@
 #endif
 
 #define REG_PC_PRE EAX_INDEX /* The register we use for preloading regs.pc_p */
-#ifdef _WIN32
-#define REG_PC_TMP ECX_INDEX
-#else
 #define REG_PC_TMP ECX_INDEX /* Another register that is not the above */
-#endif
 
 #define SHIFTCOUNT_NREG ECX_INDEX  /* Register that can be used for shiftcount.
 			      -1 if any reg will do */
@@ -96,14 +88,7 @@
 
 #define STACK_ALIGN		16
 #define STACK_OFFSET	sizeof(void *)
-#ifdef _WIN64
-/* In the Microsoft x64 calling convention, it's the caller's responsibility
- * to allocate 32 bytes of "shadow space" on the stack right before calling
- * the function (regardless of the actual number of parameters used). */
-#define STACK_SHADOW_SPACE 32
-#else
 #define STACK_SHADOW_SPACE 0
-#endif
 
 #if defined(CPU_x86_64)
 #ifdef UAE
@@ -142,19 +127,11 @@ uae_u8 call_saved[]={0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0};
      by pushing, even though they are "saved" across function calls
 */
 #if defined(CPU_x86_64)
-#ifdef _WIN64
-/* https://msdn.microsoft.com/en-us/library/6t169e9c.aspx:
- * "The registers RBX, RBP, RDI, RSI, RSP, R12, R13, R14, and R15 are
- * considered nonvolatile and must be saved and restored by a function that
- * uses them". Also saving r11 for now (see comment below). */
-static const uae_u8 need_to_preserve[]={0,0,0,1,0,1,1,1,0,0,0,1,1,1,1,1};
-#else
 /* callee-saved registers as defined by Linux AMD64 ABI: rbx, rbp, rsp, r12 - r15 */
 /* preserve r11 because it's generally used to hold pointers to functions */
 /* FIXME: not really sure what the point of saving r11 is (??). If functions
  * cannot assume calle preserves it, it will not be used across calls anyway? */
 static const uae_u8 need_to_preserve[]={0,0,0,1,0,1,0,0,0,0,0,1,1,1,1,1};
-#endif
 #else
 /* callee-saved registers as defined by System V IA-32 ABI: edi, esi, ebx, ebp */
 static const uae_u8 need_to_preserve[]={0,0,0,1,0,1,1,1};
@@ -1712,23 +1689,6 @@ static void cpuid_count(uae_u32 op, uae_u32 count, uae_u32 *eax, uae_u32 *ebx, u
 	*ebx = _ebx;
 	*ecx = _ecx;
 	*edx = _edx;
-}
-#endif
-
-#ifdef _MSC_VER
-#include <intrin.h>
-static void cpuid_count(uae_u32 op, uae_u32 count, uae_u32 *eax, uae_u32 *ebx, uae_u32 *ecx, uae_u32 *edx)
-{
-	int cpuinfo[4];
-	cpuinfo[0] = op;
-	cpuinfo[1] = 0;
-	cpuinfo[2] = count;
-	cpuinfo[3] = 0;
-	__cpuidex(cpuinfo, op, count);
-	*eax = cpuinfo[0];
-	*ebx = cpuinfo[1];
-	*ecx = cpuinfo[2];
-	*edx = cpuinfo[3];
 }
 #endif
 

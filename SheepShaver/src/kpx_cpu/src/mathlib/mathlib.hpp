@@ -25,37 +25,6 @@
 #include <math.h>
 #include "mathlib/ieeefp.hpp"
 
-// Broken MacOS X headers
-#if defined(__APPLE__) && defined(__MACH__)
-// ... the following exist but are not macro-defined ...
-#ifndef FP_NAN
-#define FP_NAN			FP_NAN
-#define FP_INFINITE		FP_INFINITE
-#define FP_ZERO			FP_ZERO
-#define FP_NORMAL		FP_NORMAL
-#define FP_SUBNORMAL	FP_SUBNORMAL
-#endif
-#endif
-
-// GCC fixes for IRIX/mips
-#if defined __GNUC__ && defined __sgi__ && defined __mips__
-#define mathlib_generic_1(func, x) \
-		(sizeof(x) == sizeof(float) ? _##func##f(x) : _##func(x))
-
-#define fpclassify(x)		mathlib_generic_1(fpclassify, x)
-#define isnormal(x)		mathlib_generic_1(isnormal, x)
-#define isfinite(x)		mathlib_generic_1(isfinite, x)
-#define isnan(x)		mathlib_generic_1(isnan, x)
-#define isinf(x)		mathlib_generic_1(isinf, x)
-#define signbit(x)		mathlib_generic_1(signbit, x)
-
-#define mathlib_generic_2(func, x, y) \
-		((sizeof(x) == sizeof(float) && sizeof(x) == sizeof(y)) ? _##func##f(x, y) : _##func(x, y))
-
-#define isless(x,y)		mathlib_generic_2(isless, x, y)
-#define isgreater(x,y)	mathlib_generic_2(isgreater, x, y)
-#endif
-
 // C++ exception specifications
 #if defined __GLIBC__ && defined __THROW
 #define MATHLIB_THROW __THROW
@@ -269,15 +238,7 @@ static inline int mathlib_isinf(double x)
 }
 
 #ifndef isinf
-#if defined __sgi && defined __mips
-// specialized implementation for IRIX mips compilers
-extern "C" int _isinf(double);
-extern "C" int _isinff(float);
-static inline int isinf(double x) { return _isinf(x); }
-static inline int isinf(float x) { return _isinff(x); }
-#else
 #define isinf(x) mathlib_isinf(x)
-#endif
 #endif
 
 // 7.12.3.4  The isnan macro
