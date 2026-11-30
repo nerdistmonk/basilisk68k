@@ -39,10 +39,6 @@
 #include "sysdeps.h"
 #include "readcpu.h"
 
-#if defined(SPARC_V8_ASSEMBLY) || defined(SPARC_V9_ASSEMBLY)
-#define SPARC_ASSEMBLY 0
-#endif
-
 #define BOOL_TYPE "int"
 
 /* Define the minimal 680x0 where NV flags are not affected by xBCD instructions.  */

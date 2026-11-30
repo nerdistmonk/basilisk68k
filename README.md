@@ -13,5 +13,3 @@ $ cd src/Unix
 $ ./autogen.sh
 $ make
 ```
-For Raspberry Pi:
-https://github.com/vaccinemedia/macemu

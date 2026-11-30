@@ -4,9 +4,9 @@ BasiliskII (68k) is the only emulator in this repo. It is Linux-only, built with
 
 ## Status
 
-- Last pushed commit on `master`: `604d10c1`. The OSS/ESD audio backends are removed (`c06869d8`, `604d10c1`). SDL3 is the only audio backend. See Decisions made.
-- Uncommitted: GCC 16 build fix. `src/Unix/main_unix.cpp` adds `<limits.h>`, `<fcntl.h>` and `<unistd.h>`. `src/Unix/tinyxml2.h` uses `DynArray()` as the constructor name. `src/extfs.cpp:704` casts each operand to `uint32`. See Verification log.
-- Recent commits: `604d10c1` and `c06869d8` (OSS/ESD removal), `868ca3fc` (missing-ROM handling), `2975ad6d` (ROM lookup decision), `934a2c4c` (ROM lookup falls back to the executable's directory), `e3699cea` (36 build warnings fixed).
+- Latest commit on `master` is the newest one in `git log`. It contains the dead-code removals and the fixes listed below. Earlier commits are in the Recent commits line.
+- Included in the latest commit: removal of dead SPARC, MSVC and `POWERPC_ROM` code, plus `runtool.c` and `linux-x86_64.ld`. The disabled `&& 0` / `#if 0` blocks in `compemu_support.cpp` and `sysdeps.h` are removed, as is the non-Linux `#else` arm of `prefs_unix.cpp`, and the always-true `#ifdef USE_SDL_AUDIO` guards (see Other removals). It also has the About label fix, the `--help` `--break` relabel, the `--help` default fix, the man page date, and the README Raspberry Pi link removal. The GCC 16 build fix is in `074c1f03`. Its details are in the Verification log.
+- Recent commits: `44acc71b` and `7d03e48f` (docs), `074c1f03` (GCC 16 build fix), `604d10c1` and `c06869d8` (OSS/ESD removal), `868ca3fc` (missing-ROM handling), `2975ad6d` (ROM lookup decision), `934a2c4c` (ROM lookup falls back to the executable's directory), `e3699cea` (36 build warnings fixed).
 - Done: step 1 (`25aca163`). Step 7 (`7f5b16f5`) went ahead before steps 5 and 6, at the user's direction.
 - In progress: step 6, the SDL3 backend. System 7 boots under Xvfb with audio off.
 - Not verified: step 5, GTK3 parity.
@@ -27,13 +27,18 @@ Session checkpoints are in `/root/.copilot/session-state/8841f8c062c34eb1ac7654b
 
 Each needs the user's answer. Ask one at a time, recommended option first.
 
-1. **Step 3 (CMake) scope** for the merged tree. The step text was written before the merge, so set the scope first.
-2. **Small fixes**, none made yet:
-   - `--help` labels `--break` as `ADDRESS` (`src/Unix/main_unix.cpp:304`). It is a ROM offset (`src/rom_patches.cpp:46`).
-   - `--help` `[default=...]` shows the loaded prefs value, not the compiled default (`src/prefs.cpp:166-180`).
-   - The man page date is "January, 2002" (`src/Unix/BasiliskII.1:1`).
-   - Root `README.md:17` links to `vaccinemedia/macemu`. Not checked.
-   - About text: `src/Unix/prefs_editor_gtk3.cpp:107-108` set `ABOUT_VIDEO` to "SDL 3 audio" and `ABOUT_AUDIO` to "video". The dialog therefore reads "Built with SDL 3 audio and video". Intended wording unclear.
+1. **Step 3 (CMake) scope**, decided: full parity (SDL3, GTK3 UI, bincue and the generator chain). The step text was written before the merge, so re-check it against this scope when starting.
+2. **Small fixes**, five made (in the latest commit), none open:
+   - `--help` labels `--break` as `OFFSET`, not `ADDRESS` (`src/Unix/main_unix.cpp:326`). The value is a ROM offset (`src/rom_patches.cpp:46`). Fixed, by the user's choice (in the latest commit). The man page already said `offset`.
+   - `--help` `[default=...]` now shows the built-in default, not the value from the prefs file. Fixed, by the user's choice (in the latest commit). `usage()` resets the prefs list and loads only the defaults (`src/Unix/main_unix.cpp:320-333`).
+   - The man page date was "January, 2002". Changed to "November, 2026", by the user's choice (in the latest commit). It is the `.TH` line in `src/Unix/BasiliskII.1:1`.
+   - Root `README.md` linked Raspberry Pi users to `vaccinemedia/macemu`. Removed, by the user's choice (in the latest commit). The repo exists, but it is a fork of upstream that still includes SheepShaver.
+   - About text: fixed, in the latest commit. `ABOUT_VIDEO` and `ABOUT_AUDIO` in `src/Unix/prefs_editor_gtk3.cpp:105-106` were swapped, so the dialog read "Built with SDL 3 audio and video". By the user's choice it now reads "Built with SDL 3 video and audio".
+3. **Dead code left after the removal**, not decided yet:
+   - Disabled `&& 0` and `#if 0` blocks at `src/uae_cpu/compiler/compemu_support.cpp:80` and `:5611`, and `src/Unix/sysdeps.h:215`. Removed, by the user's choice (in the latest commit).
+   - The non-Linux `#else` at `src/Unix/prefs_unix.cpp:237`. Removed, by the user's condition (in the latest commit). See Other removals.
+   - Always-true `#ifdef USE_SDL_AUDIO` guards. Removed, by the user's choice (in the latest commit). See Other removals.
+   - The `--with-sdl1` and `--with-gtk=2` error guards in `configure.ac`. Kept, by the user's choice. Each exits with an error for a removed option.
 
 Open verification, no decision needed:
 - Keyboard in a full SDL3 run. Sound was confirmed by the user on their machine (see Verification log). The sandbox has no ALSA device, so it was not tested there.
@@ -58,7 +63,7 @@ Phase 1 is steps 1–7, Phase 2 is step 8, Phase 3 is step 9.
 |---|---|---|---|
 | 1 | Drop non-Linux platforms | Done | `25aca163` |
 | 2 | Merge SheepShaver into BasiliskII | Dropped | See Step 2 notes below |
-| 3 | Port BasiliskII to CMake, GCC only | Not started; scope decision needed | Autotools is removed once CMake reaches parity (user decision). Generator chains become custom commands: `build68k` → `cpudefs.cpp`, `gencpu` → `cpuemu.cpp`, `gencomp` → `compemu.cpp`. No CMake files exist yet. |
+| 3 | Port BasiliskII to CMake, GCC only | Not started; scope set to full parity | Autotools is removed once CMake reaches parity (user decision). Generator chains become custom commands: `build68k` → `cpudefs.cpp`, `gencpu` → `cpuemu.cpp`, `gencomp` → `compemu.cpp`. No CMake files exist yet. |
 | 4 | Direct addressing as the SheepShaver default | Moot | `85901388` touched only SheepShaver, which `7f5b16f5` removed |
 | 5 | GTK3 config parity with GTK2 | Not verified | The check came after GTK2 was removed. Parity tests were meant to gate step 7; the gate was bypassed. |
 | 6 | Finish the SDL3 backend | In progress | `9e0d344a` removed SDL1, X11, fbdev and `--disable-sdl-video`. See Verification log. |
@@ -93,6 +98,15 @@ These are the user's decisions. Do not reverse them without asking.
 - **Layout.** `BasiliskII/` was flattened into the root (`f53a9e6a`). The local directory is `basilisk68k`.
 - **ROM lookup.** With no `rom` line, the ROM is read from the launch directory, then from the executable's directory (`open_default_rom()`, `src/Unix/main_unix.cpp:88`). An explicit `rom` path never falls back. The GUI Start check uses the same lookup (`cb_start`, `src/Unix/prefs_editor_gtk3.cpp:423`). Done in `934a2c4c`.
 - **Missing ROM.** In GUI mode, `ErrorAlert` (`src/Unix/main_unix.cpp:1097`) keeps the modal dialog. When headless (`--nogui`), it prints `ERROR: Cannot open ROM file.` and opens no dialog. The exit status is 1 for a missing or invalid ROM (`quit_status`, `main_unix.cpp:819`). With no display, GTK exits 1 before the ROM check. Left as is, by the user's choice. Committed in `868ca3fc`.
+- **PowerPC host.** Kept, by the user's choice. The PowerPC code in `src/CrossPlatform/sigsegv.cpp`, `src/Unix/sysdeps.h` and `configure.ac` stays.
+- **Dead old-system code.** Removed, by the user's choice: the SPARC asm in `src/uae_cpu/m68k.h` and `gencpu.c`, `MSVC_INTRINSICS`, the `POWERPC_ROM` guards, `src/Unix/Linux/runtool.c` and `src/Unix/ldscripts/linux-x86_64.ld`. In the latest commit. See Other removals.
+- **Disabled code blocks.** Removed, by the user's choice: the `RECORD_REGISTER_USAGE` profiler and its helpers in `compemu_support.cpp` (enabled only under `&& 0`), the disabled `sbrk` branch of `do_alloc_code` with `CODE_ALLOC_*`, and the `#if 0` x86 `testandset` in `sysdeps.h`, and the non-Linux `#else` arm of `src/Unix/prefs_unix.cpp`, which duplicated the Linux arm. In the latest commit. See Other removals.
+- **Always-true SDL audio guards.** Removed, by the user's choice: the `#ifdef USE_SDL_AUDIO` guards in `bincue.cpp`, `bincue.h`, `emul_op.cpp` and `main_unix.cpp`, and the `USE_SDL_AUDIO || USE_SDL_VIDEO` guard on the `my_sdl.h` include in `prefs_editor_gtk3.cpp`. `configure.ac` always defines both macros, so the guarded code always compiled. In the latest commit. See Other removals.
+- **About text.** `ABOUT_VIDEO` and `ABOUT_AUDIO` were swapped in `src/Unix/prefs_editor_gtk3.cpp`. The user chose to fix the labels, so the About dialog reads "Built with SDL 3 video and audio". In the latest commit.
+- **Step 3 scope.** Full parity: the CMake build covers SDL3, the GTK3 UI, bincue and the generator chain, before Autotools is removed. The user chose this over a default-build-only port.
+- **`--help` defaults.** `[default=...]` shows the built-in value, not the prefs file's value, by the user's choice. `usage()` resets the prefs list and loads only the defaults. It runs both before and after `PrefsInit`, so the reset covers both call sites. In the latest commit.
+- **Man page date and README link.** The man page date is now "November, 2026" (the sandbox date), not "January, 2002". The README's Raspberry Pi link to `vaccinemedia/macemu` is removed. Both by the user's choice, in the latest commit.
+- **configure.ac error guards.** Kept, by the user's choice. `--with-sdl1` and `--with-gtk=2` still exit with an error, so an old script gets a clear message.
 
 ## Working rules
 
@@ -138,7 +152,8 @@ These come from the user's instructions. Follow them in every session.
 ### Build
 - Default SDL3 build: 0 errors and 0 warnings after `e3699cea` (clean rebuild). Before that, 79 warnings at `0293b6ff`. Standalone GUI: 91 warnings at `0293b6ff`, not rechecked since.
 - OSS/ESD removal (`c06869d8`): 0 errors and 0 warnings after a clean rebuild with SDL3 audio only. `config.h` has `USE_SDL_AUDIO 1` and no ESD. `--help` shows no `sdl-audio` or `esd` options.
-- GCC 16 (uncommitted fix): `gcc:16.2.0` container, default C++20, no-GTK SDL3 build, clean: 0 errors and 0 warnings. Before the fix, the same build failed with `PATH_MAX` undeclared (`main_unix.cpp:94`) and warned at `tinyxml2.h:155` (`-Wtemplate-id-cdtor`) and `extfs.cpp:704` (`-Wdeprecated-enum-enum-conversion`). The user's exact version, GCC 16.2.1, was not available. The Ubuntu PPA route failed: Launchpad is unreachable and `gcc-16` is not in noble's archive.
+- GCC 16 (committed in `074c1f03`): `gcc:16.2.0` container, default C++20, no-GTK SDL3 build, clean: 0 errors and 0 warnings.
+- Working tree with the dead-code removals (in the latest commit), `gcc:16.2.0` container, `make clean && make -j8`: the log shows `g++ (GCC) 16.2.0`, `EXIT 0`, and 0 errors and 0 warnings. The container's `g++-14` is a symlink to GCC 16.2.0. The copy matched the working tree. Before the fix, the same build failed with `PATH_MAX` undeclared (`main_unix.cpp:94`) and warned at `tinyxml2.h:155` (`-Wtemplate-id-cdtor`) and `extfs.cpp:704` (`-Wdeprecated-enum-enum-conversion`). The user's exact version, GCC 16.2.1, was not available. The Ubuntu PPA route failed: Launchpad is unreachable and `gcc-16` is not in noble's archive.
 - GTK3 with `-std=gnu++20` (GCC 14 host, scratch copy of `src/`): clean, 0 errors and 0 warnings, and it links. `prefs_editor_gtk3.cpp` was compiled.
 - Non-pthread build: fixed in `d1ded420`. Not rechecked since `7f5b16f5`.
 - `--enable-vosf`: 0 errors and 0 undefined references. Not run.
@@ -147,10 +162,14 @@ These come from the user's instructions. Follow them in every session.
 
 ### Boot and display
 - Runtime: System 7 boots to the colour desktop with audio off (`7f5b16f5`, and rechecked after `9e0d344a`, `f86ccd6b` and `0293b6ff`).
+- Dead-code removal (in the latest commit): an Xvfb boot of System 7 (`IICI.ROM`, a 512 MB disk copy, 32 MB RAM, `nosound`, `nogui`) shows a black 640x480 window at 98% CPU. An older binary (`/home/macemutest/bin/BasiliskII`) gives the same black window under the same prefs, so this is a sandbox display issue, not a regression. It is not a boot proof. The user reported the build running on their machine.
 - Missing ROM, headless, on the GCC 16.2.0 build: an explicit `rom` path that does not exist, and no `rom` line with no ROM in the launch directory, both print `ERROR: Cannot open ROM file.` and exit 1 (`src/Unix/main_unix.cpp:630-633`).
 - OSS/ESD removal (`c06869d8`): headless boot to the desktop under Xvfb. The GTK Audio/Video tab shows only "Enable sound output". The old `dsp` and `mixer` lines print `WARNING: Unknown preferences keyword`.
 - `9e0d344a`: `--display` is gone from `--help` and applies only to GTK windows (`src/Unix/main_unix.cpp:489`). `--disable-sdl-video` and `--enable-xf86-dga` are unknown options, so configure warns and ignores them. A legacy `fbdevicefile` line still loads and prints `WARNING: Unknown preferences keyword 'fbdevicefile'`.
-- About text: the string is "Built with SDL 3 audio and video" (`src/Unix/prefs_editor_gtk3.cpp:107-108,110`). Checked with `strings`, and the text is unchanged after removing the dead `#else` branch. The About dialog was not opened. Wording is an open item.
+- About text (in the latest commit): the labels were swapped, so the string read "Built with SDL 3 audio and video". The fix is at `src/Unix/prefs_editor_gtk3.cpp:105-106`. Compiled with `-DENABLE_GTK`: 0 errors and 0 warnings. `strings` on the object shows "Built with SDL 3 video and audio". The About dialog was not opened.
+- `--help` `--break` label (in the latest commit): now `--break OFFSET` and "set ROM breakpoint at hexadecimal ROM offset" (`src/Unix/main_unix.cpp:326`). The parser reads hex (`main_unix.cpp:392-398`). Incremental `make -j8` in `src/Unix` exits 0 with no warnings, and `./BasiliskII --help` shows the new text.
+- `--help` defaults (in the latest commit): with a prefs file that sets `ramsize 7777777`, `--help` and the unrecognized-option path (`--bogus`) both show `[default=8388608]`, the built-in value from `src/prefs_items.cpp:113`. Incremental `make -j8` exits 0 with no warnings.
+- Man page date and README link (in the latest commit): `.TH` now reads "November, 2026" (`src/Unix/BasiliskII.1:1`). `man` is not installed here, so the change was checked by reading only. The README Raspberry Pi link is removed. `grep -rn vaccinemedia` finds no matches except this plan. `gh api repos/vaccinemedia/macemu` confirms the repo exists, is a fork of `kanjitalk755/macemu`, and last pushed on 2024-12-05.
 - Version string: "Basilisk II V1.0 SDL3" (`src/include/version.h:27`).
 
 ### Input
@@ -180,6 +199,10 @@ The stub replaces cxmon (`f32f0127`). Details are in the GDB section of `unimple
 - The `SheepShaverGUI.app` bundle branch is removed. GTK CRITICAL warnings may remain. See Open verification.
 
 ### Other removals
+- Dead old-system code (in the latest commit): the SPARC V8/V9 asm in `src/uae_cpu/m68k.h` (about 650 lines, plus the `SPARC_ASSEMBLY` define in `gencpu.c`), `MSVC_INTRINSICS` (`m68k.h:28`), the `POWERPC_ROM` guards in `serial.h` and `xpram.h` (the `dt_store` member had no users), and the unreferenced `src/Unix/Linux/runtool.c` and `src/Unix/ldscripts/linux-x86_64.ld`. Verified: the preprocessed output of all 16 compared translation units matches HEAD. The generated `cpuemu.cpp`, `compemu.cpp`, `cputbl.h` and `comptbl.h` are byte-identical to HEAD. The clean g++-14 build and the GCC 16.2.0 container build each show 0 warnings.
+- Disabled code blocks (in the latest commit): `RECORD_REGISTER_USAGE`, the `do_alloc_code` sbrk branch and the `sysdeps.h` `#if 0` `testandset` are removed. The 115 translation units of `src/Unix` were preprocessed with `-E -P` before and after. The only differences are the empty `flush_reg_count`/`record_register` stubs and their calls, and the `do_alloc_code` signature. The clean g++-14 no-GTK build and the GCC 16.2.0 container build each exit 0 with 0 warnings. `gencpu.c` and `gencomp.c` include `sysdeps.h`, but the change removed only a disabled block, so generator output is not expected to change. It was not compared again.
+- Non-Linux prefs arm (in the latest commit): the `#else` arm of `src/Unix/prefs_unix.cpp` and its outer `#ifdef __linux__` are removed. The arm was unreachable because g++ predefines `__linux__` (checked with `g++-14 -dM -E`). Every symbol it defined (`PREFS_FILE_NAME`, `UserPrefsPath`, `LoadPrefs`, `SavePrefs`) is also defined in the Linux arm. The `-E -P` output of `prefs_unix.cpp` is identical to HEAD (25511 lines). The clean g++-14 no-GTK build exits 0 with 0 warnings. The GCC 16.2.0 container build was not rerun. This is the same kind of removal as `0293b6ff`.
+- Always-true `USE_SDL_AUDIO` guards (in the latest commit): ten guard sites are removed. Six are in `src/bincue.cpp`, one in `src/include/bincue.h` (the externs), one in `src/emul_op.cpp`, one in `src/Unix/main_unix.cpp`, and one `||` guard on the `my_sdl.h` include in `src/Unix/prefs_editor_gtk3.cpp`. `configure.ac:468` and `:472` always define `USE_SDL_VIDEO` and `USE_SDL_AUDIO`. The stale comment at `src/dummy/audio_dummy.cpp:31` is updated. The `-E -P` output against HEAD is identical for `emul_op.cpp` and `main_unix.cpp`. `bincue.cpp` differs only in leading whitespace, and `prefs_editor_gtk3.cpp` only in one `__LINE__` value. The clean g++-14 no-GTK build exits 0 with 0 warnings. The GCC 16.2.0 container build exits 0 with 0 warnings. `bincue.cpp` is opt-in (`--with-bincue`), so the default build does not compile it. Compiled alone with g++-14 and `-Wall`, it has the same three warnings as HEAD and no new ones. `prefs_editor_gtk3.cpp` needs `-DENABLE_GTK` (or `STANDALONE_GUI`) to compile, because that define gates the prototypes in `src/include/prefs_editor.h:25` and `:39-40`. With it, the file compiles with 0 errors and 0 warnings, the same as HEAD. Without it, HEAD and the working tree both fail on `cb_swap_opt_cmd` and `cb_infobar_show`, so the failure is not from this change.
 - `src/Unix/xpram_unix.cpp`: the dead `#else // __linux__` branch is removed (`0293b6ff`). Linux preprocessed output matches HEAD line for line.
 - sigsegv: the ia64, sparc, alpha, mips and hppa removals. Build only.
 - UAE cores: the MSVC, WIN32 and AMIGA removals. Build and generator diffs only. `uae_cpu_2021` was selected only for ARM hosts, in `configure.ac`. That selection and the code were removed in `f32f0127`, so it was never built on x86_64.

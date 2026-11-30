@@ -323,10 +323,13 @@ static void usage(const char *prg_name)
 		"Usage: %s [OPTION...]\n"
 		"\nUnix options:\n"
 		"  --config FILE\n    read/write configuration from/to FILE\n"
-		"  --break ADDRESS\n    set ROM breakpoint in hexadecimal\n"
+		"  --break OFFSET\n    set ROM breakpoint at hexadecimal ROM offset\n"
 		"  --rominfo\n    dump ROM information\n", prg_name
 	);
-	LoadPrefs(NULL); // read the prefs file so PrefsPrintUsage() will print the correct default values
+	// Show built-in defaults, not values from a prefs file
+	PrefsExit();
+	AddPrefsDefaults();
+	AddPlatformPrefsDefaults();
 	PrefsPrintUsage();
 	printf("\nBuild Date: %s\n", __DATE__);
 	exit(0);
@@ -472,9 +475,7 @@ int main(int argc, char **argv)
 #ifdef USE_SDL_VIDEO
 	sdl_flags |= SDL_INIT_VIDEO;
 #endif
-#ifdef USE_SDL_AUDIO
 	sdl_flags |= SDL_INIT_AUDIO;
-#endif
 	assert(sdl_flags != 0);
 	if (SDL_Init(sdl_flags) == -1) {
 		char str[256];

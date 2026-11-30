@@ -43,9 +43,7 @@
 
 #include <list>
 
-#ifdef USE_SDL_AUDIO
 #include "my_sdl.h"
-#endif
 
 #include "bincue.h"
 #define DEBUG 0
@@ -118,9 +116,7 @@ typedef struct CDPlayer {
 	bool audio_enabled;			// audio initialized for this player?
 	bool scanning;				// is there currently scanning in progress
 	int reverse;                // for scanning, 0=forward, 1=reverse
-#ifdef USE_SDL_AUDIO
 	SDL_AudioStream *stream;
-#endif
 } CDPlayer;
 
 // Minute,Second,Frame data type
@@ -492,10 +488,8 @@ static bool LoadCueSheet(const char *cuefile, CueSheet *cs)
 	return false;
 }
 
-#ifdef USE_SDL_AUDIO
-	static void OpenPlayerStream(CDPlayer * player);
-	static void ClosePlayerStream(CDPlayer * player);
-#endif
+static void OpenPlayerStream(CDPlayer * player);
+static void ClosePlayerStream(CDPlayer * player);
 
 
 void *open_bincue(const char *name)
@@ -519,9 +513,7 @@ void *open_bincue(const char *name)
 			player->audiostatus = CDROM_AUDIO_INVALID;
 		player->audiofh = dup(cs->binfh);
 
-#ifdef USE_SDL_AUDIO
 		OpenPlayerStream(player);
-#endif
 
 		// add to list of available CD players
 		players.push_back(player);
@@ -548,9 +540,7 @@ void close_bincue(void *fh)
 		players.remove(player);
 
 		free(cs);
-#ifdef USE_SDL_AUDIO
 		ClosePlayerStream(player);
-#endif
 		free(player);
 	}
 }
@@ -1062,8 +1052,6 @@ static uint8 *fill_buffer(int stream_len, CDPlayer* player)
 }
 
 
-#ifdef USE_SDL_AUDIO
-
 bool HaveAudioToMix_bincue() {
 	return currently_playing != NULL;
 }
@@ -1194,5 +1182,4 @@ void CloseAudio_bincue() {
 		ClosePlayerStream(player);
 	}
 }
-#endif
 

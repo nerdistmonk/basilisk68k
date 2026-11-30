@@ -28,7 +28,7 @@
 
 
 /*
- *  Startup sound (called from emul_op.cpp when USE_SDL_AUDIO is set)
+ *  Startup sound (called from emul_op.cpp)
  */
 
 void PlayStartupSound()

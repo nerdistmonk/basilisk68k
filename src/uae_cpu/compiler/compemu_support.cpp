@@ -77,25 +77,9 @@
 #define PROFILE_COMPILE_TIME		0
 #define PROFILE_UNTRANSLATED_INSNS	0
 
-#if defined(__x86_64__) && 0
-#define RECORD_REGISTER_USAGE		1
-#endif
-
 #undef write_log
 #define write_log dummy_write_log
 static void dummy_write_log(const char *, ...) { }
-
-#if RECORD_REGISTER_USAGE
-static uint64 reg_count[16];
-static int reg_count_local[16];
-
-static int reg_count_compare(const void *ap, const void *bp)
-{
-    const int a = *((int *)ap);
-    const int b = *((int *)bp);
-    return reg_count[b] - reg_count[a];
-}
-#endif
 
 #if PROFILE_COMPILE_TIME
 #include <time.h>
@@ -1630,29 +1614,11 @@ static __inline__ void remove_all_offsets(void)
 	remove_offset(i,-1);
 }
 
-static inline void flush_reg_count(void)
-{
-#if RECORD_REGISTER_USAGE
-    for (int r = 0; r < 16; r++)
-	if (reg_count_local[r])
-	    ADDQim(reg_count_local[r], ((uintptr)reg_count) + (8 * r), X86_NOREG, X86_NOREG, 1);
-#endif
-}
-
-static inline void record_register(int r)
-{
-#if RECORD_REGISTER_USAGE
-    if (r < 16)
-	reg_count_local[r]++;
-#endif
-}
-
 static __inline__ int readreg_general(int r, int size, int spec, int can_offset)
 {
     int n;
     int answer=-1;
     
-    record_register(r);
 	if (live.state[r].status==UNDEF) {
 		write_log("WARNING: Unexpected read of undefined register %d\n",r);
 	}
@@ -1729,7 +1695,6 @@ static __inline__ int writereg_general(int r, int size, int spec)
     int n;
     int answer=-1;
 
-    record_register(r);
     if (size<4) {
 	remove_offset(r,spec);
     }
@@ -1811,7 +1776,6 @@ static __inline__ int rmw_general(int r, int wsize, int rsize, int spec)
     int n;
     int answer=-1;
     
-    record_register(r);
 	if (live.state[r].status==UNDEF) {
 		write_log("WARNING: Unexpected read of undefined register %d\n",r);
 	}
@@ -5053,24 +5017,6 @@ void compiler_exit(void)
 	}
 #endif
 
-#if RECORD_REGISTER_USAGE
-	int reg_count_ids[16];
-	uint64 tot_reg_count = 0;
-	for (int i = 0; i < 16; i++) {
-	    reg_count_ids[i] = i;
-	    tot_reg_count += reg_count[i];
-	}
-	qsort(reg_count_ids, 16, sizeof(int), reg_count_compare);
-	uint64 cum_reg_count = 0;
-	for (int i = 0; i < 16; i++) {
-	    int r = reg_count_ids[i];
-	    cum_reg_count += reg_count[r];
-	    printf("%c%d : %16ld %2.1f%% [%2.1f]\n", r < 8 ? 'D' : 'A', r % 8,
-		   reg_count[r],
-		   100.0*double(reg_count[r])/double(tot_reg_count),
-		   100.0*double(cum_reg_count)/double(tot_reg_count));
-	}
-#endif
 }
 
 bool compiler_use_jit(void)
@@ -5106,11 +5052,6 @@ void init_comp(void)
     uae_s8* cb=can_byte;
     uae_s8* cw=can_word;
     uae_s8* au=always_used;
-
-#if RECORD_REGISTER_USAGE
-    for (i=0;i<16;i++)
-	reg_count_local[i] = 0;
-#endif
 
     for (i=0;i<VREGS;i++) {
 	live.state[i].realreg=-1;
@@ -5603,60 +5544,15 @@ uae_u32 get_jitted_size(void)
     return 0;
 }
 
-const int CODE_ALLOC_MAX_ATTEMPTS = 10;
-const int CODE_ALLOC_BOUNDARIES   = 128 * 1024; // 128 KB
-
-static uint8 *do_alloc_code(uint32 size, int depth)
+static uint8 *do_alloc_code(uint32 size)
 {
-#if defined(__linux__) && 0
-	/*
-	  This is a really awful hack that is known to work on Linux at
-	  least.
-	  
-	  The trick here is to make sure the allocated cache is nearby
-	  code segment, and more precisely in the positive half of a
-	  32-bit address space. i.e. addr < 0x80000000. Actually, it
-	  turned out that a 32-bit binary run on AMD64 yields a cache
-	  allocated around 0xa0000000, thus causing some troubles when
-	  translating addresses from m68k to x86.
-	*/
-	static uint8 * code_base = NULL;
-	if (code_base == NULL) {
-		uintptr page_size = getpagesize();
-		uintptr boundaries = CODE_ALLOC_BOUNDARIES;
-		if (boundaries < page_size)
-			boundaries = page_size;
-		code_base = (uint8 *)sbrk(0);
-		for (int attempts = 0; attempts < CODE_ALLOC_MAX_ATTEMPTS; attempts++) {
-			if (vm_acquire_fixed(code_base, size) == 0) {
-				uint8 *code = code_base;
-				code_base += size;
-				return code;
-			}
-			code_base += boundaries;
-		}
-		return NULL;
-	}
-
-	if (vm_acquire_fixed(code_base, size) == 0) {
-		uint8 *code = code_base;
-		code_base += size;
-		return code;
-	}
-
-	if (depth >= CODE_ALLOC_MAX_ATTEMPTS)
-		return NULL;
-
-	return do_alloc_code(size, depth + 1);
-#else
 	uint8 *code = (uint8 *)vm_acquire(size);
 	return code == VM_MAP_FAILED ? NULL : code;
-#endif
 }
 
 static inline uint8 *alloc_code(uint32 size)
 {
-	uint8 *ptr = do_alloc_code(size, 0);
+	uint8 *ptr = do_alloc_code(size);
 	/* allocated code must fit in 32-bit boundaries */
 	assert((uintptr)ptr <= 0xffffffff);
 	return ptr;
@@ -6725,7 +6621,6 @@ static void compile_block(cpu_history* pc_hist, int blocklen)
 		tba=(uae_u32*)get_target();
 		emit_long(get_handler(t1)-((uintptr)tba+4));
 		raw_mov_l_mi((uintptr)&regs.pc_p,t1);
-		flush_reg_count();
 		raw_jmp((uintptr)popall_do_nothing);
 		create_jmpdep(bi,0,tba,t1);
 
@@ -6742,7 +6637,6 @@ static void compile_block(cpu_history* pc_hist, int blocklen)
 		tba=(uae_u32*)get_target();
 		emit_long(get_handler(t2)-((uintptr)tba+4));
 		raw_mov_l_mi((uintptr)&regs.pc_p,t2);
-		flush_reg_count();
 		raw_jmp((uintptr)popall_do_nothing);
 		create_jmpdep(bi,1,tba,t2);
 	    }		
@@ -6751,7 +6645,6 @@ static void compile_block(cpu_history* pc_hist, int blocklen)
 		if (was_comp) {
 		    flush(1);
 		}
-		flush_reg_count();
 		
 		/* Let's find out where next_handler is... */
 		if (was_comp && isinreg(PC_P)) { 

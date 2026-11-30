@@ -41,11 +41,9 @@ extern bool CDScan_bincue(void *, uint8, uint8, uint8, bool);
 extern void CDSetVol_bincue(void *, uint8, uint8);
 extern void CDGetVol_bincue(void *, uint8 *, uint8 *);
 
-#ifdef USE_SDL_AUDIO
 extern void OpenAudio_bincue(int, int, int, uint8, int);
 extern bool HaveAudioToMix_bincue(void);
 extern void MixAudio_bincue(uint8 *, int);
 extern void CloseAudio_bincue(void);
-#endif
 
 #endif

@@ -37,9 +37,7 @@
 #include "prefs_editor.h"
 #include "g_resource.h"
 
-#if defined(USE_SDL_AUDIO) || defined(USE_SDL_VIDEO)
 #include "my_sdl.h"
-#endif
 
 #define DEBUG 0
 #include "debug.h"
@@ -104,8 +102,8 @@ const char *authors[] = {
 #define ABOUT_MODE "Addressing mode: Direct"
 #endif
 
-#define ABOUT_VIDEO "SDL 3 audio"
-#define ABOUT_AUDIO "video"
+#define ABOUT_VIDEO "SDL 3 video"
+#define ABOUT_AUDIO "audio"
 
 const char *sysinfo = ABOUT_MODE "\nBuilt with " ABOUT_VIDEO " and " ABOUT_AUDIO "\n" ABOUT_COPYRIGHT;
 
