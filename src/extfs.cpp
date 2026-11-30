@@ -701,7 +701,7 @@ void InstallExtFS(void)
 
 	// Enable HFS component
 	D(bug(" enabling HFS component\n"));
-	WriteMacInt32(fs_data + fsFSD + fsdHFSCI + compInterfMask, ReadMacInt32(fs_data + fsFSD + fsdHFSCI + compInterfMask) | (fsmComponentEnableMask | hfsCIResourceLoadedMask | hfsCIDoesHFSMask));
+	WriteMacInt32(fs_data + fsFSD + fsdHFSCI + compInterfMask, ReadMacInt32(fs_data + fsFSD + fsdHFSCI + compInterfMask) | ((uint32)fsmComponentEnableMask | (uint32)hfsCIResourceLoadedMask | (uint32)hfsCIDoesHFSMask));
 	r.a[0] = fs_data + fsFSD;
 	r.d[3] = SIZEOF_FSDRec;
 	r.d[4] = MY_FSID;

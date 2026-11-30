@@ -4,9 +4,9 @@ BasiliskII (68k) is the only emulator in this repo. It is Linux-only, built with
 
 ## Status
 
-- Last pushed commit on `master`: `868ca3fc` (missing-ROM handling, `ErrorAlert` and `quit_status` in `src/Unix/main_unix.cpp`).
-- Uncommitted: the OSS/ESD audio backends are removed. SDL3 is the only audio backend. See Decisions made.
-- Recent commits: `672506dc` (credits.md), `e3699cea` (36 build warnings fixed), `934a2c4c` (ROM lookup falls back to the executable's directory).
+- Last pushed commit on `master`: `604d10c1`. The OSS/ESD audio backends are removed (`c06869d8`, `604d10c1`). SDL3 is the only audio backend. See Decisions made.
+- Uncommitted: GCC 16 build fix. `src/Unix/main_unix.cpp` adds `<limits.h>`, `<fcntl.h>` and `<unistd.h>`. `src/Unix/tinyxml2.h` uses `DynArray()` as the constructor name. `src/extfs.cpp:704` casts each operand to `uint32`. See Verification log.
+- Recent commits: `604d10c1` and `c06869d8` (OSS/ESD removal), `868ca3fc` (missing-ROM handling), `2975ad6d` (ROM lookup decision), `934a2c4c` (ROM lookup falls back to the executable's directory), `e3699cea` (36 build warnings fixed).
 - Done: step 1 (`25aca163`). Step 7 (`7f5b16f5`) went ahead before steps 5 and 6, at the user's direction.
 - In progress: step 6, the SDL3 backend. System 7 boots under Xvfb with audio off.
 - Not verified: step 5, GTK3 parity.
@@ -85,7 +85,7 @@ These are the user's decisions. Do not reverse them without asking.
 - **Kept.** The sparsebundle code, with the macOS locking stripped. `build/` in `.gitignore`. The Timothy J. Wood credit at `sigsegv.cpp:7`. The copyright headers at `prefs_unix.cpp:4` and `prefs_editor_gtk3.cpp:3`.
 - **README.** Acknowledgements restored, alphabetical from Bassotto to Sliczniak. The Windows-contact paragraph stays removed. The file stays UTF-8. Its baseline was ISO-8859-1.
 - **Video.** SDL3 is the only backend. `--with-sdl1` exits with an error.
-- **Audio.** SDL3 is the only audio backend. `--enable-sdl-audio` and `--with-esd` are removed, along with `src/Unix/audio_oss_esd.cpp` and `src/Unix/m4/esd.m4`. The `dsp` and `mixer` prefs are removed. An old prefs file with these keys prints `WARNING: Unknown preferences keyword`. - **Audio.** SDL3 is the only audio backend. `--enable-sdl-audio` and `--with-esd` are removed, along with `src/Unix/audio_oss_esd.cpp` and `src/Unix/m4/esd.m4`. The `dsp` and `mixer` prefs are removed. An old prefs file with these keys prints `WARNING: Unknown preferences keyword`. The dummy backend remains for builds without pthreads. The About macros in `prefs_editor_gtk3.cpp` assume SDL audio, so the `no audio` branch is removed. Uncommitted.
+- **Audio.** SDL3 is the only audio backend. `--enable-sdl-audio` and `--with-esd` are removed, along with `src/Unix/audio_oss_esd.cpp` and `src/Unix/m4/esd.m4`. The `dsp` and `mixer` prefs are removed. An old prefs file with these keys prints `WARNING: Unknown preferences keyword`. The dummy backend remains for builds without pthreads. The About macros in `prefs_editor_gtk3.cpp` assume SDL audio, so the `no audio` branch is removed. Committed in `c06869d8` and `604d10c1`.
 - **Ethernet.** The `ether` dropdown lists `tap*` names, plus `slirp` when built with it. An unknown device prints a warning, not a dialog. sheep_net was removed rather than also listing `tun` and `vde`.
 - **Hotkeys.** The Ctrl-Tab suspend hotkey is removed. Ctrl-Tab now sends Tab (0x30) to the guest. The suspend and resume stubs are gone. Under SDL, `frameskip 0` behaves like 1.
 - **Video depth.** `VIDEO_DRV_DEPTH` uses only `SDL_GetPixelFormatDetails`. The `SDL_VERSION_ATLEAST` SDL1/SDL2 branch in `video_vosf.h` is removed.
@@ -112,6 +112,7 @@ These come from the user's instructions. Follow them in every session.
 
 - SDL3 3.4.20 is at `/opt/sdl3`. Every configure run needs `PKG_CONFIG_PATH=/opt/sdl3/lib/pkgconfig`. Without it, configure fails with `SDL 3.0 or newer is required`.
 - Build: `cd src/Unix && NO_CONFIGURE=1 ./autogen.sh && PKG_CONFIG_PATH=/opt/sdl3/lib/pkgconfig ./configure --with-sdl3 && make clean && make -k -j8`. Skip `autogen.sh` if `configure` exists. Add `--enable-standalone-gui` for the standalone GUI. Expect 0 errors, 0 warnings and 0 undefined references (`e3699cea`).
+- GCC 16 check (container): `docker run --rm -v /root/basilisk68k/src:/src -v /opt/sdl3:/opt/sdl3 -w /src/Unix gcc:16.2.0 bash -c 'ln -sf "$(command -v g++)" /usr/local/bin/g++-14; make clean; make -k -j2'`. The symlink is needed because this tree was configured with `CXX=g++-14`. Start the Docker daemon first if `docker info` fails.
 - `configure` and `Makefile` are gitignored and generated. Regenerate them with `autogen.sh`.
 - Run as `macemutest`. The SCHED_FIFO tick thread fails as root, and `chrt -f` is refused even as root in this sandbox.
 - Start Xvfb on `:99` before any run. A killed emulator makes the next boot print "may not have been shut down properly". That is expected.
@@ -132,7 +133,9 @@ These come from the user's instructions. Follow them in every session.
 
 ### Build
 - Default SDL3 build: 0 errors and 0 warnings after `e3699cea` (clean rebuild). Before that, 79 warnings at `0293b6ff`. Standalone GUI: 91 warnings at `0293b6ff`, not rechecked since.
-- OSS/ESD removal (uncommitted): 0 errors and 0 warnings after a clean rebuild with SDL3 audio only. `config.h` has `USE_SDL_AUDIO 1` and no ESD. `--help` shows no `sdl-audio` or `esd` options.
+- OSS/ESD removal (`c06869d8`): 0 errors and 0 warnings after a clean rebuild with SDL3 audio only. `config.h` has `USE_SDL_AUDIO 1` and no ESD. `--help` shows no `sdl-audio` or `esd` options.
+- GCC 16 (uncommitted fix): `gcc:16.2.0` container, default C++20, no-GTK SDL3 build, clean: 0 errors and 0 warnings. Before the fix, the same build failed with `PATH_MAX` undeclared (`main_unix.cpp:94`) and warned at `tinyxml2.h:155` (`-Wtemplate-id-cdtor`) and `extfs.cpp:704` (`-Wdeprecated-enum-enum-conversion`). The user's exact version, GCC 16.2.1, was not available. The Ubuntu PPA route failed: Launchpad is unreachable and `gcc-16` is not in noble's archive.
+- GTK3 with `-std=gnu++20` (GCC 14 host, scratch copy of `src/`): clean, 0 errors and 0 warnings, and it links. `prefs_editor_gtk3.cpp` was compiled.
 - Non-pthread build: fixed in `d1ded420`. Not rechecked since `7f5b16f5`.
 - `--enable-vosf`: 0 errors and 0 undefined references. Not run.
 - Preprocessing after `7f5b16f5`: 56 of 57 68k sources match HEAD. The one difference was an empty `migrate_screen_prefs()` in `src/SDL/video_sdl3.cpp`, a no-op for 68k. It was removed in `9e0d344a`.
@@ -140,7 +143,8 @@ These come from the user's instructions. Follow them in every session.
 
 ### Boot and display
 - Runtime: System 7 boots to the colour desktop with audio off (`7f5b16f5`, and rechecked after `9e0d344a`, `f86ccd6b` and `0293b6ff`).
-- OSS/ESD removal (uncommitted): headless boot to the desktop under Xvfb. The GTK Audio/Video tab shows only "Enable sound output". The old `dsp` and `mixer` lines print `WARNING: Unknown preferences keyword`.
+- Missing ROM, headless, on the GCC 16.2.0 build: an explicit `rom` path that does not exist, and no `rom` line with no ROM in the launch directory, both print `ERROR: Cannot open ROM file.` and exit 1 (`src/Unix/main_unix.cpp:630-633`).
+- OSS/ESD removal (`c06869d8`): headless boot to the desktop under Xvfb. The GTK Audio/Video tab shows only "Enable sound output". The old `dsp` and `mixer` lines print `WARNING: Unknown preferences keyword`.
 - `9e0d344a`: `--display` is gone from `--help` and applies only to GTK windows (`src/Unix/main_unix.cpp:489`). `--disable-sdl-video` and `--enable-xf86-dga` are unknown options, so configure warns and ignores them. A legacy `fbdevicefile` line still loads and prints `WARNING: Unknown preferences keyword 'fbdevicefile'`.
 - About text: the string is "Built with SDL 3 audio and video" (`src/Unix/prefs_editor_gtk3.cpp:107-108,110`). Checked with `strings`, and the text is unchanged after removing the dead `#else` branch. The About dialog was not opened. Wording is an open item.
 - Version string: "Basilisk II V1.0 SDL3" (`src/include/version.h:27`).

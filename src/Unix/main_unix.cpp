@@ -24,6 +24,9 @@
 #include <stdlib.h>
 #include <signal.h>
 #include <errno.h>
+#include <fcntl.h>
+#include <limits.h>
+#include <unistd.h>
 #include <sstream>
 
 #ifdef USE_SDL
