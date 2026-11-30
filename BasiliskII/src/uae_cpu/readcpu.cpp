@@ -871,8 +871,9 @@ static void handle_merges (long int opcode)
 	for (dstreg=0; dstreg < dstend; dstreg++) {
 	    uae_u16 code = uae_u16(opcode);
 
-	    code = (code & ~smsk) | (srcreg << table68k[opcode].spos);
-	    code = (code & ~dmsk) | (dstreg << table68k[opcode].dpos);
+	    /* srcreg/dstreg are 0 when the field is absent (spos/dpos == -1), so skip the shift */
+	    code = (code & ~smsk) | (table68k[opcode].spos == -1 ? 0 : srcreg << table68k[opcode].spos);
+	    code = (code & ~dmsk) | (table68k[opcode].dpos == -1 ? 0 : dstreg << table68k[opcode].dpos);
 
 	    /* Check whether this is in fact the same instruction.
 	     * The instructions should never differ, except for the
