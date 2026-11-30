@@ -417,10 +417,22 @@ static void run_emulator()
 	SavePrefs();
 	gtk_widget_destroy(win);
 }
+extern int open_default_rom(void);	// from main_unix.cpp
+
 // "Start" button clicked
 static void cb_start (GSimpleAction *action, GVariant *parameter, gpointer user_data)
 {
-	if (access(PrefsFindString("rom"), F_OK) != 0)
+	const char *rom_path = PrefsFindString("rom");
+	bool rom_found;
+	if (rom_path) {
+		rom_found = access(rom_path, F_OK) == 0;
+	} else {
+		int fd = open_default_rom();
+		rom_found = fd >= 0;
+		if (fd >= 0)
+			close(fd);
+	}
+	if (!rom_found)
 	{
 		cb_infobar_show(GTK_WIDGET(gtk_builder_get_object(builder, "rom-error-bar")));
 		return;

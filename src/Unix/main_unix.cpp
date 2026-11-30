@@ -84,6 +84,24 @@ const char ROM_FILE_NAME[] = "ROM";
 const int SCRATCH_MEM_SIZE = 0x10000;	// Size of scratch memory area
 const int ROM_MAX_SIZE = 0x100000;
 
+// Open the default ROM file from the launch directory, then from the executable's directory
+int open_default_rom(void)
+{
+	int fd = open(ROM_FILE_NAME, O_RDONLY);
+	if (fd >= 0)
+		return fd;
+
+	char exe_path[PATH_MAX];
+	ssize_t len = readlink("/proc/self/exe", exe_path, sizeof(exe_path) - 1);
+	if (len <= 0)
+		return -1;
+	exe_path[len] = 0;
+	std::string exe_rom(exe_path);
+	exe_rom.erase(exe_rom.rfind('/') + 1);
+	exe_rom += ROM_FILE_NAME;
+	return open(exe_rom.c_str(), O_RDONLY);
+}
+
 
 
 // CPU and FPU type, addressing mode
@@ -605,7 +623,7 @@ int main(int argc, char **argv)
 	const char *rom_path = PrefsFindString("rom");
 
 	// Load Mac ROM
-	int rom_fd = open(rom_path ? rom_path : ROM_FILE_NAME, O_RDONLY);
+	int rom_fd = rom_path ? open(rom_path, O_RDONLY) : open_default_rom();
 	if (rom_fd < 0) {
 		ErrorAlert(STR_NO_ROM_FILE_ERR);
 		QuitEmulator();
