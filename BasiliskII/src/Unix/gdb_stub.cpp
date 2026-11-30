@@ -92,6 +92,8 @@ std::atomic<bool> interrupt_pending(false);
 
 // CPU thread only
 std::set<uae_u32> breakpoints;
+// Z1 breakpoints are kept apart from Z0 so clearing a z0 does not drop them
+std::set<uae_u32> hw_breakpoints;
 bool step_pending = false;
 uint8 last_sig = 5;
 
@@ -203,10 +205,11 @@ void update_flags_locked(void)
 {
 	if (connection_closed) {
 		breakpoints.clear();
+		hw_breakpoints.clear();
 		step_pending = false;
 		interrupt_pending = false;
 	}
-	if (!breakpoints.empty() || step_pending || interrupt_pending)
+	if (!breakpoints.empty() || !hw_breakpoints.empty() || step_pending || interrupt_pending)
 		SPCFLAGS_SET(SPCFLAG_GDB);
 	else
 		SPCFLAGS_CLEAR(SPCFLAG_GDB);
@@ -315,11 +318,12 @@ std::string write_mem(const std::string &p)
 	return "OK";
 }
 
-// Z0/z0 only; hardware and watchpoint types get an empty reply
+// Z0/z0 and Z1/z1 are PC breakpoints; watchpoint types Z2-Z4 get an empty reply
 std::string breakpoint_cmd(const std::string &p)
 {
-	if (p.size() < 2 || p[1] != '0')
+	if (p.size() < 2 || (p[1] != '0' && p[1] != '1'))
 		return "";
+	std::set<uae_u32> &bps = p[1] == '0' ? breakpoints : hw_breakpoints;
 	size_t pos = 2;
 	uint32 addr;
 	if (pos >= p.size() || p[pos] != ',')
@@ -331,9 +335,9 @@ std::string breakpoint_cmd(const std::string &p)
 	if (!guest_ptr(addr, false, avail))
 		return "E01";
 	if (p[0] == 'Z')
-		breakpoints.insert(addr);
+		bps.insert(addr);
 	else
-		breakpoints.erase(addr);
+		bps.erase(addr);
 	return "OK";
 }
 
@@ -702,7 +706,7 @@ void gdb_stub_check(void)
 	} else if (step_pending) {
 		step_pending = false;
 		halt(5);	// SIGTRAP
-	} else if (breakpoints.count(m68k_getpc())) {
+	} else if (breakpoints.count(m68k_getpc()) || hw_breakpoints.count(m68k_getpc())) {
 		halt(5);
 	}
 }
