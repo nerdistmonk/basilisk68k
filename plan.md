@@ -43,16 +43,15 @@ Each needs the user's answer. Ask one at a time, recommended option first.
    - The disabled `#if defined(NATMEM_OFFSET) && 0` block in `src/uae_cpu/compiler/codegen_x86.cpp` used the i386 `struct sigcontext` fields. Removed, by the user's choice (uncommitted). See Other removals.
    - The `__m68k__` host guard in `src/Unix/sysdeps.h:185`. Removed, by the user's choice (uncommitted). The host is never m68k, so the term was redundant. See Other removals.
    - The `ENABLE_EXCLUSIVE_SPCFLAGS` mutex arm in `src/uae_cpu/spcflags.h`. Removed, by the user's choice (uncommitted). The macro is never defined, so the arm never compiled. See Other removals.
-   - Windows (`_WIN32`) arms in the vendored `src/libslirp/`, not decided. Vendored `src/Unix/m4/gettext.m4` and `src/Unix/config.guess` are upstream tooling, and are left alone.
+   - Windows (`_WIN32`) arms in the vendored `src/libslirp/` are left as vendored, by the user's choice. Vendored `src/Unix/m4/gettext.m4` and `src/Unix/config.guess` are upstream tooling, and are left alone.
    - Always-true `#ifdef USE_SDL_AUDIO` guards. Removed, by the user's choice (in the latest commit). See Other removals.
    - The `--with-sdl1` and `--with-gtk=2` error guards in `configure.ac`. Kept, by the user's choice. Each exits with an error for a removed option.
+- No-pthread fallback. Removed, by the user's choice. `configure.ac` fails without pthreads, and `src/dummy/{serial,ether,audio}_dummy.cpp` are deleted. The `HAVE_PTHREADS` guards in code are kept for now.
 
 Open verification, no decision needed:
-- Keyboard in a full SDL3 run. Sound was confirmed by the user on their machine (see Verification log). The sandbox has no ALSA device, so it was not tested there.
-- Step 5, GTK3 parity. No parity tests exist. The old editor is `git show d1ded420:BasiliskII/src/Unix/prefs_editor_gtk.cpp`.
-- Non-pthread build, not rechecked since `7f5b16f5`. `--enable-vosf` builds but was not run.
+- `--enable-vosf` (video on SEGV signals, SDL3 backend only, off by default) builds but was not run. Decision: keep as an opt-in, unverified option.
 - Standalone GUI may log GTK CRITICAL warnings. Not reproduced in this pass, and the cause is not confirmed. Not fixed.
-- slirp: guest DHCP and TCP from a System 7 image not tested. Unknown whether guest TCP ISNs depend on the shim's non-cryptographic RNG.
+- slirp: the user reports guest internet access works on the latest build (see User report), so guest DHCP and TCP are verified by the user. Unknown whether guest TCP ISNs depend on the shim's non-cryptographic RNG.
 - Accessor speed after `9f4f4f88` was never measured.
 
 Recorded limits, left as they are by user choice (details in `unimplemented.md`, emulator and GDB sections):
@@ -72,7 +71,7 @@ Phase 1 is steps 1–7, Phase 2 is step 8, Phase 3 is step 9.
 | 2 | Merge SheepShaver into BasiliskII | Dropped | See Step 2 notes below |
 | 3 | Port BasiliskII to CMake, GCC only | Not started; scope set to full parity | Autotools is removed once CMake reaches parity (user decision). Generator chains become custom commands: `build68k` → `cpudefs.cpp`, `gencpu` → `cpuemu.cpp`, `gencomp` → `compemu.cpp`. No CMake files exist yet. |
 | 4 | Direct addressing as the SheepShaver default | Moot | `85901388` touched only SheepShaver, which `7f5b16f5` removed |
-| 5 | GTK3 config parity with GTK2 | Not verified | The check came after GTK2 was removed. Parity tests were meant to gate step 7; the gate was bypassed. |
+| 5 | GTK3 config parity with GTK2 | Done, parity accepted by the user | No parity tests exist. The SCSI tab is merged into Ports, by the user's choice. See the User report in the Verification log. |
 | 6 | Finish the SDL3 backend | In progress | `9e0d344a` removed SDL1, X11, fbdev and `--disable-sdl-video`. See Verification log. |
 | 7 | Remove GTK2 and SDL2 code | Done | `7f5b16f5`, at the user's direction |
 | 8 | Port the config GUI from GTK3 to SDL3 | Not started | Chosen over Qt6. Start after the step 5 parity tests exist. |
@@ -97,7 +96,7 @@ These are the user's decisions. Do not reverse them without asking.
 - **Kept.** The sparsebundle code, with the macOS locking stripped. `build/` in `.gitignore`. The Timothy J. Wood credit at `sigsegv.cpp:7`. The copyright headers at `prefs_unix.cpp:4` and `prefs_editor_gtk3.cpp:3`.
 - **README.** Acknowledgements restored, alphabetical from Bassotto to Sliczniak. The Windows-contact paragraph stays removed. The file stays UTF-8. Its baseline was ISO-8859-1.
 - **Video.** SDL3 is the only backend. `--with-sdl1` exits with an error.
-- **Audio.** SDL3 is the only audio backend. `--enable-sdl-audio` and `--with-esd` are removed, along with `src/Unix/audio_oss_esd.cpp` and `src/Unix/m4/esd.m4`. The `dsp` and `mixer` prefs are removed. An old prefs file with these keys prints `WARNING: Unknown preferences keyword`. The dummy backend remains for builds without pthreads. The About macros in `prefs_editor_gtk3.cpp` assume SDL audio, so the `no audio` branch is removed. Committed in `c06869d8` and `604d10c1`.
+- **Audio.** SDL3 is the only audio backend. `--enable-sdl-audio` and `--with-esd` are removed, along with `src/Unix/audio_oss_esd.cpp` and `src/Unix/m4/esd.m4`. The `dsp` and `mixer` prefs are removed. An old prefs file with these keys prints `WARNING: Unknown preferences keyword`. The dummy audio, serial and ethernet stubs are removed. Builds without pthreads are refused at configure time. The About macros in `prefs_editor_gtk3.cpp` assume SDL audio, so the `no audio` branch is removed. Committed in `c06869d8` and `604d10c1`.
 - **Ethernet.** The `ether` dropdown lists `tap*` names, plus `slirp` when built with it. An unknown device prints a warning, not a dialog. sheep_net was removed rather than also listing `tun` and `vde`.
 - **Hotkeys.** The Ctrl-Tab suspend hotkey is removed. Ctrl-Tab now sends Tab (0x30) to the guest. The suspend and resume stubs are gone. Under SDL, `frameskip 0` behaves like 1.
 - **Video depth.** `VIDEO_DRV_DEPTH` uses only `SDL_GetPixelFormatDetails`. The `SDL_VERSION_ATLEAST` SDL1/SDL2 branch in `video_vosf.h` is removed.
@@ -163,6 +162,9 @@ These come from the user's instructions. Follow them in every session.
 
 ### User report (user's machine, not the sandbox)
 - The user built basilisk68k with no issues (GCC 16.2.1 per the earlier log) and reports sound working with SDL3 audio. Not reproduced in the sandbox.
+- The user ran the latest build (`0e28a4bb`) on their machine. It boots, sound works, guest internet works, and Bryce 3D renders graphics repeatedly with no sign of instability. Bryce is the user's chosen 68040 stress test, so this is their JIT boot check. The sandbox still has no ROM, so the "not verified: a JIT boot" notes in Other removals stand for the sandbox only.
+- Keyboard in the SDL3 build, on the user's machine: "fully functional" (user report).
+- GTK3 parity (Step 5), accepted by the user. A key diff against `d1ded420:BasiliskII/src/Unix/prefs_editor_gtk.cpp` shows only `dsp`, `mixer` (audio, `c06869d8`) and `fbdevicefile` (fbdev, `9e0d344a`) missing, both removed on purpose. The GTK2 editor had seven panes and the GTK3 UI (`src/Unix/ui/prefs-editor.ui`) has six. The SCSI IDs (`scsi0`–`scsi6`) moved from their own tab into the Ports pane, under a "SCSI Ports" frame. The user chose to keep this merged layout as parity.
 
 ### Build
 - Default SDL3 build: 0 errors and 0 warnings after `e3699cea` (clean rebuild). Before that, 79 warnings at `0293b6ff`. Standalone GUI: 91 warnings at `0293b6ff`, not rechecked since.
@@ -170,7 +172,7 @@ These come from the user's instructions. Follow them in every session.
 - GCC 16 (committed in `074c1f03`): `gcc:16.2.0` container, default C++20, no-GTK SDL3 build, clean: 0 errors and 0 warnings.
 - Working tree with the dead-code removals (in the latest commit), `gcc:16.2.0` container, `make clean && make -j8`: the log shows `g++ (GCC) 16.2.0`, `EXIT 0`, and 0 errors and 0 warnings. The container's `g++-14` is a symlink to GCC 16.2.0. The copy matched the working tree. Before the fix, the same build failed with `PATH_MAX` undeclared (`main_unix.cpp:94`) and warned at `tinyxml2.h:155` (`-Wtemplate-id-cdtor`) and `extfs.cpp:704` (`-Wdeprecated-enum-enum-conversion`). The user's exact version, GCC 16.2.1, was not available. The Ubuntu PPA route failed: Launchpad is unreachable and `gcc-16` is not in noble's archive.
 - GTK3 with `-std=gnu++20` (GCC 14 host, scratch copy of `src/`): clean, 0 errors and 0 warnings, and it links. `prefs_editor_gtk3.cpp` was compiled.
-- Non-pthread build: fixed in `d1ded420`. Not rechecked since `7f5b16f5`.
+- Non-pthread build: forced with `ac_cv_search_pthread_create=no` before the fallback was removed. It linked with 3 `-Wreturn-type` warnings in `src/dummy/audio_dummy.cpp:112-120`, which is undefined behaviour reachable from `AudioSetInfo` (`src/audio.cpp:203`). Configure now refuses no-pthread builds, and the stubs are deleted. The normal GCC 16.2.0 build is 0 warnings after the change.
 - `--enable-vosf`: 0 errors and 0 undefined references. Not run.
 - Preprocessing after `7f5b16f5`: 56 of 57 68k sources match HEAD. The one difference was an empty `migrate_screen_prefs()` in `src/SDL/video_sdl3.cpp`, a no-op for 68k. It was removed in `9e0d344a`.
 - Pre-existing, not fixed: the `distribution` makefiles use `cvs export`, which does not match this git repo.

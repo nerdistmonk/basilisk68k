@@ -222,6 +222,8 @@ AC_SEARCH_LIBS([pthread_create], [pthread npth PTL], [
 ])
 if [[ "x$HAVE_PTHREADS" = "xyes" ]]; then
   AC_DEFINE(HAVE_PTHREADS, 1, [Define if pthreads are available.])
+else
+  AC_MSG_ERROR([POSIX threads are required. On glibc they are part of libc.])
 fi
 AC_CHECK_FUNCS(pthread_cond_init)
 AC_CHECK_FUNCS(pthread_cancel pthread_testcancel)
@@ -456,13 +458,6 @@ if [[ "x$have_libvhd" = "xyes" ]]; then
 fi
 
 
-if [[ "x$HAVE_PTHREADS" = "xno" ]]; then
-  dnl Serial, ethernet and audio support needs pthreads
-  AC_MSG_WARN([You don't have pthreads, disabling serial, ethernet and audio support.])
-  SERIALSRC=../dummy/serial_dummy.cpp
-  ETHERSRC=../dummy/ether_dummy.cpp
-  AUDIOSRC=../dummy/audio_dummy.cpp
-fi
 SYSSRCS="$VIDEOSRCS $EXTFSSRC $SERIALSRC $ETHERSRC $SCSISRC $AUDIOSRC $SEMSRC $UISRCS $EXTRASYSSRCS"
 
 dnl Define a macro that translates a yesno-variable into a C macro definition
