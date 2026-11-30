@@ -28,8 +28,6 @@ using std::string;
 
 // Platform-specific preferences items
 prefs_desc platform_prefs_items[] = {
-	{"dsp", TYPE_STRING, false,            "audio output (dsp) device name"},
-	{"mixer", TYPE_STRING, false,          "audio mixer device name"},
 	{"idlewait", TYPE_BOOLEAN, false,      "sleep when idle"},
 #ifdef USE_SDL_VIDEO
 	{"sdlrender", TYPE_STRING, false,      "SDL_Renderer driver (\"auto\", \"software\" (may be faster), etc.)"},
@@ -318,21 +316,5 @@ void AddPlatformPrefsDefaults(void)
 	PrefsReplaceString("extfs", "/");
 	PrefsReplaceInt32("mousewheelmode", 1);
 	PrefsReplaceInt32("mousewheellines", 3);
-	if (access("/dev/sound/dsp", F_OK) == 0)
-	{
-		PrefsReplaceString("dsp", "/dev/sound/dsp");
-	}
-	else
-	{
-		PrefsReplaceString("dsp", "/dev/dsp");
-	}
-	if (access("/dev/sound/mixer", F_OK) == 0)
-	{
-		PrefsReplaceString("mixer", "/dev/sound/mixer");
-	}
-	else
-	{
-		PrefsReplaceString("mixer", "/dev/mixer");
-	}
 	PrefsAddBool("idlewait", true);
 }

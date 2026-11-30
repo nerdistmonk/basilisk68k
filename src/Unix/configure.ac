@@ -23,7 +23,6 @@ AC_ARG_ENABLE(vosf,          [  --enable-vosf           enable video on SEGV sig
 
 dnl SDL options.
 AC_ARG_ENABLE(sdl-static,    [  --enable-sdl-static     use SDL static libraries for linking [default=no]], [WANT_SDL_STATIC=$enableval], [WANT_SDL_STATIC=no])
-AC_ARG_ENABLE(sdl-audio,     [  --enable-sdl-audio      use SDL for audio [default=no]], [WANT_SDL_AUDIO=$enableval], [WANT_SDL_AUDIO=yes])
 AC_ARG_WITH(sdl1,            [],
   [AC_MSG_ERROR([SDL 1.x support was removed; SDL 3.x is the only supported version])], [])
 AC_ARG_WITH(sdl3,            [  --with-sdl3             use SDL 3.x [default=no]], [WANT_SDL_VERSION_MAJOR=3], [])
@@ -61,7 +60,6 @@ AC_ARG_ENABLE(addressing,
 ])
 
 dnl External packages.
-AC_ARG_WITH(esd,             [  --with-esd              support ESD for sound under Linux [default=yes]], [WANT_ESD=$withval], [WANT_ESD=yes])
 AC_ARG_WITH(gtk,            [  --with-gtk              use GTK 2 or 3 for user interface [default=any]],
   [case "$withval" in
    yes|true|any) WANT_GTK="any";;
@@ -199,10 +197,7 @@ AC_CHECK_LIB(m, cos)
 
 dnl Do we need SDL?
 WANT_SDL=yes
-SDL_SUPPORT="video"
-if [[ "x$WANT_SDL_AUDIO" = "xyes" ]]; then
-  SDL_SUPPORT="$SDL_SUPPORT audio"
-fi
+SDL_SUPPORT="video audio"
 if [[ "x$WANT_SDL" = "xyes" ]]; then
   WANT_SDL_VERSION_MAJOR=3
 
@@ -226,14 +221,9 @@ fi
 dnl BINCUE
 AS_IF([test  "x$with_bincue" = "xyes" ], [have_bincue=yes], [have_bincue=no])
 AS_IF([test  "x$have_bincue" = "xyes" ], [
-   if [[ "x$WANT_SDL_AUDIO" = "xyes" ]]; then
-       DEFINES="$DEFINES -DBINCUE"
-       CPPFLAGS="$CPPFLAGS -DBINCUE"
-       AC_SUBST(USE_BINCUE, yes)
-   else
-       AC_MSG_ERROR([You need SDL Audio to use BINCUE support.])
-       AC_SUBST(USE_BINCUE, no)
-   fi
+   DEFINES="$DEFINES -DBINCUE"
+   CPPFLAGS="$CPPFLAGS -DBINCUE"
+   AC_SUBST(USE_BINCUE, yes)
 ], [AC_SUBST(USE_BINCUE, no)])
 
 dnl LIBVHD
@@ -317,18 +307,6 @@ if [[ "$WANT_GTK" = "no" ]]; then
 fi
 AC_SUBST(STANDALONE_GUI, [$WANT_STANDALONE_GUI])
 
-dnl We use ESD if possible.
-if [[ "x$WANT_ESD" = "xyes" ]]; then
-  AM_PATH_ESD(0.2.8, [
-    AC_DEFINE(ENABLE_ESD, 1, [Define is using ESD.])
-    CFLAGS="$CFLAGS $ESD_CFLAGS"
-    CXXFLAGS="$CXXFLAGS $ESD_CFLAGS"
-    LIBS="$LIBS $ESD_LIBS"
-  ], [
-    AC_MSG_WARN([Could not find ESD, disabling ESD support.])
-    WANT_ESD=no
-  ])
-fi
 
 dnl We use 64-bit file size support if possible.
 AC_SYS_LARGEFILE
@@ -452,7 +430,7 @@ dnl Select system-dependant source files.
 SERIALSRC=serial_unix.cpp
 ETHERSRC=ether_unix.cpp
 SCSISRC=Linux/scsi_linux.cpp
-AUDIOSRC=audio_oss_esd.cpp
+AUDIOSRC=../SDL/audio_sdl3.cpp
 EXTFSSRC=extfs_unix.cpp
 EXTRASYSSRCS=
 
@@ -491,10 +469,7 @@ AC_DEFINE(USE_SDL_VIDEO, 1, [Define to enable SDL video graphics support])
 VIDEOSRCS="../SDL/video_sdl3.cpp"
 KEYCODES="../SDL/keycodes"
 EXTRASYSSRCS="$EXTRASYSSRCS ../dummy/clip_dummy.cpp"
-if [[ "x$WANT_SDL_AUDIO" = "xyes" ]]; then
-  AC_DEFINE(USE_SDL_AUDIO, 1, [Define to enable SDL audio support])
-  AUDIOSRC="../SDL/audio_sdl3.cpp"
-fi
+AC_DEFINE(USE_SDL_AUDIO, 1, [Define to enable SDL audio support])
 
 dnl BINCUE overrides
 
@@ -1289,7 +1264,6 @@ echo SDL major-version ...................... : $WANT_SDL_VERSION_MAJOR
 echo BINCUE support ......................... : $have_bincue
 echo LIBVHD support ......................... : $have_libvhd
 echo Enable video on SEGV signals ........... : $WANT_VOSF
-echo ESD sound support ...................... : $WANT_ESD
 echo GTK user interface ..................... : $WANT_GTK
 echo Use JIT compiler ....................... : $WANT_JIT
 echo Floating-Point emulation core .......... : $FPE_CORE

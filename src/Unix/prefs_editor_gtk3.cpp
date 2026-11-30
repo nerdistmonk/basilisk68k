@@ -130,7 +130,7 @@ const char *check_boxes[] = {
 	"jitlazyflush", "jit68k", "gfxaccel", "swap_opt_cmd", "scale_nearest", "scale_integer", NULL };
 const char *inv_check_boxes[] = { "nocdrom", "nosound", "nogui", NULL };
 const char *entries[] = {
-	"extfs", "dsp", "mixer", "keycodefile", "scsi0", "scsi1", "scsi2", "scsi3", "scsi4",
+	"extfs", "keycodefile", "scsi0", "scsi1", "scsi2", "scsi3", "scsi4",
 	"scsi5", "scsi6", "rom", "redir_lan_addr", NULL };
 const char *spin_buttons[] = { "mousewheellines", "udpport", "gdb-port", NULL };
 const char *id_combos[] = { "bootdriver", "frameskip", "modelid", NULL };
