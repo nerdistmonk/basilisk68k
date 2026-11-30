@@ -252,9 +252,9 @@ static inline void do_put_mem_word(uae_u16 *a, uae_u32 v) {uint8 *b = (uint8 *)a
 
 /* Intel x86 */
 static inline uae_u32 do_get_mem_long(uae_u32 *a) {uint32 retval; memcpy(&retval, a, 4); __asm__ ("bswap %0" : "=r" (retval) : "0" (retval) : "cc"); return retval;}
-static inline uae_u32 do_get_mem_word(uae_u16 *a) {uint32 retval; __asm__ ("movzwl %w1,%k0\n\tshll $16,%k0\n\tbswapl %k0\n" : "=&r" (retval) : "m" (*a) : "cc"); return retval;}
+static inline uae_u32 do_get_mem_word(uae_u16 *a) {uint32 retval; uae_u16 w; memcpy(&w, a, 2); retval = w; __asm__ ("shll $16,%0\n\tbswapl %0\n" : "+r" (retval) : : "cc"); return retval;}
 #define HAVE_GET_WORD_UNSWAPPED
-#define do_get_mem_word_unswapped(a) ((uae_u32)*((uae_u16 *)(a)))
+static inline uae_u32 do_get_mem_word_unswapped(void *a) {uae_u16 w; memcpy(&w, a, 2); return w;}
 static inline void do_put_mem_long(uae_u32 *a, uae_u32 v) {__asm__ ("bswap %0" : "=r" (v) : "0" (v) : "cc"); memcpy(a, &v, 4);}
 static inline void do_put_mem_word(uae_u16 *a, uae_u32 v) {uae_u16 w; __asm__ ("bswapl %0" : "=&r" (v) : "0" (v << 16) : "cc"); w = v; memcpy(a, &w, 2);}
 #define HAVE_OPTIMIZED_BYTESWAP_32
