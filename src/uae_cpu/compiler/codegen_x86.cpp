@@ -1832,17 +1832,7 @@ static __inline__ void raw_fp_init(void)
 
 static __inline__ void raw_fp_cleanup_drop(void)
 {
-#if 0
-    /* using FINIT instead of popping all the entries.
-       Seems to have side effects --- there is display corruption in
-       Quake when this is used */
-    if (live.tos>1) {
-	emit_byte(0x9b);
-	emit_byte(0xdb);
-	emit_byte(0xe3);
-	live.tos=-1;
-    }
-#endif
+    /* FINIT is not used here: it corrupts the display in Quake. */
     while (live.tos>=1) {
 	emit_byte(0xde);
 	emit_byte(0xd9);
