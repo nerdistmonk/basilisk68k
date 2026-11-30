@@ -487,24 +487,28 @@ AUDIOSRC=audio_oss_esd.cpp
 EXTFSSRC=extfs_unix.cpp
 EXTRASYSSRCS=
 
-dnl Is the slirp library supported? Its glue lives in ether_unix.cpp, which needs pthreads.
+dnl Is the slirp library supported? Its glue lives in ether_unix.cpp and slirp_glue.cpp,
+dnl which need pthreads. libslirp builds against libslirp/compat, not glib.
 case "$ac_cv_have_byte_bitfields" in
 yes|"guessing yes")
   if [[ "x$HAVE_PTHREADS" = "xyes" ]]; then
     CAN_SLIRP=yes
-    ETHERSRC=ether_unix.cpp
   fi
   ;;
 esac
 if [[ -n "$CAN_SLIRP" ]]; then
   AC_DEFINE(HAVE_SLIRP, 1, [Define if slirp library is supported])
+  ETHERSRC="ether_unix.cpp slirp_glue.cpp"
   SLIRP_SRCS="\
-    ../slirp/bootp.c     ../slirp/ip_output.c  ../slirp/tcp_input.c  \
-    ../slirp/cksum.c     ../slirp/mbuf.c       ../slirp/tcp_output.c \
-    ../slirp/debug.c     ../slirp/misc.c       ../slirp/tcp_subr.c   \
-    ../slirp/if.c        ../slirp/sbuf.c       ../slirp/tcp_timer.c  \
-    ../slirp/ip_icmp.c   ../slirp/slirp.c      ../slirp/tftp.c       \
-    ../slirp/ip_input.c  ../slirp/socket.c     ../slirp/udp.c"
+    ../libslirp/src/arp_table.c ../libslirp/src/bootp.c     ../libslirp/src/cksum.c     ../libslirp/src/dhcpv6.c \
+    ../libslirp/src/dnssearch.c ../libslirp/src/if.c        ../libslirp/src/ip6_icmp.c  ../libslirp/src/ip6_input.c \
+    ../libslirp/src/ip6_output.c ../libslirp/src/ip_icmp.c  ../libslirp/src/ip_input.c  ../libslirp/src/ip_output.c \
+    ../libslirp/src/mbuf.c      ../libslirp/src/misc.c      ../libslirp/src/ncsi.c      ../libslirp/src/ndp_table.c \
+    ../libslirp/src/sbuf.c      ../libslirp/src/slirp.c     ../libslirp/src/socket.c    ../libslirp/src/state.c \
+    ../libslirp/src/stream.c    ../libslirp/src/tcp_input.c ../libslirp/src/tcp_output.c ../libslirp/src/tcp_subr.c \
+    ../libslirp/src/tcp_timer.c ../libslirp/src/tftp.c      ../libslirp/src/udp.c       ../libslirp/src/udp6.c \
+    ../libslirp/src/util.c      ../libslirp/src/version.c   ../libslirp/src/vmstate.c \
+    ../libslirp/compat/glib-compat.c"
 fi
 AC_SUBST(SLIRP_SRCS)
 

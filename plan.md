@@ -95,7 +95,7 @@ These come from the user's instructions. Follow them in every session.
 These changes build but are not verified at runtime, or are not verified on this host:
 
 - sshpty: the `_getpty`, `/dev/ptc`, `_CRAY` and `HAVE_NEWS4` arms are removed. `openpty` is now required.
-- slirp: the `NEED_TYPEDEFS` and `DECLARE_IOVEC` blocks are removed. Checked by compilation only.
+- slirp: the bundled QEMU-era code is replaced by vendored libslirp 4.9.7 (`BasiliskII/src/libslirp/`) with a glib-free shim (`compat/glib-compat.c`). The glue is `Unix/slirp_glue.cpp`. Checked by a clean build (0 errors; libslirp adds no warnings), an ASan/UBSan harness run (0 failures), and an emulator smoke test (hostfwd accepts a TCP connect). Not verified: guest-side DHCP/TCP traffic from a System 7 image, and whether guest TCP ISNs depend on the shim's non-cryptographic RNG. `redir` listens on `127.0.0.1` only. The old code bound `0.0.0.0`, so this is a behavior change.
 - UAE cores: the MSVC, WIN32 and AMIGA removals are checked only by the build and generator diffs. `uae_cpu_2021` is selected only for ARM hosts (`BasiliskII/src/Unix/configure.ac:1161`), so it is not built on this x86_64 host.
 - sigsegv: the ia64, sparc, alpha, mips and hppa removals are checked only by compilation.
 - cxmon: `main.cpp` lost an `#include <stdlib.h>` that was not verified. cxmon is used only by `--enable-jit-debug` (`BasiliskII/src/Unix/configure.ac:208`), not by the default build.

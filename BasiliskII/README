@@ -283,7 +283,8 @@ ether <ethernet card description>
            # brctl addif bridge1 tun0
 
       3. Access the network through the user mode network stack.
-         (the code and this documentation come from QEMU)
+         (the networking code is libslirp 4.9.7, vendored in
+         src/libslirp under its BSD-3-Clause license)
 
          By setting the "ethernet card description" to "slirp",
          Basilisk II uses a completely user mode network stack (you
@@ -354,6 +355,9 @@ redir <port redirection description>
   on port 80, you can expose it as port 8000 with the line below:
 
   redir tcp:8000:10.0.2.15:80
+
+  The forwarded host port listens on the loopback address only
+  (127.0.0.1), so only programs on your computer can connect to it.
 
 rom <ROM file path>
 

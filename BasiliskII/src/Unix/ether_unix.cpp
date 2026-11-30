@@ -26,9 +26,6 @@
 #define USE_POLL 0
 #endif
 
-// Define to let the slirp library determine the right timeout for select()
-#define USE_SLIRP_TIMEOUT 1
-
 #ifdef HAVE_SYS_POLL_H
 #include <sys/poll.h>
 #endif
@@ -57,8 +54,8 @@
 #endif
 
 #ifdef HAVE_SLIRP
-#include "libslirp.h"
-#include "ctl.h"
+#include "slirp_glue.h"
+#include <arpa/inet.h>
 #endif
 
 #ifdef HAVE_LIBVDEPLUG
@@ -114,6 +111,10 @@ static pthread_t slirp_thread;				// Slirp reception thread
 static bool slirp_thread_active = false;	// Flag: Slirp reception threadinstalled
 static int slirp_output_fd = -1;			// fd of slirp output pipe
 static int slirp_input_fds[2] = { -1, -1 };	// fds of slirp input pipe
+#ifdef HAVE_SLIRP
+static uint8 slirp_rx_buf[16384];	// Output pipe data not yet split into frames
+static size_t slirp_rx_len = 0;		// Bytes in slirp_rx_buf
+#endif
 #ifdef HAVE_LIBVDEPLUG
 static VDECONN *vde_conn;
 #endif
@@ -130,8 +131,13 @@ static int16 ether_do_add_multicast(uint8 *addr);
 static int16 ether_do_del_multicast(uint8 *addr);
 static int16 ether_do_write(uint32 arg);
 static void ether_do_interrupt(void);
+static void slirp_close_pipes();
+#ifdef HAVE_SLIRP
+static void slirp_send_frame(const uint8 *packet, int len);
+static void slirp_read_frames(uint32 packet);
 static void slirp_add_redirs();
 static int slirp_add_redir(const char *redir_str);
+#endif
 
 /*
  *  Start packet reception thread
@@ -285,12 +291,6 @@ bool ether_init(void)
 #ifdef HAVE_SLIRP
 	// Initialize slirp library
 	if (net_if_type == NET_IF_SLIRP) {
-		if (slirp_init() < 0) {
-			sprintf(str, "%s", GetString(STR_SLIRP_NO_DNS_FOUND_WARN));
-			WarningAlert(str);
-			return false;
-		}
-
 		// Open slirp output pipe
 		int fds[2];
 		if (pipe(fds) < 0)
@@ -301,6 +301,20 @@ bool ether_init(void)
 		// Open slirp input pipe
 		if (pipe(slirp_input_fds) < 0)
 			return false;
+
+		std::vector<std::string> host_domains;
+		const char *domain;
+		for (int i = 0; (domain = PrefsFindString("host_domain", i)) != NULL; i++)
+			host_domains.push_back(domain);
+
+		if (!slirp_glue_init(slirp_output_fd, host_domains)) {
+			sprintf(str, "%s", GetString(STR_SLIRP_NO_DNS_FOUND_WARN));
+			WarningAlert(str);
+			slirp_close_pipes();
+			close(fd);
+			fd = -1;
+			return false;
+		}
 
 		// Set up port redirects
 		slirp_add_redirs();
@@ -437,22 +451,11 @@ bool ether_init(void)
 
 open_error:
 	stop_thread();
+	slirp_close_pipes();
 
 	if (fd > 0) {
 		close(fd);
 		fd = -1;
-	}
-	if (slirp_input_fds[0] >= 0) {
-		close(slirp_input_fds[0]);
-		slirp_input_fds[0] = -1;
-	}
-	if (slirp_input_fds[1] >= 0) {
-		close(slirp_input_fds[1]);
-		slirp_input_fds[1] = -1;
-	}
-	if (slirp_output_fd >= 0) {
-		close(slirp_output_fd);
-		slirp_output_fd = -1;
 	}
 	return false;
 }
@@ -480,15 +483,8 @@ void ether_exit(void)
 		close(fd);
 	fd = -1;
 
-	// Close slirp input buffer
-	if (slirp_input_fds[0] >= 0)
-		close(slirp_input_fds[0]);
-	if (slirp_input_fds[1] >= 0)
-		close(slirp_input_fds[1]);
-
-	// Close slirp output buffer
-	if (slirp_output_fd > 0)
-		close(slirp_output_fd);
+	// Close slirp pipes
+	slirp_close_pipes();
 
 #ifdef HAVE_LIBVDEPLUG
 	// Close vde_connection
@@ -683,9 +679,7 @@ static int16 ether_do_write(uint32 arg)
 	// Transmit packet
 #ifdef HAVE_SLIRP
 	if (net_if_type == NET_IF_SLIRP) {
-		const int slirp_input_fd = slirp_input_fds[1];
-		write(slirp_input_fd, &len, sizeof(len));
-		write(slirp_input_fd, packet, len);
+		slirp_send_frame(packet, len);
 		return noErr;
 	} else
 #endif
@@ -743,73 +737,81 @@ void ether_stop_udp_thread(void)
 
 
 /*
- *  SLIRP output buffer glue
+ *  SLIRP glue
  */
 
-#ifdef HAVE_SLIRP
-int slirp_can_output(void)
+// Shut down slirp and close its pipes
+static void slirp_close_pipes()
 {
-	return 1;
+#ifdef HAVE_SLIRP
+	slirp_glue_exit();
+#endif
+	if (slirp_input_fds[0] >= 0) {
+		close(slirp_input_fds[0]);
+		slirp_input_fds[0] = -1;
+	}
+	if (slirp_input_fds[1] >= 0) {
+		close(slirp_input_fds[1]);
+		slirp_input_fds[1] = -1;
+	}
+	if (slirp_output_fd >= 0) {
+		close(slirp_output_fd);
+		slirp_output_fd = -1;
+	}
 }
 
-void slirp_output(const uint8 *packet, int len)
+#ifdef HAVE_SLIRP
+// Records on the slirp pipes are a native-endian uint32 length followed by the frame.
+// A record is at most PIPE_BUF bytes, so one write() puts it on the pipe whole.
+static void slirp_send_frame(const uint8 *packet, int len)
 {
-	write(slirp_output_fd, packet, len);
+	if (len < SLIRP_FRAME_MIN || len > SLIRP_FRAME_MAX)
+		return;
+	uint8 rec[sizeof(uint32) + SLIRP_FRAME_MAX];
+	uint32 l = len;
+	memcpy(rec, &l, sizeof(l));
+	memcpy(rec + sizeof(l), packet, len);
+	// Any other error drops the frame, as a full NIC queue would.
+	ssize_t n;
+	do {
+		n = write(slirp_input_fds[1], rec, sizeof(l) + len);
+	} while (n < 0 && errno == EINTR);
+}
+
+// Pass the frames read from the slirp output pipe to the Ethernet driver
+static void slirp_read_frames(uint32 packet)
+{
+	if (fd < 0)
+		return;
+	ssize_t n;
+	while (slirp_rx_len < sizeof(slirp_rx_buf) &&
+	       (n = read(fd, slirp_rx_buf + slirp_rx_len, sizeof(slirp_rx_buf) - slirp_rx_len)) > 0)
+		slirp_rx_len += n;
+
+	size_t pos = 0;
+	while (slirp_rx_len - pos >= sizeof(uint32)) {
+		uint32 l;
+		memcpy(&l, slirp_rx_buf + pos, sizeof(l));
+		if (l < (uint32)SLIRP_FRAME_MIN || l > 1514) {
+			// Records cannot be resynchronized, so drop what is buffered
+			pos = slirp_rx_len;
+			break;
+		}
+		if (slirp_rx_len - pos - sizeof(l) < l)
+			break;
+		pos += sizeof(l);
+		memcpy(Mac2HostAddr(packet), slirp_rx_buf + pos, l);
+		pos += l;
+		ether_dispatch_packet(packet, l);
+	}
+	memmove(slirp_rx_buf, slirp_rx_buf + pos, slirp_rx_len - pos);
+	slirp_rx_len -= pos;
 }
 
 void *slirp_receive_func(void *arg)
 {
-	const int slirp_input_fd = slirp_input_fds[0];
-
-	for (;;) {
-		// Wait for packets to arrive
-		fd_set rfds, wfds, xfds;
-		int nfds;
-		struct timeval tv;
-
-		// ... in the input queue
-		FD_ZERO(&rfds);
-		FD_SET(slirp_input_fd, &rfds);
-		tv.tv_sec = 0;
-		tv.tv_usec = 0;
-		if (select(slirp_input_fd + 1, &rfds, NULL, NULL, &tv) > 0) {
-			int len;
-			read(slirp_input_fd, &len, sizeof(len));
-			uint8 packet[1516];
-			assert(len <= sizeof(packet));
-			read(slirp_input_fd, packet, len);
-			slirp_input(packet, len);
-		}
-
-		// ... in the output queue
-		nfds = -1;
-		FD_ZERO(&rfds);
-		FD_ZERO(&wfds);
-		FD_ZERO(&xfds);
-		int timeout = slirp_select_fill(&nfds, &rfds, &wfds, &xfds);
-#if ! USE_SLIRP_TIMEOUT
-		timeout = 10000;
-#endif
-		tv.tv_sec = 0;
-		tv.tv_usec = timeout;
-		if (select(nfds + 1, &rfds, &wfds, &xfds, &tv) >= 0)
-			slirp_select_poll(&rfds, &wfds, &xfds);
-
-#ifdef HAVE_PTHREAD_TESTCANCEL
-		// Explicit cancellation point if select() was not covered
-		pthread_testcancel();
-#endif
-	}
+	slirp_glue_run(slirp_input_fds[0]);
 	return NULL;
-}
-#else
-int slirp_can_output(void)
-{
-	return 0;
-}
-
-void slirp_output(const uint8 *packet, int len)
-{
 }
 #endif
 
@@ -888,6 +890,13 @@ void ether_do_interrupt(void)
 		ether_udp_read(packet, length, &from);
 	}
 
+#ifdef HAVE_SLIRP
+	if (net_if_type == NET_IF_SLIRP) {
+		slirp_read_frames(packet);
+		return;
+	}
+#endif
+
 	// Read packets from the Ethernet device
 	if (fd < 0)
 		return;
@@ -955,6 +964,7 @@ static int get_str_sep(char *buf, int buf_size, const char **pp, int sep)
 	return 0;
 }
 
+#ifdef HAVE_SLIRP
 // Set up port forwarding for slirp
 static void slirp_add_redirs()
 {
@@ -1003,7 +1013,7 @@ static int slirp_add_redir(const char *redir_str)
 	// 0.0.0.0 doesn't seem to work, so default to a client address
 	// if none is specified
 	if (buf[0] == '\0' ?
-			!inet_aton(CTL_LOCAL, &guest_addr) :
+			!inet_aton("10.0.2.15", &guest_addr) :
 			!inet_aton(buf, &guest_addr)) {
 		goto fail_syntax;
 	}
@@ -1013,7 +1023,7 @@ static int slirp_add_redir(const char *redir_str)
 		goto fail_syntax;
 	}
 
-	if (slirp_redir(is_udp, host_port, guest_addr, guest_port) < 0) {
+	if (!slirp_glue_add_hostfwd(is_udp, host_port, guest_addr.s_addr, guest_port)) {
 		sprintf(str, "could not set up host forwarding rule '%s'", redir_str);
 		WarningAlert(str);
 		return -1;
@@ -1025,3 +1035,4 @@ static int slirp_add_redir(const char *redir_str)
 	WarningAlert(str);
 	return -1;
 }
+#endif
