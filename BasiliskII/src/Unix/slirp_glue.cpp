@@ -283,7 +283,11 @@ bool answer_host_domain_query(const uint8_t *frame, size_t len)
 	hints.ai_family = AF_INET;
 	hints.ai_socktype = SOCK_STREAM;
 	struct addrinfo *res = nullptr;
-	if (getaddrinfo(name.c_str(), nullptr, &hints, &res) == 0) {
+	// The DNS name ends with a dot, but glibc's /etc/hosts lookup only matches without it.
+	std::string host = name;
+	if (!host.empty() && host.back() == '.')
+		host.pop_back();
+	if (getaddrinfo(host.c_str(), nullptr, &hints, &res) == 0) {
 		for (struct addrinfo *ai = res; ai; ai = ai->ai_next)
 			addrs.push_back(reinterpret_cast<const struct sockaddr_in *>(ai->ai_addr)->sin_addr.s_addr);
 		freeaddrinfo(res);
