@@ -226,19 +226,6 @@ static inline int testandset(volatile int *p)
 }
 #endif
 
-#ifdef __arm__
-#define HAVE_TEST_AND_SET 1
-static inline int testandset(volatile int *p)
-{
-	register unsigned int ret;
-	__asm__ __volatile__("swp %0, %1, [%2]"
-						 : "=r"(ret)
-						 : "0"(1), "r"(p));
-
-	return ret;
-}
-#endif
-
 #endif /* __GNUC__ */
 
 typedef volatile int spinlock_t;

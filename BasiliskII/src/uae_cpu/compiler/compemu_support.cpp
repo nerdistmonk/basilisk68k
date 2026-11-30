@@ -74,10 +74,6 @@
 #define DEBUG 0
 #include "debug.h"
 
-#ifdef ENABLE_MON
-#include "mon.h"
-#endif
-
 #define PROFILE_COMPILE_TIME		0
 #define PROFILE_UNTRANSLATED_INSNS	0
 
@@ -88,14 +84,6 @@
 #undef write_log
 #define write_log dummy_write_log
 static void dummy_write_log(const char *, ...) { }
-
-#if JIT_DEBUG
-#undef abort
-#define abort() do { \
-	fprintf(stderr, "Abort in file %s at line %d\n", __FILE__, __LINE__); \
-	exit(EXIT_FAILURE); \
-} while (0)
-#endif
 
 #if RECORD_REGISTER_USAGE
 static uint64 reg_count[16];
@@ -137,11 +125,6 @@ uae_u8* comp_pc_p;
 extern bool quit_program;
 
 // gb-- Extra data for Basilisk II/JIT
-#if JIT_DEBUG
-static bool		JITDebug			= false;	// Enable runtime disassemblers through mon?
-#else
-const bool		JITDebug			= false;	// Don't use JIT debug mode at all
-#endif
 #if USE_INLINING
 static bool		follow_const_jumps	= true;		// Flag: translation through constant jumps	
 #else
@@ -4970,12 +4953,6 @@ void compiler_init(void)
 	if (initialized)
 		return;
 
-#if JIT_DEBUG
-	// JIT debug mode ?
-	JITDebug = PrefsFindBool("jitdebug");
-#endif
-	write_log("<JIT compiler> : enable runtime disassemblers : %s\n", JITDebug ? "yes" : "no");
-	
 #ifdef USE_JIT_FPU
 	// Use JIT compiler for FPU instructions ?
 	avoid_fpu = !PrefsFindBool("jitfpu");
@@ -5101,6 +5078,12 @@ bool compiler_use_jit(void)
 	// Check for the "jit" prefs item
 	if (!PrefsFindBool("jit"))
 		return false;
+
+	// The gdb stub relies on the interpreter loop for breakpoints and single-stepping
+	if (PrefsFindInt32("gdb-port") != 0) {
+		write_log("<JIT compiler> : gdb stub is enabled, disabling JIT.\n");
+		return false;
+	}
 	
 	// Don't use JIT if translation cache size is less then MIN_CACHE_SIZE KB
 	if (PrefsFindInt32("jitcachesize") < MIN_CACHE_SIZE) {
@@ -6442,95 +6425,10 @@ int failure;
 #define TARGET_NATIVE	TARGET_X86_64
 #endif
 
-#ifdef ENABLE_MON
-static uae_u32 mon_read_byte_jit(uintptr addr)
-{
-	uae_u8 *m = (uae_u8 *)addr;
-	return (uintptr)(*m);
-}
- 
-static void mon_write_byte_jit(uintptr addr, uae_u32 b)
-{
-	uae_u8 *m = (uae_u8 *)addr;
-	*m = b;
-}
-#endif
-
-void disasm_block(int target, uint8 * start, size_t length)
-{
-	if (!JITDebug)
-		return;
-	
-#if defined(JIT_DEBUG) && defined(ENABLE_MON)
-	char disasm_str[200];
-	sprintf(disasm_str, "%s $%x $%x",
-			target == TARGET_M68K ? "d68" :
-			target == TARGET_X86 ? "d86" :
-			target == TARGET_X86_64 ? "d8664" :
-			target == TARGET_POWERPC ? "d" : "x",
-			start, start + length - 1);
-	
-	uae_u32 (*old_mon_read_byte)(uintptr) = mon_read_byte;
-	void (*old_mon_write_byte)(uintptr, uae_u32) = mon_write_byte;
-	
-	mon_read_byte = mon_read_byte_jit;
-	mon_write_byte = mon_write_byte_jit;
-	
-	const char *arg[5] = {"mon", "-m", "-r", disasm_str, NULL};
-	mon(4, arg);
-	
-	mon_read_byte = old_mon_read_byte;
-	mon_write_byte = old_mon_write_byte;
-#endif
-}
-
-#if JIT_DEBUG
-static void disasm_native_block(uint8 *start, size_t length)
-{
-	disasm_block(TARGET_NATIVE, start, length);
-}
-
-static void disasm_m68k_block(uint8 *start, size_t length)
-{
-	disasm_block(TARGET_M68K, start, length);
-}
-#endif
-
 #ifdef HAVE_GET_WORD_UNSWAPPED
 # define DO_GET_OPCODE(a) (do_get_mem_word_unswapped((uae_u16 *)(a)))
 #else
 # define DO_GET_OPCODE(a) (do_get_mem_word((uae_u16 *)(a)))
-#endif
-
-#if JIT_DEBUG
-static uae_u8 *last_regs_pc_p = 0;
-static uae_u8 *last_compiled_block_addr = 0;
-
-void compiler_dumpstate(void)
-{
-	if (!JITDebug)
-		return;
-	
-	write_log("### Host addresses\n");
-	write_log("MEM_BASE    : %x\n", MEMBaseDiff);
-	write_log("PC_P        : %p\n", &regs.pc_p);
-	write_log("SPCFLAGS    : %p\n", &regs.spcflags);
-	write_log("D0-D7       : %p-%p\n", &regs.regs[0], &regs.regs[7]);
-	write_log("A0-A7       : %p-%p\n", &regs.regs[8], &regs.regs[15]);
-	write_log("\n");
-	
-	write_log("### M68k processor state\n");
-	m68k_dumpstate(0);
-	write_log("\n");
-	
-	write_log("### Block in Mac address space\n");
-	write_log("M68K block   : %p\n",
-			  (void *)(uintptr)get_virtual_address(last_regs_pc_p));
-	write_log("Native block : %p (%d bytes)\n",
-			  (void *)(uintptr)get_virtual_address(last_compiled_block_addr),
-			  get_blockinfo_addr(last_regs_pc_p)->direct_handler_size);
-	write_log("\n");
-}
 #endif
 
 static void compile_block(cpu_history* pc_hist, int blocklen)
@@ -6539,9 +6437,6 @@ static void compile_block(cpu_history* pc_hist, int blocklen)
 #if PROFILE_COMPILE_TIME
 	compile_count++;
 	clock_t start_time = clock();
-#endif
-#if JIT_DEBUG
-	bool disasm_block = false;
 #endif
 	
 	/* OK, here we need to 'compile' a block */
@@ -6683,13 +6578,6 @@ static void compile_block(cpu_history* pc_hist, int blocklen)
 	    emit_byte(0);
 	    raw_call((uintptr)cpu_do_check_ticks);
 	    *branchadd=(uintptr)get_target()-((uintptr)branchadd+1);
-#endif
-
-#if JIT_DEBUG
-		if (JITDebug) {
-			raw_mov_l_mi((uintptr)&last_regs_pc_p,(uintptr)pc_hist[0].location);
-			raw_mov_l_mi((uintptr)&last_compiled_block_addr,current_block_start_target);
-		}
 #endif
 		
 	    for (i=0;i<blocklen &&
@@ -6947,21 +6835,6 @@ static void compile_block(cpu_history* pc_hist, int blocklen)
 #endif
 	
 	current_cache_size += get_target() - (uae_u8 *)current_compile_p;
-	
-#if JIT_DEBUG
-	if (JITDebug)
-		bi->direct_handler_size = get_target() - (uae_u8 *)current_block_start_target;
-	
-	if (JITDebug && disasm_block) {
-		uaecptr block_addr = start_pc + ((char *)pc_hist[0].location - (char *)start_pc_p);
-		D(bug("M68K block @ 0x%08x (%d insns)\n", block_addr, blocklen));
-		uae_u32 block_size = ((uae_u8 *)pc_hist[blocklen - 1].location - (uae_u8 *)pc_hist[0].location) + 1;
-		disasm_m68k_block((uae_u8 *)pc_hist[0].location, block_size);
-		D(bug("Compiled block @ 0x%08x\n", pc_hist[0].location));
-		disasm_native_block((uae_u8 *)current_block_start_target, bi->direct_handler_size);
-		getchar();
-	}
-#endif
 	
 	log_dump();
 	align_target(align_jumps);

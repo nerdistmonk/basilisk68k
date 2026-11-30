@@ -1,7 +1,7 @@
 /*
- *  main.cpp - Wrapper program for standalone cxmon
+ *  gdb_stub.h - GDB remote serial protocol stub (TCP, localhost)
  *
- *  cxmon (C) 1997-2004 Christian Bauer, Marc Hellwig
+ *  Basilisk II (C) 1997-2008 Christian Bauer
  *
  *  This program is free software; you can redistribute it and/or modify
  *  it under the terms of the GNU General Public License as published by
@@ -18,16 +18,13 @@
  *  Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
  */
 
-#include "sysdeps.h"
+#ifndef GDB_STUB_H
+#define GDB_STUB_H
 
-#include "mon.h"
+// Active only when the gdb-port preference (or --gdb-port) is non-zero
+void gdb_stub_start(void);			// Wait for gdb after m68k_reset(), CPU halted
+void gdb_stub_check(void);			// Called from m68k_do_specialties() when SPCFLAG_GDB is set
+void gdb_stub_poll_interrupt(void);	// Called from the STOP loop when SPCFLAG_GDB is set
+void gdb_stub_shutdown(void);		// Called from Exit680x0(), any thread, safe if never started
 
-// Main program
-int main(int argc, char **argv)
-{
-	// Execute mon
-	mon_init();
-	mon(argc, argv);
-	mon_exit();
-	return 0;
-}
+#endif

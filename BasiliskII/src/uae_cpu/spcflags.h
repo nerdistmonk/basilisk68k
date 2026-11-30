@@ -39,6 +39,8 @@ enum {
 	SPCFLAG_JIT_END_COMPILE		= 0,
 	SPCFLAG_JIT_EXEC_RETURN		= 0,
 #endif
+	/* Set by the gdb stub only while it has work (breakpoint, step, Ctrl-C) */
+	SPCFLAG_GDB					= 0x100,
 	
 	SPCFLAG_ALL					= SPCFLAG_STOP
 								| SPCFLAG_INT
@@ -48,6 +50,7 @@ enum {
 								| SPCFLAG_DOINT
 								| SPCFLAG_JIT_END_COMPILE
 								| SPCFLAG_JIT_EXEC_RETURN
+								| SPCFLAG_GDB
 								,
 	
 	SPCFLAG_ALL_BUT_EXEC_RETURN	= SPCFLAG_ALL & ~SPCFLAG_JIT_EXEC_RETURN

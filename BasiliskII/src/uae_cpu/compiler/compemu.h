@@ -36,11 +36,6 @@
 #error "Unsupported JIT compiler for this architecture"
 #endif
 
-#if JIT_DEBUG
-/* dump some information (m68k block, x86 block addresses) about the compiler state */
-extern void compiler_dumpstate(void);
-#endif
-
 /* Now that we do block chaining, and also have linked lists on each tag,
    TAGMASK can be much smaller and still do its job. Saves several megs
    of memory! */
@@ -580,11 +575,6 @@ typedef struct blockinfo_t {
     dependency  dep[2];  /* Holds things we depend on */
     dependency* deplist; /* List of things that depend on this */
     smallstate  env;
-	
-#if JIT_DEBUG
-	/* (gb) size of the compiled block (direct handler) */
-	uae_u32 direct_handler_size;
-#endif
 } blockinfo;
 
 #define BI_INVALID 0

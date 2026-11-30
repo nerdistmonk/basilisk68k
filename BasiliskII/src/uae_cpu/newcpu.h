@@ -31,12 +31,6 @@
 #include "readcpu.h"
 #include "spcflags.h"
 
-#if ENABLE_MON
-#include "mon.h"
-#include "mon_disass.h"
-#endif
-
-
 extern int areg_byteinc[];
 extern int imm8_table[];
 
@@ -191,42 +185,17 @@ static __inline__ uaecptr m68k_getpc (void)
 
 static __inline__ void m68k_setpc (uaecptr newpc)
 {
-#if ENABLE_MON
-	uae_u32 previous_pc = m68k_getpc();
-#endif
-
 #if REAL_ADDRESSING || DIRECT_ADDRESSING
 	regs.pc_p = get_real_address(newpc);
 #else
 	regs.pc_p = regs.pc_oldp = get_real_address(newpc);
 	regs.pc = newpc;
 #endif
-
-#if ENABLE_MON
-	if (IS_BREAK_POINT(newpc)) {
-		printf("Stopped at break point address: %08x. Last PC: %08x\n", newpc, previous_pc);
-		m68k_dumpstate(NULL);
-		const char *arg[4] = {"mon", "-m", "-r", NULL};
-		mon(3, arg);
-	}
-#endif // end of #if ENABLE_MON
 }
 
 static __inline__ void m68k_incpc (uae_s32 delta)
 {
-#if ENABLE_MON
-	uae_u32 previous_pc = m68k_getpc();
-#endif
 	regs.pc_p += (delta);
-#if ENABLE_MON
-	uaecptr next_pc = m68k_getpc();
-	if (IS_BREAK_POINT(next_pc)) {
-		printf("Stopped at break point address: %08x. Last PC: %08x\n", next_pc, previous_pc);
-		m68k_dumpstate(NULL);
-		const char *arg[4] = {"mon", "-m", "-r", NULL};
-		mon(3, arg);
-	}
-#endif // end of #if ENABLE_MON
 }
 
 /* These are only used by the 68020/68881 code, and therefore don't
@@ -305,7 +274,6 @@ extern void exit_m68k (void);
 extern void m68k_dumpstate (uaecptr *);
 extern void m68k_disasm (uaecptr, uaecptr *, int);
 extern void m68k_reset (void);
-extern void m68k_enter_debugger(void);
 extern int m68k_do_specialties(void);
 
 extern void mmu_op (uae_u32, uae_u16);

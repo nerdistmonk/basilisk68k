@@ -29,6 +29,7 @@
 #include "cpu_emulation.h"
 #include "main.h"
 #include "emul_op.h"
+#include "gdb_stub.h"
 
 extern int intlev(void);	// From baisilisk_glue.cpp
 
@@ -117,18 +118,8 @@ static void dump_log(void)
 #else
 		fprintf(f, " | ");
 #endif
-#if ENABLE_MON
-		disass_68k(f, pc);
-#endif
 	}
 	fclose(f);
-}
-#endif
-
-#if ENABLE_MON
-static void dump_regs(void)
-{
-	m68k_dumpstate(NULL);
 }
 #endif
 
@@ -1207,18 +1198,6 @@ void m68k_reset (void)
 	log_ptr = 0;
 	memset(log, 0, sizeof(log));
 #endif
-
-#if ENABLE_MON
-	static bool first_time = true;
-	if (first_time) {
-		first_time = false;
-		mon_add_command("regs", dump_regs, "regs                    Dump m68k emulator registers\n");
-#if FLIGHT_RECORDER
-		// Install "log" command in mon
-		mon_add_command("log", dump_log, "log                      Dump m68k emulation log\n");
-#endif
-	}
-#endif
 }
 
 void m68k_emulop_return(void)
@@ -1262,9 +1241,6 @@ void REGPARAM2 op_illg (uae_u32 opcode)
 	}
 
 	write_log ("Illegal instruction: %04x at %08x\n", opcode, pc);
-#if USE_JIT && JIT_DEBUG
-	compiler_dumpstate();
-#endif
 
 	Exception (4,0);
 	return;
@@ -1338,6 +1314,8 @@ int m68k_do_specialties (void)
 		Exception (9,last_trace_ad);
 	}
 	while (SPCFLAGS_TEST( SPCFLAG_STOP )) {
+		if (SPCFLAGS_TEST( SPCFLAG_GDB ))
+			gdb_stub_poll_interrupt();
 		if (SPCFLAGS_TEST( SPCFLAG_INT | SPCFLAG_DOINT )){
 			SPCFLAGS_CLEAR( SPCFLAG_INT | SPCFLAG_DOINT );
 			int intr = intlev ();
@@ -1363,6 +1341,8 @@ int m68k_do_specialties (void)
 		SPCFLAGS_CLEAR( SPCFLAG_INT );
 		SPCFLAGS_SET( SPCFLAG_DOINT );
 	}
+	if (SPCFLAGS_TEST( SPCFLAG_GDB ))
+		gdb_stub_check();
 	if (SPCFLAGS_TEST( SPCFLAG_BRK )) {
 		SPCFLAGS_CLEAR( SPCFLAG_BRK );
 		return 1;

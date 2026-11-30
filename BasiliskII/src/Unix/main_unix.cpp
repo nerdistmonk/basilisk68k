@@ -71,16 +71,8 @@ using std::string;
 #include "rpc.h"
 
 #if USE_JIT
-#ifdef UPDATE_UAE
-extern void (*flush_icache)(void); // from compemu_support.cpp
 extern bool UseJIT;
-#else
 extern void flush_icache_range(uint8 *start, uint32 size); // from compemu_support.cpp
-#endif
-#endif
-
-#ifdef ENABLE_MON
-# include "mon.h"
 #endif
 
 #define DEBUG 0
@@ -131,11 +123,6 @@ static struct sigaction timer_sa;	// sigaction used for timer
 static timer_t timer;				// 60Hz timer
 #endif
 #endif // !HAVE_PTHREADS
-
-#ifdef ENABLE_MON
-static struct sigaction sigint_sa;	// sigaction for SIGINT handler
-static void sigint_handler(...);
-#endif
 
 #if REAL_ADDRESSING
 static bool lm_area_mapped = false;	// Flag: Low Memory area mmap()ped
@@ -225,22 +212,9 @@ static void sigsegv_dump_state(sigsegv_info_t *sip)
 		fprintf(stderr, " [IP=%p]", fault_instruction);
 	fprintf(stderr, "\n");
 	uaecptr nextpc;
-#ifdef UPDATE_UAE
-	extern void m68k_dumpstate(FILE *, uaecptr *nextpc);
-	m68k_dumpstate(stderr, &nextpc);
-#else
 	extern void m68k_dumpstate(uaecptr *nextpc);
 	m68k_dumpstate(&nextpc);
-#endif
-#if USE_JIT && JIT_DEBUG
-	extern void compiler_dumpstate(void);
-	compiler_dumpstate();
-#endif
 	VideoQuitFullScreen();
-#ifdef ENABLE_MON
-	const char *arg[4] = {"mon", "-m", "-r", NULL};
-	mon(3, arg);
-#endif
 	QuitEmulator();
 }
 
@@ -328,7 +302,6 @@ static void usage(const char *prg_name)
 		"\nUnix options:\n"
 		"  --config FILE\n    read/write configuration from/to FILE\n"
 		"  --break ADDRESS\n    set ROM breakpoint in hexadecimal\n"
-		"  --loadbreak FILE\n    load breakpoint from FILE\n"
 		"  --rominfo\n    dump ROM information\n", prg_name
 	);
 	LoadPrefs(NULL); // read the prefs file so PrefsPrintUsage() will print the correct default values
@@ -402,12 +375,6 @@ int main(int argc, char **argv)
 				ss >> ROMBreakpoint;
 				argv[i] = NULL;
 			}
-#ifdef ENABLE_MON
-		} else if (strcmp(argv[i], "--loadbreak") == 0) {
-			argv[i++] = NULL;
-			if (i < argc)
-				mon_load_break_point(argv[i]);
-#endif
 		} else if (strcmp(argv[i], "--config") == 0) {
 			argv[i++] = NULL;
 			if (i < argc) {
@@ -496,7 +463,7 @@ int main(int argc, char **argv)
 	atexit(SDL_Quit);
 
 	// SDL's handlers only post a quit event the emulator never services,
-	// so restore default handling. ENABLE_MON reinstalls its SIGINT handler later.
+	// so restore default handling.
 	signal(SIGINT, SIG_DFL);
 	signal(SIGTERM, SIG_DFL);
 
@@ -657,14 +624,6 @@ int main(int argc, char **argv)
 
 	D(bug("Mac RAM starts at %p (%08x)\n", RAMBaseHost, RAMBaseMac));
 	D(bug("Mac ROM starts at %p (%08x)\n", ROMBaseHost, ROMBaseMac));
-
-#ifdef ENABLE_MON
-	// Setup SIGINT handler to enter mon
-	sigemptyset(&sigint_sa.sa_mask);
-	sigint_sa.sa_handler = (void (*)(int))sigint_handler;
-	sigint_sa.sa_flags = 0;
-	sigaction(SIGINT, &sigint_sa, NULL);
-#endif
 
 #ifndef USE_CPU_EMUL_SERVICES
 #if defined(HAVE_PTHREADS)
@@ -844,36 +803,9 @@ void FlushCodeCache(void *start, uint32 size)
 {
 #if USE_JIT
     if (UseJIT)
-#ifdef UPDATE_UAE
-		flush_icache();
-#else
-		flush_icache_range((uint8 *)start, size);
-#endif
+	flush_icache_range((uint8 *)start, size);
 #endif
 }
-
-
-/*
- *  SIGINT handler, enters mon
- */
-
-#ifdef ENABLE_MON
-static void sigint_handler(...)
-{
-	uaecptr nextpc;
-#ifdef UPDATE_UAE
-	extern void m68k_dumpstate(FILE *, uaecptr *nextpc);
-	m68k_dumpstate(stderr, &nextpc);
-#else
-	extern void m68k_dumpstate(uaecptr *nextpc);
-	m68k_dumpstate(&nextpc);
-#endif
-	VideoQuitFullScreen();
-	const char *arg[4] = {"mon", "-m", "-r", NULL};
-	mon(3, arg);
-	QuitEmulator();
-}
-#endif
 
 
 #ifdef HAVE_PTHREADS

@@ -24,7 +24,8 @@
 #include "main.h"
 #include "prefs.h"
 #include "emul_op.h"
-#include "rom_patches.h"
+#include "gdb_stub.h"
+
 #include "timer.h"
 #include "m68k.h"
 #include "memory.h"
@@ -112,6 +113,7 @@ bool Init680x0(void)
 
 void Exit680x0(void)
 {
+	gdb_stub_shutdown();
 #if USE_JIT
     if (UseJIT)
 	compiler_exit();
@@ -138,6 +140,7 @@ void InitFrameBufferMapping(void)
 void Start680x0(void)
 {
 	m68k_reset();
+	gdb_stub_start();
 #if USE_JIT
     if (UseJIT)
 	m68k_compile_execute();

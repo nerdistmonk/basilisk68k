@@ -337,6 +337,31 @@ redir_lan_addr <IP address>
   default is 0.0.0.0. If the address is invalid or can't be bound, the port
   forwards are not set up.
 
+gdb-port <TCP port number>
+
+  Setting this to a non-zero port starts a GDB remote stub on 127.0.0.1 at
+  that port. The same setting is in the Ports pane of the preferences editor
+  as "GDB stub port". Basilisk II waits for GDB to connect, then halts at
+  reset. JIT is turned off while the stub is enabled, and the stub is supported
+  only with the x86_64 uae_cpu interpreter. The default is 0 (disabled).
+
+  Connect with:
+
+    gdb-multiarch -ex 'set architecture m68k' -ex 'set endian big' \
+      -ex 'target remote 127.0.0.1:1234'
+
+  "set endian big" is required. gdb defaults m68k to little endian on this
+  host and shows the registers byte-swapped without it.
+
+  Supported: register and memory reads and writes, software breakpoints (Z0),
+  step, continue, Ctrl-C (also while the CPU is in STOP), and "kill", which
+  quits the emulator. Disconnecting while halted resumes the emulator and
+  disables the stub. Limits: "P" (single register write) is unsupported, so
+  gdb falls back to "G". Hardware breakpoints and watchpoints are not
+  supported. A breakpoint at the reset PC does not fire before the first
+  instruction, so use "stepi" there. Stepping over STOP blocks until the next
+  interrupt. The window is not updated while halted.
+
 rom <ROM file path>
 
   This item specifies the file name of the Mac ROM file to be used by
@@ -485,11 +510,6 @@ sequences, thus providing faster emulation speeds.
     cache. This is always recommended as it usually makes the system
     more responsive and faster, especially while running MacOS
     8.X. Default value is "true".
-
-  jitdebug <"true" or "false">
-
-    Set this to "true" to enable the JIT debugger. This requires a
-    build of Basilisk II with the cxmon debugger. Default is "false".
 
 
 Usage

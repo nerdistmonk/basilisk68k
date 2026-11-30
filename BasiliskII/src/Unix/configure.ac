@@ -30,7 +30,6 @@ AC_ARG_WITH(sdl3,            [  --with-sdl3             use SDL 3.x [default=no]
 
 dnl JIT compiler options.
 AC_ARG_ENABLE(jit-compiler,  [  --enable-jit-compiler   enable JIT compiler [default=yes]], [WANT_JIT=$enableval], [WANT_JIT=yes])
-AC_ARG_ENABLE(jit-debug,     [  --enable-jit-debug      activate native code disassemblers [default=no]], [WANT_JIT_DEBUG=$enableval], [WANT_JIT_DEBUG=no])
 
 dnl FPU emulation core.
 AC_ARG_ENABLE(fpe,
@@ -71,7 +70,6 @@ AC_ARG_WITH(gtk,            [  --with-gtk              use GTK 2 or 3 for user i
    *)      	 WANT_GTK="no";;
    esac],
   [WANT_GTK="any"])
-AC_ARG_WITH(mon,             [  --with-mon              use mon as debugger [default=no]], [WANT_MON=$withval], [WANT_MON=no])
 
 AC_ARG_WITH(bincue,   
   AS_HELP_STRING([--with-bincue], [Allow cdrom image files in bin/cue mode]))
@@ -192,30 +190,6 @@ AC_PROG_CXX
 AC_PROG_MAKE_SET
 AC_PROG_INSTALL
 AC_PROG_EGREP
-
-dnl We use mon if possible.
-MONSRCS=
-if [[ "x$WANT_MON" = "xyes" ]]; then
-  AC_MSG_CHECKING(for mon)
-  mon_srcdir=../../../cxmon/src
-  if grep mon_init $mon_srcdir/mon.h >/dev/null 2>/dev/null; then
-    AC_MSG_RESULT(yes)
-    AC_DEFINE(ENABLE_MON, 1, [Define if using "mon".])
-    MONSRCS="$mon_srcdir/mon.cpp $mon_srcdir/mon_6502.cpp $mon_srcdir/mon_z80.cpp $mon_srcdir/mon_cmd.cpp $mon_srcdir/mon_disass.cpp $mon_srcdir/mon_ppc.cpp $mon_srcdir/mon_lowmem.cpp $mon_srcdir/disass/floatformat.c $mon_srcdir/disass/i386-dis.c $mon_srcdir/disass/m68k-dis.c $mon_srcdir/disass/m68k-opc.c"
-    CXXFLAGS="$CXXFLAGS -I$mon_srcdir -I$mon_srcdir/disass"
-    AC_CHECK_LIB(ncurses, tgetent, ,
-      [AC_CHECK_LIB(termcap, tgetent, ,
-        [AC_CHECK_LIB(termlib, tgetent, ,
-          [AC_CHECK_LIB(terminfo, tgetent, ,
-            [AC_CHECK_LIB(Hcurses, tgetent, ,
-              [AC_CHECK_LIB(curses, tgetent)])])])])])
-    AC_CHECK_LIB(readline, readline)
-  else
-    AC_MSG_RESULT(no)
-    AC_MSG_WARN([Could not find mon, ignoring --with-mon.])
-    WANT_MON=no
-  fi
-fi
 
 dnl Checks for libraries.
 AC_CHECK_LIB(posix4, sem_init)
@@ -542,7 +516,7 @@ if [[ "x$HAVE_PTHREADS" = "xno" ]]; then
   ETHERSRC=../dummy/ether_dummy.cpp
   AUDIOSRC=../dummy/audio_dummy.cpp
 fi
-SYSSRCS="$VIDEOSRCS $EXTFSSRC $SERIALSRC $ETHERSRC $SCSISRC $AUDIOSRC $SEMSRC $UISRCS $MONSRCS $EXTRASYSSRCS"
+SYSSRCS="$VIDEOSRCS $EXTFSSRC $SERIALSRC $ETHERSRC $SCSISRC $AUDIOSRC $SEMSRC $UISRCS $EXTRASYSSRCS"
 
 dnl Define a macro that translates a yesno-variable into a C macro definition
 dnl to be put into the config.h file
@@ -857,10 +831,6 @@ AC_CACHE_CHECK([whether we can skip instruction in SIGSEGV handler],
   ]
 )
 
-if [[ "$target_cpu" = "arm" -o "$target_cpu" = "aarch64" ]]; then
-  ac_cv_have_skip_instruction=yes
-fi
-
 AC_TRANSLATE_DEFINE(HAVE_SIGSEGV_SKIP_INSTRUCTION, "$ac_cv_have_skip_instruction",
   [Define if we can ignore the fault (instruction skipping in SIGSEGV handler).])
 
@@ -1074,26 +1044,13 @@ elif [[ "x$HAVE_GCC30" = "xyes" -a "x$HAVE_X86_64" = "xyes" ]]; then
   fi
 fi
 
-if [[ "$target_cpu" = "arm" -o "$target_cpu" = "aarch64" ]]; then
-  UAE_PATH="../uae_cpu_2021"
-else
-  UAE_PATH="../uae_cpu"
-fi
+UAE_PATH="../uae_cpu"
 
 dnl Enable JIT compiler, if possible.
 if [[ "x$WANT_JIT" = "xyes" -a "x$CAN_JIT" = "xyes" ]]; then
   JITSRCS="$JITSRCS $UAE_PATH/compiler/compemu_support.cpp $UAE_PATH/compiler/compemu_fpp.cpp compstbl.o cpustbl_nf.o"
   DEFINES="$DEFINES -DUSE_JIT -DUSE_JIT_FPU"
   
-  if [[ "x$WANT_JIT_DEBUG" = "xyes" ]]; then
-    if [[ "x$WANT_MON" = "xyes" ]]; then
-      DEFINES="$DEFINES -DJIT_DEBUG=1"
-    else
-      AC_MSG_WARN([cxmon not found, ignoring --enable-jit-debug])
-      WANT_JIT_DEBUG=no
-    fi
-  fi
-
   dnl IEEE core is the only FPU emulator to use with the JIT compiler
   case $FPE_CORE_TEST_ORDER in
   ieee*) ;;
@@ -1102,7 +1059,6 @@ if [[ "x$WANT_JIT" = "xyes" -a "x$CAN_JIT" = "xyes" ]]; then
   FPE_CORE_TEST_ORDER="ieee"
 else
   WANT_JIT=no
-  WANT_JIT_DEBUG=no
   JITSRCS=""
 fi
 
@@ -1264,16 +1220,9 @@ for fpe in $FPE_CORE_TEST_ORDER; do
   ieee)
     case $ac_cv_c_float_format in
     IEEE*)
-      if [[ "$target_cpu" = "arm" -o "$target_cpu" = "aarch64" ]]; then
-        FPE_CORE="IEEE fpu core (MPFR)"
-        DEFINES="$DEFINES -DFPU_MPFR"
-        FPUSRCS="$UAE_PATH/fpu/fpu_mpfr.cpp"
-	    LIBS="$LIBS -lmpfr -lgmp"
-	  else
-        FPE_CORE="IEEE fpu core"
-        DEFINES="$DEFINES -DFPU_IEEE"
-        FPUSRCS="$UAE_PATH/fpu/fpu_ieee.cpp"
-	  fi
+      FPE_CORE="IEEE fpu core"
+      DEFINES="$DEFINES -DFPU_IEEE"
+      FPUSRCS="$UAE_PATH/fpu/fpu_ieee.cpp"
       dnl Math functions not mandated by C99 standard
       AC_CHECK_FUNCS(isnanl isinfl)
       dnl Math functions required by C99 standard, but probably not
@@ -1317,10 +1266,6 @@ AC_CHECK_FUNCS(isnan isinf finite isnormal signbit)
 dnl UAE CPU sources.
 CPUINCLUDES="-I$UAE_PATH"
 CPUSRCS="$UAE_PATH/basilisk_glue.cpp $UAE_PATH/memory.cpp $UAE_PATH/newcpu.cpp $UAE_PATH/readcpu.cpp $FPUSRCS cpustbl.cpp cpudefs.cpp $CPUSRCS $JITSRCS"
-if [[ "$target_cpu" = "arm" -o "$target_cpu" = "aarch64" ]]; then
-  CPUSRCS="$CPUSRCS cpufunctbl.cpp"
-	DEFINES="$DEFINES -DUPDATE_UAE"
-fi
 
 CFLAGS="$CFLAGS -fwrapv"
 CXXFLAGS="$CXXFLAGS -fwrapv"
@@ -1346,9 +1291,7 @@ echo LIBVHD support ......................... : $have_libvhd
 echo Enable video on SEGV signals ........... : $WANT_VOSF
 echo ESD sound support ...................... : $WANT_ESD
 echo GTK user interface ..................... : $WANT_GTK
-echo mon debugger support ................... : $WANT_MON
 echo Use JIT compiler ....................... : $WANT_JIT
-echo JIT debug mode ......................... : $WANT_JIT_DEBUG
 echo Floating-Point emulation core .......... : $FPE_CORE
 echo Assembly optimizations ................. : $ASM_OPTIMIZATIONS
 echo Addressing mode ........................ : $ADDRESSING_MODE

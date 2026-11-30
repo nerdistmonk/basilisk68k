@@ -51,6 +51,7 @@ prefs_desc common_prefs_items[] = {
 	{"redir", TYPE_STRING, true,      "port forwarding for slirp"},
 	{"redir_lan", TYPE_BOOLEAN, false, "bind slirp port forwards to redir_lan_addr instead of the loopback address"},
 	{"redir_lan_addr", TYPE_STRING, false, "host address for slirp port forwards when redir_lan is set"},
+	{"gdb-port", TYPE_INT32, false,   "TCP port for the gdb remote stub on 127.0.0.1 (0 = off)"},
 	{"rom", TYPE_STRING, false,       "path of ROM file"},
 	{"bootdrive", TYPE_INT32, false,  "boot drive number"},
 	{"bootdriver", TYPE_INT32, false, "boot driver number"},
@@ -65,7 +66,6 @@ prefs_desc common_prefs_items[] = {
 	{"nogui", TYPE_BOOLEAN, false,    "disable GUI"},
 	{"jit", TYPE_BOOLEAN, false,         "enable JIT compiler"},
 	{"jitfpu", TYPE_BOOLEAN, false,      "enable JIT compilation of FPU instructions"},
-	{"jitdebug", TYPE_BOOLEAN, false,    "enable JIT debugger (requires mon builtin)"},
 	{"jitcachesize", TYPE_INT32, false,  "translation cache size in KB"},
 	{"jitlazyflush", TYPE_BOOLEAN, false, "enable lazy invalidation of translation cache"},
 	{"jitinline", TYPE_BOOLEAN, false,   "enable translation through constant jumps"},
@@ -107,6 +107,7 @@ void AddPrefsDefaults(void)
 	PrefsAddBool("udpappletalkonly", false);
 	PrefsAddBool("redir_lan", false);
 	PrefsAddString("redir_lan_addr", "0.0.0.0");
+	PrefsAddInt32("gdb-port", 0);
 	PrefsAddInt32("bootdriver", 0);
 	PrefsAddInt32("bootdrive", 0);
 	PrefsAddInt32("ramsize", 8 * 1024 * 1024);
@@ -124,7 +125,6 @@ void AddPrefsDefaults(void)
 	// JIT compiler specific options
 //	PrefsAddBool("jit", true);
 	PrefsAddBool("jitfpu", true);
-	PrefsAddBool("jitdebug", false);
 	PrefsAddInt32("jitcachesize", 8192);
 	PrefsAddBool("jitlazyflush", true);
 	PrefsAddBool("jitinline", true);
