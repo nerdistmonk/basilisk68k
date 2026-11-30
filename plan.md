@@ -50,10 +50,11 @@ Each needs the user's answer. Ask one at a time, recommended option first.
 
 Open verification, no decision needed:
 - `--enable-vosf` (video on SEGV signals, SDL3 backend only, off by default) builds but was not run. Decision: keep as an opt-in, unverified option.
-- slirp: the user reports guest internet access works on the latest build (see User report), so guest DHCP and TCP are verified by the user. Unknown whether guest TCP ISNs depend on the shim's non-cryptographic RNG.
+- slirp: the user reports guest internet access works on the latest build (see User report), so guest DHCP and TCP are verified by the user.
 - Accessor speed after `9f4f4f88` was never measured.
 
 Recorded limits, left as they are by user choice (details in `unimplemented.md`, emulator and GDB sections):
+- Guest TCP ISNs are predictable. libslirp uses a counter (`src/libslirp/src/tcp_subr.c:50`, marked `/* wrong */`), not an RNG, and the shim has no RNG. Left as vendored, by the user's choice.
 - Sony and Disk warnings `SonyStatus(43)`, `SonyControl(100)` and `DiskControl(100)`. The codes are unknown (`src/sony.cpp:471-472,537-538`, `src/disk.cpp:434-435`).
 - gdb: Z2–Z4 watchpoints are not implemented. STOP blocks until an interrupt. The window is not pumped while halted. The SIGSEGV path calls `gdb_stub_shutdown` from a signal handler (accepted risk; a lock-window self-deadlock is not ruled out).
 
