@@ -114,6 +114,7 @@ bool TwentyFourBitAddressing;
 // Global variables
 static uint8 last_xpram[XPRAM_SIZE];				// Buffer for monitoring XPRAM changes
 
+static int quit_status = 0;
 static int use_gui = -1;   							// Override prefs and show gui
 
 #ifdef HAVE_PTHREADS
@@ -626,18 +627,21 @@ int main(int argc, char **argv)
 	int rom_fd = rom_path ? open(rom_path, O_RDONLY) : open_default_rom();
 	if (rom_fd < 0) {
 		ErrorAlert(STR_NO_ROM_FILE_ERR);
+		quit_status = 1;
 		QuitEmulator();
 	}
 	printf("%s", GetString(STR_READING_ROM_FILE));
 	ROMSize = lseek(rom_fd, 0, SEEK_END);
 	if (ROMSize != 64*1024 && ROMSize != 128*1024 && ROMSize != 256*1024 && ROMSize != 512*1024 && ROMSize != 1024*1024) {
 		ErrorAlert(STR_ROM_SIZE_ERR);
+		quit_status = 1;
 		close(rom_fd);
 		QuitEmulator();
 	}
 	lseek(rom_fd, 0, SEEK_SET);
 	if (read(rom_fd, ROMBaseHost, ROMSize) != (ssize_t)ROMSize) {
 		ErrorAlert(STR_ROM_FILE_READ_ERR);
+		quit_status = 1;
 		close(rom_fd);
 		QuitEmulator();
 	}
@@ -815,7 +819,7 @@ void QuitEmulator(void)
 			rpc_method_wait_for_reply(gui_connection, RPC_TYPE_INVALID);
 	}
 
-	exit(0);
+	exit(quit_status);
 }
 
 
@@ -1102,11 +1106,13 @@ void ErrorAlert(const char *text)
 			return;
 	}
 #ifdef ENABLE_GTK
-	VideoQuitFullScreen();
-	display_alert(STR_ERROR_ALERT_TITLE, STR_GUI_ERROR_PREFIX, STR_QUIT_BUTTON, text);
-#else
-	printf(GetString(STR_SHELL_ERROR_PREFIX), text);
+	if (use_gui) {
+		VideoQuitFullScreen();
+		display_alert(STR_ERROR_ALERT_TITLE, STR_GUI_ERROR_PREFIX, STR_QUIT_BUTTON, text);
+		return;
+	}
 #endif
+	printf(GetString(STR_SHELL_ERROR_PREFIX), text);
 }
 
 
