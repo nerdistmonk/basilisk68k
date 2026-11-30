@@ -404,7 +404,7 @@ static void run_emulator()
 	SavePrefs();
 	gtk_widget_destroy(win);
 }
-extern int open_default_rom(void);	// from main_unix.cpp
+extern int open_default_rom(void);	// from prefs_unix.cpp
 
 // "Start" button clicked
 static void cb_start (GSimpleAction *action, GVariant *parameter, gpointer user_data)
@@ -1463,6 +1463,9 @@ int main (int argc, char *argv[])
 	PrefsInit(0, argc, argv);
 	// GTK must be initialised before any widget is created
 	gtk_init(&argc, &argv);
+	// Register the application so PrefsEditor() gets its menus and single-instance check
+	GtkApplication *app = gtk_application_new(GetString(STR_APP_ID), G_APPLICATION_DEFAULT_FLAGS);
+	g_application_register(G_APPLICATION(app), NULL, NULL);
 	// Show preferences editor
 	bool start = PrefsEditor();
 

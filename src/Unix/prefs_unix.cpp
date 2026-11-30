@@ -21,6 +21,9 @@
 #include "sysdeps.h"
 #include <sys/stat.h>
 #include <errno.h>
+#include <fcntl.h>
+#include <limits.h>
+#include <unistd.h>
 #include <string>
 using std::string;
 
@@ -243,4 +246,24 @@ void AddPlatformPrefsDefaults(void)
 	PrefsReplaceInt32("mousewheelmode", 1);
 	PrefsReplaceInt32("mousewheellines", 3);
 	PrefsAddBool("idlewait", true);
+}
+
+extern const char ROM_FILE_NAME[] = "ROM";
+
+// Open the default ROM file from the launch directory, then from the executable's directory
+int open_default_rom(void)
+{
+	int fd = open(ROM_FILE_NAME, O_RDONLY);
+	if (fd >= 0)
+		return fd;
+
+	char exe_path[PATH_MAX];
+	ssize_t len = readlink("/proc/self/exe", exe_path, sizeof(exe_path) - 1);
+	if (len <= 0)
+		return -1;
+	exe_path[len] = 0;
+	std::string exe_rom(exe_path);
+	exe_rom.erase(exe_rom.rfind('/') + 1);
+	exe_rom += ROM_FILE_NAME;
+	return open(exe_rom.c_str(), O_RDONLY);
 }
