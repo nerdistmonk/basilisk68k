@@ -4,7 +4,8 @@ BasiliskII (68k) is the only emulator in this repo. It is Linux-only, built with
 
 ## Status
 
-- `master` is at `17522d52`, pushed. This `plan.md` rewrite is uncommitted. Commit only on instruction.
+- `master` is at `934a2c4c`, pushed. Commit only on instruction.
+- Recent commits: `672506dc` (credits.md), `e3699cea` (36 build warnings fixed), `934a2c4c` (ROM lookup falls back to the executable's directory).
 - Done: step 1 (`25aca163`). Step 7 (`7f5b16f5`) went ahead before steps 5 and 6, at the user's direction.
 - In progress: step 6, the SDL3 backend. System 7 boots under Xvfb with audio off.
 - Not verified: step 5, GTK3 parity.
@@ -26,8 +27,7 @@ Session checkpoints are in `/root/.copilot/session-state/8841f8c062c34eb1ac7654b
 Each needs the user's answer. Ask one at a time, recommended option first.
 
 1. **Step 3 (CMake) scope** for the merged tree. The step text was written before the merge, so set the scope first.
-2. **ROM lookup.** The ROM opens from the current directory (`src/Unix/main_unix.cpp:601`, no `chdir`), and the docs say so. Also searching the executable's directory is a behaviour change.
-3. **Missing ROM.** `ErrorAlert` (`src/Unix/main_unix.cpp:1072`) shows a modal dialog in GTK builds, so a headless run appears to hang. Keep the dialog, or print and exit? Not re-tested.
+2. **Missing ROM.** `ErrorAlert` (`src/Unix/main_unix.cpp:1097`) shows a modal dialog in GTK builds, so a headless run appears to hang. Keep the dialog, or print and exit? Not re-tested.
 4. **Small fixes**, none made yet:
    - `--help` labels `--break` as `ADDRESS` (`src/Unix/main_unix.cpp:304`). It is a ROM offset (`src/rom_patches.cpp:46`).
    - `--help` `[default=...]` shows the loaded prefs value, not the compiled default (`src/prefs.cpp:166-180`).
@@ -90,6 +90,7 @@ These are the user's decisions. Do not reverse them without asking.
 - **Video depth.** `VIDEO_DRV_DEPTH` uses only `SDL_GetPixelFormatDetails`. The `SDL_VERSION_ATLEAST` SDL1/SDL2 branch in `video_vosf.h` is removed.
 - **Phase 2.** The config GUI targets SDL3, not Qt6.
 - **Layout.** `BasiliskII/` was flattened into the root (`f53a9e6a`). The local directory is `basilisk68k`.
+- **ROM lookup.** With no `rom` line, the ROM is read from the launch directory, then from the executable's directory (`open_default_rom()`, `src/Unix/main_unix.cpp:88`). An explicit `rom` path never falls back. The GUI Start check uses the same lookup (`cb_start`, `src/Unix/prefs_editor_gtk3.cpp:423`). Done in `934a2c4c`.
 
 ## Working rules
 
@@ -128,7 +129,7 @@ These come from the user's instructions. Follow them in every session.
 "Runtime" means run under Xvfb as `macemutest`. "Build" means compile-only.
 
 ### Build
-- Default SDL3 build: 0 errors, 0 undefined references, 79 warnings (last full count at `0293b6ff`). Standalone GUI: 0 errors, 91 warnings (`0293b6ff`).
+- Default SDL3 build: 0 errors and 0 warnings after `e3699cea` (clean rebuild). Before that, 79 warnings at `0293b6ff`. Standalone GUI: 91 warnings at `0293b6ff`, not rechecked since.
 - Non-pthread build: fixed in `d1ded420`. Not rechecked since `7f5b16f5`.
 - `--enable-vosf`: 0 errors and 0 undefined references. Not run.
 - Preprocessing after `7f5b16f5`: 56 of 57 68k sources match HEAD. The one difference was an empty `migrate_screen_prefs()` in `src/SDL/video_sdl3.cpp`, a no-op for 68k. It was removed in `9e0d344a`.
@@ -162,6 +163,7 @@ The stub replaces cxmon (`f32f0127`). Details are in the GDB section of `unimple
 ### Standalone GUI
 - `main()` in `prefs_editor_gtk3.cpp` now calls `gtk_init()` after `PrefsInit` (`0293b6ff`). Before, it aborted at startup with `Gtk-ERROR: Can't create a GtkStyleContext without a display connection` (exit 133). The embedded GUI was never affected, because `main_unix.cpp:489` calls `gtk_init()`.
 - Runtime: the GUI opens. Start launches BasiliskII from the GUI's directory with `--gui-connection`, and the child boots System 7 to the desktop.
+- `934a2c4c`: with no `rom` line and the ROM beside the executable, Start passes the ROM check and logs `Reading ROM file...`. Runtime under Xvfb, clicked with xdotool. Only the audio-missing warning dialog appears.
 - The `SheepShaverGUI.app` bundle branch is removed. GTK CRITICAL warnings may remain. See Open verification.
 
 ### Other removals
