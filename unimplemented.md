@@ -1,4 +1,4 @@
-### Emulator: unimplemented features and quirks
+# Emulator: unimplemented features and quirks
 
 ## Not implemented
 
@@ -17,7 +17,7 @@
 
 
 
-### GDB stub: unimplemented features and quirks
+# GDB stub: unimplemented features and quirks
 
 Scope: `src/Unix/gdb_stub.cpp`, enabled by `--gdb-port` or the Ports pane "GDB stub port". User-facing docs are in the `gdb-port` section of `README`.
 
