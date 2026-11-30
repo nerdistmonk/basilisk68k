@@ -197,45 +197,9 @@ ether <ethernet card description>
   Linux:
     The "ethernet card description" selects how Basilisk II connects to the
     network.
-    There are three approaches to networking with Basilisk II:
+    There are two approaches to networking with Basilisk II:
 
-      1. Putting Basilisk II on a virtual Ethernet via the "ethertap" device.
-         In this case, the "ethernet card description" must be the name
-         of an ethertap interface, e.g. "tap0". It also requires that you
-         configure your kernel to enable routing and ethertap support:
-         under "Networking options", enable "Kernel/User netlink socket" and
-         "Netlink device emulation", under "Network device support", activate
-         "Ethertap network tap". You also have to modify drivers/net/ethertap.c
-         a bit before compiling the new kernel:
-
-          - insert "#define CONFIG_ETHERTAP_MC 1" near the top (after the
-            #include lines)
-          - comment out the line "dev->flags|=IFF_NOARP;" in ethertap_probe()
-
-         Next, see /usr/src/linux/Documentation/networking/ethertap.txt for
-         information on how to set up /dev/tap* device nodes and activate the
-         ethertap interface. Under MacOS, select an IP address that is on the
-         virtual network and set the default gateway to the IP address of the
-         ethertap interface. This approach will let you access all networks
-         that your Linux box has access to (especially, if your Linux box has
-         a dial-up Internet connection and is configured for IP masquerading,
-         you can access the Internet from MacOS). The drawback is that you
-         can only use network protocols that Linux can route, so you have to
-         install and configure netatalk if you want to use AppleTalk. Here is
-         an example /etc/atalk/atalkd.conf for a LAN:
-
-           eth0 -seed -phase 2 -net 1 -addr 1.47 -zone "Ethernet"
-           tap0 -seed -phase 2 -net 2 -addr 2.47 -zone "Basilisknet"
-
-         (the "47" is an arbitrary node number). This will set up a zone
-         "Ethernet" (net 1) for the Ethernet and a zone "Basilisknet" (net 2)
-         for the internal network connection of the ethertap interface.
-         MacOS should automatically recognize the nets and zones upon startup.
-         If you are in an existing AppleTalk network, you should contact
-         your network administrator about the nets and zones you can use
-         (instead of the ones given in the example above).
-
-      2. Access the network through a "tuntap" interface.
+      1. Access the network through a "tuntap" interface.
          The "ethernet card description" must be set to "tun".
 
          TUN/TAP provides packet reception and transmission for user
@@ -282,7 +246,7 @@ ether <ethernet card description>
            # ifconfig tun0 up
            # brctl addif bridge1 tun0
 
-      3. Access the network through the user mode network stack.
+      2. Access the network through the user mode network stack.
          (the networking code is libslirp 4.9.7, vendored in
          src/libslirp under its BSD-3-Clause license)
 
@@ -341,8 +305,8 @@ udpappletalkonly <"true" or "false">
   packets through the UDP tunnel, and all other packets through the
   Ethernet device given in the "ether" item. With "ether slirp", MacOS can
   then share files, printers and games with other Basilisk II instances
-  over AppleTalk and reach the Internet at the same time. It can't be
-  combined with "etherhelper". The default is "false".
+  over AppleTalk and reach the Internet at the same time. The default is
+  "false".
 
 redir <port redirection description>
 

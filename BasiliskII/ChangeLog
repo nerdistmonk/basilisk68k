@@ -1,4 +1,6 @@
 V1.0 (snapshot) - <date>
+ - Unix: removed the 'ethertap' and VDE ('--with-vdeplug', '--switch')
+   Ethernet backends and the unused etherhelpertool; use 'tun' or 'slirp'
  - Unix: 'slirp' now uses a vendored libslirp 4.9.7 (src/libslirp) with a
    glib-free compatibility layer, replacing the bundled QEMU-era code;
    'redir' ports listen on 127.0.0.1 only unless 'redir_lan' is set, in which

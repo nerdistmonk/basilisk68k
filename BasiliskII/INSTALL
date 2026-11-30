@@ -30,7 +30,7 @@ Installation
     make            [or "gmake" if you have GNU make and "make" fails]
     make install    [optionally]
 
-  To use Ethernet networking under Linux, your kernel needs ethertap or TUN/TAP
+  To use Ethernet networking under Linux, your kernel needs TUN/TAP
   support, or you can use "slirp", which needs no kernel support (this is
   explained in the README file, at the description of the "ether"
   preferences item).

@@ -150,9 +150,6 @@ static void *xpram_func(void *arg);
 static void *tick_func(void *arg);
 static void one_tick(...);
 
-// vde switch variable
-char* vde_sock;
-
 /*
  *  Ersatz functions
  */
@@ -332,8 +329,7 @@ static void usage(const char *prg_name)
 		"  --config FILE\n    read/write configuration from/to FILE\n"
 		"  --break ADDRESS\n    set ROM breakpoint in hexadecimal\n"
 		"  --loadbreak FILE\n    load breakpoint from FILE\n"
-		"  --rominfo\n    dump ROM information\n"
-		"  --switch SWITCH_PATH\n    vde_switch address\n", prg_name
+		"  --rominfo\n    dump ROM information\n", prg_name
 	);
 	LoadPrefs(NULL); // read the prefs file so PrefsPrintUsage() will print the correct default values
 	PrefsPrintUsage();
@@ -422,14 +418,6 @@ int main(int argc, char **argv)
 		} else if (strcmp(argv[i], "--rominfo") == 0) {
 			argv[i] = NULL;
 			PrintROMInfo = true;
-		} else if (strcmp(argv[i], "--switch") == 0) {
-			argv[i] = NULL;
-			if (argv[++i] == NULL) {
-				printf("switch address not defined\n");
-				usage(argv[0]);
-			}
-			vde_sock = argv[i];
-			argv[i] = NULL;
 		} else if (strcmp(argv[i], "--nogui") == 0) {
 			// We intercept the --nogui commandline so that the settings
 			// window can change the setting from the prefs file

@@ -1310,25 +1310,6 @@ static GList *add_ether_names (void)
 {
 	GList *glist = NULL;
 
-	// Get list of ethertap interfaces
-	int s = socket(PF_INET, SOCK_DGRAM, 0);
-	if (s >= 0) {
-		char inbuf[8192];
-		struct ifconf ifc;
-		ifc.ifc_len = sizeof(inbuf);
-		ifc.ifc_buf = inbuf;
-		if (ioctl(s, SIOCGIFCONF, &ifc) == 0) {
-			struct ifreq req, *ifr = ifc.ifc_req;
-			for (int i=0; i<ifc.ifc_len; i+=sizeof(ifreq), ifr++) {
-				req = *ifr;
-				if (ioctl(s, SIOCGIFHWADDR, &req) == 0 && req.ifr_hwaddr.sa_family == ARPHRD_ETHER && strncmp(ifr->ifr_name, "tap", 3) == 0) {
-					char *str = g_strdup(ifr->ifr_name);
-					glist = g_list_append(glist, str);
-				}
-			}
-		}
-		close(s);
-	}
 #ifdef HAVE_SLIRP
 	static char s_slirp[] = "slirp";
 	glist = g_list_append(glist, g_strdup(s_slirp));

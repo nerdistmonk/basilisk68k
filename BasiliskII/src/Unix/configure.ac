@@ -79,11 +79,6 @@ AC_ARG_WITH(bincue,
 AC_ARG_WITH(libvhd,   
   AS_HELP_STRING([--with-libvhd], [Enable VHD disk images]))
 
-AC_ARG_WITH(vdeplug,
-  AS_HELP_STRING([--with-vdeplug], [Enable VDE virtual network support]),
-  [],
-  [with_vdeplug=yes])
-
   
 dnl Cross Compiling results in 'guesses' being made about the target system. These defaults are oftetimes incorrect.
 dnl The following Environment variables allow you to configure the default guess value for each option in the configure script.
@@ -511,13 +506,6 @@ if [[ -n "$CAN_SLIRP" ]]; then
     ../libslirp/compat/glib-compat.c"
 fi
 AC_SUBST(SLIRP_SRCS)
-
-dnl Is libvdeplug available?
-have_vdeplug=no
-AS_IF([test "x$with_vdeplug" = "xyes"], [
-  have_vdeplug=yes
-  AC_CHECK_LIB(vdeplug, vde_close, [], [have_vdeplug=no])
-])
 
 EXTRASYSSRCS="$EXTRASYSSRCS main_unix.cpp prefs_unix.cpp"
 
@@ -1355,7 +1343,6 @@ echo SDL support ............................ : $SDL_SUPPORT
 echo SDL major-version ...................... : $WANT_SDL_VERSION_MAJOR
 echo BINCUE support ......................... : $have_bincue
 echo LIBVHD support ......................... : $have_libvhd
-echo VDE support ............................ : $have_vdeplug
 echo Enable video on SEGV signals ........... : $WANT_VOSF
 echo ESD sound support ...................... : $WANT_ESD
 echo GTK user interface ..................... : $WANT_GTK
