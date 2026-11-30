@@ -51,7 +51,7 @@ Each needs the user's answer. Ask one at a time, recommended option first.
 Open verification, no decision needed:
 - `--enable-vosf` (video on SEGV signals, SDL3 backend only, off by default) builds but was not run. Decision: keep as an opt-in, unverified option.
 - slirp: the user reports guest internet access works on the latest build (see User report), so guest DHCP and TCP are verified by the user.
-- Accessor speed after `9f4f4f88` was never measured.
+- Accessor speed after `9f4f4f88` is measured, with no regression. A microbenchmark (GCC 13.3, `-O2 -fwrapv`) shows 0 mismatches over 2M random put/get cases, including misaligned offsets. The old and new loops have the same 25 instructions. The timing gap in the first run came from measurement order, and it disappeared when the order was swapped (about 1.93–1.97 ns/iter for both). No whole-emulator timing exists, because the sandbox has no ROM.
 
 Recorded limits, left as they are by user choice (details in `unimplemented.md`, emulator and GDB sections):
 - Guest TCP ISNs are predictable. libslirp uses a counter (`src/libslirp/src/tcp_subr.c:50`, marked `/* wrong */`), not an RNG, and the shim has no RNG. Left as vendored, by the user's choice.
