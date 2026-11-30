@@ -110,6 +110,7 @@ These come from the user's instructions. Follow them in every session.
 
 ## Environment
 
+- Compiler: GCC 16.2.0 is the reference compiler for verification. Source: the Docker Hub official image `gcc:16.2.0` (`docker pull gcc:16.2.0`). The GNU tarball from mirrorservice.org was unreachable from the sandbox, so the image was used instead. The user's build reports GCC 16.2.1, which has not been tested. The host's `g++-14` is used for the local build (`CXX=g++-14`, `-std=gnu++20`).
 - SDL3 3.4.20 is at `/opt/sdl3`. Every configure run needs `PKG_CONFIG_PATH=/opt/sdl3/lib/pkgconfig`. Without it, configure fails with `SDL 3.0 or newer is required`.
 - Build: `cd src/Unix && NO_CONFIGURE=1 ./autogen.sh && PKG_CONFIG_PATH=/opt/sdl3/lib/pkgconfig ./configure --with-sdl3 && make clean && make -k -j8`. Skip `autogen.sh` if `configure` exists. Add `--enable-standalone-gui` for the standalone GUI. Expect 0 errors, 0 warnings and 0 undefined references (`e3699cea`).
 - GCC 16 check (container): `docker run --rm -v /root/basilisk68k/src:/src -v /opt/sdl3:/opt/sdl3 -w /src/Unix gcc:16.2.0 bash -c 'ln -sf "$(command -v g++)" /usr/local/bin/g++-14; make clean; make -k -j2'`. The symlink is needed because this tree was configured with `CXX=g++-14`. Start the Docker daemon first if `docker info` fails.
