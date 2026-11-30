@@ -15,7 +15,7 @@ SRCS := src
 default:
 	@echo "This top-level Makefile is for creating Basilisk II distributions."
 	@echo "If you want to install Basilisk II V$(VERSION) on your system, please follow"
-	@echo "the instructions in the file INSTALL."
+	@echo "the build instructions in README (Requirements and Installation)."
 	@echo "If you want to create a Basilisk II V$(VERSION) distribution, type \"make help\""
 	@echo "to get a list of possible targets."
 

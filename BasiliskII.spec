@@ -59,7 +59,7 @@ rm -rf ${RPM_BUILD_ROOT}
 
 %files
 %defattr(-,root,root)
-%doc ChangeLog COPYING INSTALL README TECH TODO
+%doc COPYING README TODO
 %{_bindir}/BasiliskII
 %{_mandir}/man1/BasiliskII.1*
 %config %{_datadir}/BasiliskII/keycodes

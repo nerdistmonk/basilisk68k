@@ -46,8 +46,24 @@ unimplemented stuff.
 Requirements and Installation
 -----------------------------
 
-Please consult the file "INSTALL" for a list of system requirements and
-installation instructions.
+You need a 512K Mac Classic ROM image or a 512K or 1MB 32-bit clean Macintosh
+ROM image, and a copy of MacOS (0.x thru 7.5 for Classic emulation, 7.x or
+8.0/8.1 for Mac II emulation). These are not included.
+
+Building requires a make with the VPATH feature (e.g. GNU make), SDL 3
+(configure needs SDL 3.0 or newer, pkg-config module sdl3), and pthreads.
+GTK+ 3 is needed for the preferences editor (see Configuration).
+
+To build from the source tree:
+
+    cd src/Unix
+    ./configure     (a git checkout has no configure script: run ./autogen.sh instead)
+    make
+    make install    (optional)
+
+If SDL 3 is outside the default pkg-config path, set PKG_CONFIG_PATH for configure:
+
+    PKG_CONFIG_PATH=/opt/sdl3/lib/pkgconfig ./configure
 
 
 Configuration
@@ -594,12 +610,6 @@ Serial:
   with a modem and the "MacPPP" or "Open Transport/PPP" software.
 
 
-Technical Documentation
------------------------
-
-Please see the included file "TECH" for a technical overview of the emulator.
-
-
 Acknowledgements
 ----------------
 
@@ -693,12 +703,6 @@ Some general advice about asking technical support questions can be found at
 
 Keeping this in mind will greatly increase your chances of getting a useful
 answer.
-
-
-History
--------
-
-Please consult the file "ChangeLog" for the release history.
 
 
 Christian Bauer
