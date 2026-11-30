@@ -359,9 +359,9 @@ gdb-port <TCP port number>
   Ctrl-C (also while the CPU is in STOP), and "kill", which
   quits the emulator. Disconnecting while halted resumes the emulator and
   disables the stub. Watchpoints (Z2–Z4) are not supported. A breakpoint at
-  the reset PC does not fire before the first instruction, so use "stepi"
-  there. Stepping over STOP blocks until the next interrupt. The window is
-  not updated while halted.
+  the reset PC fires on the first "continue", before any instruction runs.
+  Stepping over STOP blocks until the next interrupt. The window is not
+  updated while halted.
 
 rom <ROM file path>
 

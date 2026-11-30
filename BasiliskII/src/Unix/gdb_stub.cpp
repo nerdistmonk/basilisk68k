@@ -495,6 +495,13 @@ void serve(void)
 }
 
 // CPU thread only
+bool at_breakpoint(void)
+{
+	uae_u32 pc = m68k_getpc();
+	return breakpoints.count(pc) || hw_breakpoints.count(pc);
+}
+
+// CPU thread only
 void halt(uint8 sig)
 {
 	last_sig = sig;
@@ -694,6 +701,13 @@ void gdb_stub_start(void)
 
 	// Halted at reset until gdb resumes the CPU
 	serve();
+	// gdb_stub_check only runs after an instruction, so a breakpoint at the
+	// entry PC would be missed; report it before the first instruction runs.
+	pthread_mutex_lock(&state_lock);
+	bool hit = !connection_closed && !step_pending && at_breakpoint();
+	pthread_mutex_unlock(&state_lock);
+	if (hit)
+		halt(5);
 	pthread_mutex_lock(&state_lock);
 	update_flags_locked();
 	pthread_mutex_unlock(&state_lock);
@@ -706,7 +720,7 @@ void gdb_stub_check(void)
 	} else if (step_pending) {
 		step_pending = false;
 		halt(5);	// SIGTRAP
-	} else if (breakpoints.count(m68k_getpc()) || hw_breakpoints.count(m68k_getpc())) {
+	} else if (at_breakpoint()) {
 		halt(5);
 	}
 }
