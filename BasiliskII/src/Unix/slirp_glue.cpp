@@ -414,12 +414,12 @@ void slirp_glue_exit()
 	notify_pending = false;
 }
 
-bool slirp_glue_add_hostfwd(bool is_udp, uint16_t host_port, uint32_t guest_addr_nbo, uint16_t guest_port)
+bool slirp_glue_add_hostfwd(bool is_udp, uint32_t host_addr_nbo, uint16_t host_port, uint32_t guest_addr_nbo, uint16_t guest_port)
 {
 	if (!slirp)
 		return false;
 	struct in_addr host_addr;
-	host_addr.s_addr = htonl(INADDR_LOOPBACK);
+	host_addr.s_addr = host_addr_nbo;
 	struct in_addr guest_addr;
 	guest_addr.s_addr = guest_addr_nbo;
 	return slirp_add_hostfwd(slirp, is_udp, host_addr, host_port, guest_addr, guest_port) == 0;

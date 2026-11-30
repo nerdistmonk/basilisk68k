@@ -1407,6 +1407,51 @@ for most non-Apple keyboards</property>
                   </packing>
                 </child>
                 <child>
+                  <object class="GtkCheckButton" id="redir_lan">
+                    <property name="label" translatable="yes">Allow port forwards from other computers</property>
+                    <property name="name">redir_lan</property>
+                    <property name="visible">True</property>
+                    <property name="can-focus">True</property>
+                    <property name="receives-default">False</property>
+                    <property name="halign">start</property>
+                    <property name="hexpand">False</property>
+                    <property name="draw-indicator">True</property>
+                    <property name="tooltip-text" translatable="yes">By default, port forwards only accept connections from this computer</property>
+                    <signal name="toggled" handler="cb_check_box" swapped="no"/>
+                  </object>
+                  <packing>
+                    <property name="left-attach">0</property>
+                    <property name="top-attach">6</property>
+                    <property name="width">2</property>
+                  </packing>
+                </child>
+                <child>
+                  <object class="GtkLabel" id="redir_lan_addr-label">
+                    <property name="visible">True</property>
+                    <property name="can-focus">False</property>
+                    <property name="label" translatable="yes">Forward bind address:</property>
+                  </object>
+                  <packing>
+                    <property name="left-attach">0</property>
+                    <property name="top-attach">7</property>
+                  </packing>
+                </child>
+                <child>
+                  <object class="GtkEntry" id="redir_lan_addr">
+                    <property name="name">redir_lan_addr</property>
+                    <property name="visible">True</property>
+                    <property name="can-focus">True</property>
+                    <property name="halign">start</property>
+                    <property name="hexpand">True</property>
+                    <property name="tooltip-text" translatable="yes">Address of this computer to listen on, e.g. 192.168.1.10, or 0.0.0.0 for all addresses</property>
+                    <signal name="changed" handler="cb_entry" swapped="no"/>
+                  </object>
+                  <packing>
+                    <property name="left-attach">1</property>
+                    <property name="top-attach">7</property>
+                  </packing>
+                </child>
+                <child>
                   <object class="GtkExpander" id="scsi-expander">
                     <property name="visible">True</property>
                     <property name="can-focus">True</property>
@@ -1781,7 +1826,7 @@ for most non-Apple keyboards</property>
                   </object>
                   <packing>
                     <property name="left-attach">0</property>
-                    <property name="top-attach">6</property>
+                    <property name="top-attach">8</property>
                     <property name="width">2</property>
                   </packing>
                 </child>

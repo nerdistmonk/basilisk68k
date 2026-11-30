@@ -49,6 +49,8 @@ prefs_desc common_prefs_items[] = {
 	{"udpport", TYPE_INT32, false,    "IP port number for tunneling"},
 	{"udpappletalkonly", TYPE_BOOLEAN, false, "tunnel only AppleTalk over UDP, other packets use ether"},
 	{"redir", TYPE_STRING, true,      "port forwarding for slirp"},
+	{"redir_lan", TYPE_BOOLEAN, false, "bind slirp port forwards to redir_lan_addr instead of the loopback address"},
+	{"redir_lan_addr", TYPE_STRING, false, "host address for slirp port forwards when redir_lan is set"},
 	{"rom", TYPE_STRING, false,       "path of ROM file"},
 	{"bootdrive", TYPE_INT32, false,  "boot drive number"},
 	{"bootdriver", TYPE_INT32, false, "boot driver number"},
@@ -103,6 +105,8 @@ void AddPrefsDefaults(void)
 	PrefsAddBool("udptunnel", false);
 	PrefsAddInt32("udpport", 6066);
 	PrefsAddBool("udpappletalkonly", false);
+	PrefsAddBool("redir_lan", false);
+	PrefsAddString("redir_lan_addr", "0.0.0.0");
 	PrefsAddInt32("bootdriver", 0);
 	PrefsAddInt32("bootdrive", 0);
 	PrefsAddInt32("ramsize", 8 * 1024 * 1024);

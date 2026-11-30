@@ -136,7 +136,7 @@ static void slirp_close_pipes();
 static void slirp_send_frame(const uint8 *packet, int len);
 static void slirp_read_frames(uint32 packet);
 static void slirp_add_redirs();
-static int slirp_add_redir(const char *redir_str);
+static int slirp_add_redir(const char *redir_str, uint32_t host_addr_nbo);
 #endif
 
 /*
@@ -968,15 +968,29 @@ static int get_str_sep(char *buf, int buf_size, const char **pp, int sep)
 // Set up port forwarding for slirp
 static void slirp_add_redirs()
 {
+	// Forwards listen on the loopback address unless redir_lan is set
+	uint32_t host_addr_nbo = htonl(INADDR_LOOPBACK);
+	if (PrefsFindBool("redir_lan")) {
+		const char *addr_str = PrefsFindString("redir_lan_addr");
+		struct in_addr addr;
+		if (!addr_str || !inet_aton(addr_str, &addr)) {
+			char str[256];
+			snprintf(str, sizeof(str), "invalid redir_lan_addr '%s', port forwarding disabled", addr_str ? addr_str : "");
+			WarningAlert(str);
+			return;
+		}
+		host_addr_nbo = addr.s_addr;
+	}
+
 	int index = 0;
 	const char *str;
 	while ((str = PrefsFindString("redir", index++)) != NULL) {
-		slirp_add_redir(str);
+		slirp_add_redir(str, host_addr_nbo);
 	}
 }
 
 // Add a port forward/redirection for slirp
-static int slirp_add_redir(const char *redir_str)
+static int slirp_add_redir(const char *redir_str, uint32_t host_addr_nbo)
 {
 	// code adapted from qemu source
 	struct in_addr guest_addr = {0};
@@ -1023,7 +1037,7 @@ static int slirp_add_redir(const char *redir_str)
 		goto fail_syntax;
 	}
 
-	if (!slirp_glue_add_hostfwd(is_udp, host_port, guest_addr.s_addr, guest_port)) {
+	if (!slirp_glue_add_hostfwd(is_udp, host_addr_nbo, host_port, guest_addr.s_addr, guest_port)) {
 		sprintf(str, "could not set up host forwarding rule '%s'", redir_str);
 		WarningAlert(str);
 		return -1;

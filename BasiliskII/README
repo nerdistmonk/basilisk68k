@@ -359,6 +359,20 @@ redir <port redirection description>
   The forwarded host port listens on the loopback address only
   (127.0.0.1), so only programs on your computer can connect to it.
 
+redir_lan <"true" or "false">
+
+  Setting this to "true" makes the "redir" ports listen on the address given
+  in "redir_lan_addr" instead, so other computers on your network can connect
+  to them. There is no password or other access control, so only enable this
+  on a network you trust. The default is "false".
+
+redir_lan_addr <IP address>
+
+  The address of your computer that "redir" ports listen on when "redir_lan"
+  is "true", e.g. 192.168.1.10. Use 0.0.0.0 to listen on all addresses. The
+  default is 0.0.0.0. If the address is invalid or can't be bound, the port
+  forwards are not set up.
+
 rom <ROM file path>
 
   This item specifies the file name of the Mac ROM file to be used by

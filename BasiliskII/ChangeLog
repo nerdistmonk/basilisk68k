@@ -1,7 +1,8 @@
 V1.0 (snapshot) - <date>
  - Unix: 'slirp' now uses a vendored libslirp 4.9.7 (src/libslirp) with a
    glib-free compatibility layer, replacing the bundled QEMU-era code;
-   'redir' ports listen on 127.0.0.1 only
+   'redir' ports listen on 127.0.0.1 only unless 'redir_lan' is set, in which
+   case they listen on 'redir_lan_addr'
  - fixed support for volumes larger than 4 GB
  - fixed the problem with Ticks getting incremented on every interrupt, not
    just 60Hz (e.g. moving the mouse made the caret blink faster)
