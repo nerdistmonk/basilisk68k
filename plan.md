@@ -36,7 +36,7 @@ Each needs the user's answer. Ask one at a time, recommended option first.
    - About text: `src/Unix/prefs_editor_gtk3.cpp:107-108` set `ABOUT_VIDEO` to "SDL 3 audio" and `ABOUT_AUDIO` to "video". The dialog therefore reads "Built with SDL 3 audio and video". Intended wording unclear.
 
 Open verification, no decision needed:
-- Keyboard in a full SDL3 run. Sound: the sandbox has no ALSA device.
+- Keyboard in a full SDL3 run. Sound was confirmed by the user on their machine (see Verification log). The sandbox has no ALSA device, so it was not tested there.
 - Step 5, GTK3 parity. No parity tests exist. The old editor is `git show d1ded420:BasiliskII/src/Unix/prefs_editor_gtk.cpp`.
 - Non-pthread build, not rechecked since `7f5b16f5`. `--enable-vosf` builds but was not run.
 - Standalone GUI may log GTK CRITICAL warnings. Not reproduced in this pass, and the cause is not confirmed. Not fixed.
@@ -131,6 +131,9 @@ These come from the user's instructions. Follow them in every session.
 ## Verification log
 
 "Runtime" means run under Xvfb as `macemutest`. "Build" means compile-only.
+
+### User report (user's machine, not the sandbox)
+- The user built basilisk68k with no issues (GCC 16.2.1 per the earlier log) and reports sound working with SDL3 audio. Not reproduced in the sandbox.
 
 ### Build
 - Default SDL3 build: 0 errors and 0 warnings after `e3699cea` (clean rebuild). Before that, 79 warnings at `0293b6ff`. Standalone GUI: 91 warnings at `0293b6ff`, not rechecked since.
