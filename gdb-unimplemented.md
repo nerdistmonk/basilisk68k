@@ -1,6 +1,6 @@
 # GDB stub: unimplemented features and quirks
 
-Scope: `BasiliskII/src/Unix/gdb_stub.cpp`, enabled by `--gdb-port` or the Ports pane "GDB stub port". User-facing docs are in the `gdb-port` section of `BasiliskII/README`.
+Scope: `src/Unix/gdb_stub.cpp`, enabled by `--gdb-port` or the Ports pane "GDB stub port". User-facing docs are in the `gdb-port` section of `README`.
 
 ## Declined by choice
 

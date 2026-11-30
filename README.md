@@ -9,7 +9,7 @@ https://www.libsdl.org
 #### BasiliskII
 ##### Linux
 ```
-$ cd macemu/BasiliskII/src/Unix
+$ cd src/Unix
 $ ./autogen.sh
 $ make
 ```
