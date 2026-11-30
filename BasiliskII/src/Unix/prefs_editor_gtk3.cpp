@@ -105,30 +105,16 @@ const char *authors[] = {
 #endif
 
 #if defined(USE_SDL_AUDIO) && defined(USE_SDL_VIDEO)
-#if SDL_VERSION_ATLEAST(2,0,0)
 #define ABOUT_VIDEO "SDL 3 audio"
-#else
-#define ABOUT_VIDEO "SDL 1.2 audio"
-#endif
 #define ABOUT_AUDIO "video"
 #else
 #ifdef USE_SDL_AUDIO
-#if SDL_VERSION_ATLEAST(2,0,0)
 #define ABOUT_AUDIO "SDL 3 audio"
-#else
-#define ABOUT_AUDIO "SDL 1.2 audio"
-#endif
-#elif defined(ESD_AUDIO)
-#define ABOUT_AUDIO "ESD audio"
 #else
 #define ABOUT_AUDIO "no audio"
 #endif
 #ifdef USE_SDL_VIDEO
-#if SDL_VERSION_ATLEAST(2,0,0)
 #define ABOUT_VIDEO "SDL 3 video"
-#else
-#define ABOUT_VIDEO "SDL 1.2 video"
-#endif
 #endif
 #endif
 

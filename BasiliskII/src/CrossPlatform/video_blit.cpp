@@ -446,10 +446,10 @@ static void Blit_Expand_8_To_32(uint8 * dest, const uint8 * p, uint32 length)
 }
 
 /* -------------------------------------------------------------------------- */
-/* --- Blitters to the host frame buffer, or XImage buffer                --- */
+/* --- Blitters to the host frame buffer, or window buffer                --- */
 /* -------------------------------------------------------------------------- */
 
-// Function used to update the hosst frame buffer (DGA), or an XImage buffer (WIN)
+// Function used to update the host frame buffer (full-screen) or the window buffer
 // --> Shall be initialized only through the Screen_blitter_init() function
 typedef void (*Screen_blit_func)(uint8 * dest, const uint8 * source, uint32 length);
 Screen_blit_func Screen_blit = 0;
@@ -604,7 +604,7 @@ bool Screen_blitter_init(VisualFormat const & visual_format, bool native_byte_or
 	}
 #endif
 	
-	// If the blitter simply reduces to a copy, we don't need VOSF in DGA mode
+	// If the blitter simply reduces to a copy, we don't need VOSF in full-screen mode
 	// --> In that case, we return FALSE
 	return (Screen_blit != Blit_Copy_Raw);
 }

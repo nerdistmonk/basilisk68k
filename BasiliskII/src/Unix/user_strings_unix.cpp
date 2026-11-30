@@ -31,11 +31,8 @@ user_string_def platform_strings[] = {
 	{STR_EXTFS_VOLUME_NAME, "Unix"},
 
 	// Purely platform-specific strings
-	{STR_NO_XSERVER_ERR, "Cannot connect to X server '%s'."},
-	{STR_NO_XVISUAL_ERR, "Cannot obtain appropriate X visual."},
-	{STR_UNSUPP_DEPTH_ERR, "Unsupported color depth of screen."},
+	{STR_NO_VIDEO_MODES_ERR, "No usable video mode is available."},
 	{STR_VOSF_INIT_ERR, "Cannot initialize Video on SEGV signals."},
-	{STR_X_ICON_ATOM_ALLOC_ERR, "Failed to allocate X Atom. Icon will not be set."},
 	{STR_NO_DEV_ZERO_ERR, "Cannot open /dev/zero (%s)."},
 	{STR_LOW_MEM_MMAP_ERR, "Cannot map Low Memory Globals (%s)."},
 	{STR_SIGALTSTACK_ERR, "Cannot install alternate signal stack (%s)."},
@@ -55,7 +52,6 @@ user_string_def platform_strings[] = {
 	{STR_NO_AUDIO_WARN, "No audio device found, audio output will be disabled."},
 	{STR_AUDIO_FORMAT_WARN, "Audio hardware doesn't seem to support necessary format. Audio output will be disabled."},
 	{STR_KEYCODE_FILE_WARN, "Cannot open keycode translation file %s (%s)."},
-	{STR_KEYCODE_VENDOR_WARN, "Cannot find vendor '%s' in keycode translation file %s."},
 
 	{STR_PREFS_MENU_FILE_GTK, "/_File"},
 	{STR_PREFS_ITEM_START_GTK, "/File/_Start Basilisk II"},

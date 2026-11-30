@@ -250,7 +250,6 @@ user_string_def common_strings[] = {
 	{STR_WINDOW_ITEM_ABOUT, "About Basilisk II" ELLIPSIS},
 	{STR_WINDOW_ITEM_REFRESH, "Refresh Rate"},
 	{STR_WINDOW_ITEM_MOUNT, "Mount"},
-	{STR_SUSPEND_WINDOW_TITLE, "Basilisk II suspended. Press space to reactivate."},
 
     {STR_SOUND_IN_NAME, "\010Built-In"},
     

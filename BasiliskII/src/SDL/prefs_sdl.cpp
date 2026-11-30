@@ -1,5 +1,5 @@
 /*
- *  prefs_sdl.cpp - Preferences handling, SDL2 implementation
+ *  prefs_sdl.cpp - Preferences handling, SDL3 implementation
  *
  *  Basilisk II (C) 1997-2008 Christian Bauer
  *

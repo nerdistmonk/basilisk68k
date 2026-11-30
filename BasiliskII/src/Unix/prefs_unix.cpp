@@ -123,7 +123,6 @@ static bool load_prefs_file(const string& path, bool exit_on_failure)
  *  3. From $HOME/.basilisk_ii_prefs if it exists
  *  4. From $XDG_CONFIG_HOME/BasiliskII/prefs if it exists
  *  5. Create a new prefs file at $XDG_CONFIG_HOME/BasiliskII/prefs
- *  (or the equivalent paths for SheepShaver)
  *  If $XDG_CONFIG_HOME doesn't exist, $HOME/.config is used instead,
  *  in accordance with XDG Base Directory Specification:
  *  https://specifications.freedesktop.org/basedir-spec/basedir-spec-latest.html

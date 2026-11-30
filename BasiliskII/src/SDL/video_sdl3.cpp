@@ -21,14 +21,12 @@
 /*
  *  NOTES:
  *    The Ctrl key works like a qualifier for special actions:
- *      Ctrl-Tab = suspend DGA mode (TODO)
  *      Ctrl-Esc = emergency quit
  *      Ctrl-F1 = mount floppy
  *      Ctrl-F5 = grab mouse (in windowed mode)
  *
  *  FIXMEs and TODOs:
  *  - Windows requires an extra mouse event to update the actual cursor image?
- *  - Ctr-Tab for suspend/resume but how? SDL does not support that for non-Linux
  *  - Ctrl-Fn doesn't generate SDL_KEYDOWN events (SDL bug?)
  *  - Mouse acceleration, there is no API in SDL yet for that
  *  - Gamma tables support is likely to be broken here
@@ -114,20 +112,19 @@ static const bool use_vosf = false;					// VOSF not possible
 static bool ctrl_down = false;						// Flag: Ctrl key pressed (for use with hotkeys)
 static bool opt_down = false;						// Flag: Opt/Alt key pressed (for use with hotkeys)
 static bool cmd_down = false;						// Flag: Cmd/Super/Win key pressed (for use with hotkeys)
-static bool quit_full_screen = false;				// Flag: DGA close requested from redraw thread
+static bool quit_full_screen = false;				// Flag: full-screen close requested from redraw thread
 static bool emerg_quit = false;						// Flag: Ctrl-Esc pressed, emergency quit requested from MacOS thread
-static bool emul_suspended = false;					// Flag: Emulator suspended
 
 static bool classic_mode = false;					// Flag: Classic Mac video mode
 
 static bool use_keycodes = false;					// Flag: Use keycodes rather than keysyms
-static int keycode_table[256];						// X keycode -> Mac keycode translation table
+static int keycode_table[256];						// SDL scancode -> Mac keycode translation table
 
 // SDL variables
 SDL_Window * sdl_window = NULL;				        // Wraps an OS-native window
 static SDL_Surface * host_surface = NULL;			// Surface in host-OS display format
 static SDL_Surface * guest_surface = NULL;			// Surface in guest-OS display format
-static SDL_Renderer * sdl_renderer = NULL;			// Handle to SDL2 renderer
+static SDL_Renderer * sdl_renderer = NULL;			// Handle to SDL3 renderer
 static SDL_ThreadID sdl_renderer_thread_id = 0;		// Thread ID where the SDL_renderer was created, and SDL_renderer ops should run (for compatibility w/ d3d9)
 static SDL_Texture * sdl_texture = NULL;			// Handle to a GPU texture, with which to draw guest_surface to
 static SDL_Rect sdl_update_video_rect = {0,0,0,0};  // Union of all rects to update, when updating sdl_texture
@@ -421,8 +418,6 @@ public:
 	void adapt_to_video_mode();
 
 	void update_palette(void);
-	void suspend(void) {}
-	void resume(void) {}
 	void toggle_mouse_grab(void);
 	void mouse_moved(int x, int y) { ADBMouseMoved(x, y); }
 
@@ -560,7 +555,7 @@ static SDL_Surface *init_sdl_video(int width, int height, int depth, Uint32 flag
 	}
 	
 	// Some SDL events (regarding some native-window events), need processing
-	// as they are generated.  SDL2 has a facility, SDL_AddEventWatch(), which
+	// as they are generated.  SDL has a facility, SDL_AddEventWatch(), which
 	// allows events to be processed as they are generated.
 	if (!did_add_event_watch) {
 		SDL_AddEventWatch(&on_sdl_event_generated, NULL);
@@ -1019,59 +1014,20 @@ static void keycode_init(void)
 		for (int i=0; i<256; i++)
 			keycode_table[i] = CODE_INVALID;
 
-		// Search for server vendor string, then read keycodes
-		const char * video_driver = SDL_GetCurrentVideoDriver();
-		bool video_driver_found = false;
+		// Read keycodes, one "<SDL scancode> <Mac keycode>" pair per line
 		char line[256];
 		int n_keys = 0;
-		while (fgets(line, sizeof(line) - 1, f)) {
-			// Read line
-			int len = strlen(line);
-			if (len == 0)
-				continue;
-			line[len-1] = 0;
-
-			// Comments begin with "#" or ";"
-			if (line[0] == '#' || line[0] == ';' || line[0] == 0)
-				continue;
-
-			if (video_driver_found) {
-				// Skip aliases as long as we have read keycodes yet
-				// Otherwise, it's another mapping and we have to stop
-				static const char sdl_str[] = "sdl";
-				if (strncmp(line, sdl_str, sizeof(sdl_str) - 1) == 0 && n_keys == 0)
-					continue;
-
-				// Read keycode
-				int x_code, mac_code;
-				if (sscanf(line, "%d %d", &x_code, &mac_code) == 2)
-					keycode_table[x_code & 0xff] = mac_code, n_keys++;
-				else
-					break;
-			} else {
-				// Search for SDL video driver string
-				static const char sdl_str[] = "sdl";
-				if (strncmp(line, sdl_str, sizeof(sdl_str) - 1) == 0) {
-					char *p = line + sizeof(sdl_str);
-					if (video_driver && strstr(video_driver, p) == video_driver)
-						video_driver_found = true;
-				}
-			}
+		while (fgets(line, sizeof(line), f)) {
+			int scancode, mac_code;
+			if (sscanf(line, "%d %d", &scancode, &mac_code) == 2 && scancode >= 0 && scancode < 256)
+				keycode_table[scancode] = mac_code, n_keys++;
 		}
 
 		// Keycode file completely read
 		fclose(f);
-		use_keycodes = video_driver_found;
+		use_keycodes = true;
 
-		// Vendor not found? Then display warning
-		if (!video_driver_found) {
-			char str[256];
-			snprintf(str, sizeof(str), GetString(STR_KEYCODE_VENDOR_WARN), video_driver ? video_driver : "", kc_path ? kc_path : KEYCODE_FILE_NAME);
-			WarningAlert(str);
-			return;
-		}
-
-		D(bug("Using SDL/%s keycodes table, %d key mappings\n", video_driver ? video_driver : "", n_keys));
+		D(bug("Using SDL scancode keycodes table, %d key mappings\n", n_keys));
 	}
 }
 
@@ -1252,7 +1208,7 @@ bool VideoInit(bool classic)
 	}
 
 	if (VideoModes.empty()) {
-		ErrorAlert(STR_NO_XVISUAL_ERR);
+		ErrorAlert(STR_NO_VIDEO_MODES_ERR);
 		return false;
 	}
 
@@ -1440,8 +1396,7 @@ void VideoInterrupt(void)
 
 	present_sdl_video();
 
-	// Temporarily give up frame buffer lock (this is the point where
-	// we are suspended when the user presses Ctrl-Tab)
+	// Temporarily give up frame buffer lock
 	UNLOCK_FRAME_BUFFER;
 	LOCK_FRAME_BUFFER;
 }
@@ -1639,7 +1594,7 @@ static int event2keycode(SDL_KeyboardEvent const &key, bool key_down)
 	case SDLK_PERIOD: case SDLK_GREATER: return 0x2f;
 	case SDLK_SLASH: case SDLK_QUESTION: return 0x2c;
 
-	case SDLK_TAB: if (is_hotkey_down(key)) {if (!key_down) drv->suspend(); return CODE_HOTKEY;} else return 0x30;
+	case SDLK_TAB: return 0x30;
 	case SDLK_RETURN: if (is_hotkey_down(key)) {if (!key_down) toggle_fullscreen = true; return CODE_HOTKEY;} else return 0x24;
 	case SDLK_SPACE: return 0x31;
 	case SDLK_BACKSPACE: return 0x33;
@@ -1842,33 +1797,27 @@ static void handle_events(void)
 				if (event.key.repeat)
 					break;
 				int code = CODE_INVALID;
-				if (use_keycodes && event2keycode(event.key, true) != CODE_HOTKEY)
-					code = keycode_table[event.key.scancode & 0xff];
+				if (use_keycodes && event2keycode(event.key, true) != CODE_HOTKEY && event.key.scancode < 256)
+					code = keycode_table[event.key.scancode];
 				if (code == CODE_INVALID)
 					code = event2keycode(event.key, true);
 				if (code >= 0) {
-					if (!emul_suspended) {
-						code = modify_opt_cmd(code);
-						if (code != 0x39)
-							ADBKeyDown(code);
-						if (code == 0x36)
-							ctrl_down = true;
-						if (code == 0x3a)
-							opt_down = true;
-						if (code == 0x37)
-							cmd_down = true;
-						
-					} else {
-						if (code == 0x31)
-							drv->resume();	// Space wakes us up
-					}
+					code = modify_opt_cmd(code);
+					if (code != 0x39)
+						ADBKeyDown(code);
+					if (code == 0x36)
+						ctrl_down = true;
+					if (code == 0x3a)
+						opt_down = true;
+					if (code == 0x37)
+						cmd_down = true;
 				}
 				break;
 			}
 			case SDL_EVENT_KEY_UP: {
 				int code = CODE_INVALID;
-				if (use_keycodes && event2keycode(event.key, false) != CODE_HOTKEY)
-					code = keycode_table[event.key.scancode & 0xff];
+				if (use_keycodes && event2keycode(event.key, false) != CODE_HOTKEY && event.key.scancode < 256)
+					code = keycode_table[event.key.scancode];
 				if (code == CODE_INVALID)
 					code = event2keycode(event.key, false);
 				if (code >= 0) {
@@ -2137,7 +2086,7 @@ static void update_display_static_bbox(driver_base *drv)
 
 static inline void possibly_quit_dga_mode()
 {
-	// Quit DGA mode if requested (something terrible has happened and we
+	// Quit full-screen mode if requested (something terrible has happened and we
 	// want to give control back to the user)
 	if (quit_full_screen) {
 		quit_full_screen = false;
@@ -2173,7 +2122,7 @@ static void video_refresh_window_static(void);
 
 static void video_refresh_dga(void)
 {
-	// Quit DGA mode if requested
+	// Quit full-screen mode if requested
 	possibly_quit_dga_mode();
 	video_refresh_window_static();
 }
@@ -2182,7 +2131,7 @@ static void video_refresh_dga(void)
 #if REAL_ADDRESSING || DIRECT_ADDRESSING
 static void video_refresh_dga_vosf(void)
 {
-	// Quit DGA mode if requested
+	// Quit full-screen mode if requested
 	possibly_quit_dga_mode();
 	
 	// Update display (VOSF variant)

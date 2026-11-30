@@ -148,17 +148,13 @@ screen <video mode>
   Linux:
     The "video mode" is one of the following:
       win/<width>/<height>
-        Color display in an X11 window of the given size. There are several
-        resolutions and color depths available. The set of color depths
-        depends on the capabilities of the X11 server, the operating system,
-        and Basilisk II compile-time options, but 1 bit and the default depth
-        of the X11 screen should always be available.
+        Color display in a window of the given size, using SDL 3. The
+        available color depths depend on the display.
       dga/<width>/<height>
-        [if Basilisk II was configured with --enable-xf86-dga]
-        Full-screen display using the XFree86 DGA extension. The color depth
-        (8/15/24 bit) depends on the depth of the underlying X11 screen.
-        "width" and "height" specify the maximum width/height to use.
-        Saying "dga/0/0" means "complete screen".
+        Full-screen display using SDL 3. The name "dga" is historical; it
+        does not use the XFree86 DGA extension. The color depth depends on
+        the display. "width" and "height" specify the maximum width/height
+        to use. Saying "dga/0/0" means "complete screen".
 
 seriala <serial port description>
 
@@ -387,9 +383,8 @@ frameskip <frames to skip>
   For refreshed graphics modes (usually window modes), this specifies
   how many frames to skip after drawing one frame. Higher values make
   the video display more responsive but require more processing power.
-  The default is "8". Under Unix/X11, a value of "0" selects a "dynamic"
-  update mode that cuts the display into rectangles and updates each
-  rectangle individually, depending on display changes.
+  The default is "8". A value of "0" behaves the same as "1": every frame
+  is updated.
 
 modelid <MacOS model ID>
 
@@ -438,17 +433,19 @@ Unix:
   keycodes <"true" or "false">
   keycodefile <keycodes file path>
 
-    By default, the X11 event handler in Basilisk II uses KeySyms to
-    translate keyboard event to Mac keycodes. While this method is very
-    compatible and ought to work with all X servers, it only works well
-    if your keyboard has a US layout. If you set "keycodes" to "true",
-    Basilisk II will use raw keycodes instead of KeySyms. The keycode
-    depends only on the physical location of a key on the keyboard and
-    not on the selected keymap. Unfortunately it depends on the X server
-    being used and possibly also on the type of keyboard attached. So
-    Basilisk II needs a table to translate X keycodes to Mac keycodes.
+    By default, the SDL event handler in Basilisk II uses key symbols
+    (SDL keysyms) to translate keyboard events to Mac keycodes. While this
+    method is very compatible, it only works well if your keyboard has a
+    US layout. If you set "keycodes" to "true", Basilisk II will use raw
+    SDL scancodes instead of keysyms. The scancode depends only on the
+    physical location of a key on the keyboard and not on the selected
+    keymap. So Basilisk II needs a table to translate SDL scancodes to
+    Mac keycodes. The same table is used with every SDL video driver.
     This table is read by default from /usr/local/share/BasiliskII/keycodes
     unless you specify a different file with the "keycodefile" item.
+    Each line of the file is an SDL scancode followed by a Mac keycode, both
+    in decimal. Keycode files in the older format, with "sdl <driver>"
+    headers and X11 keycodes, do not work and must be converted.
     A sample keycode file is included with Basilisk II.
 
   mousewheelmode <mode>
@@ -520,12 +517,8 @@ Quitting:
   The right way to quit Basilisk II is to select the "Shut Down" menu item
   from the Finder's "Special" menu. You should not kill it from the shell
   unless it hangs. Under Unix, pressing "Esc" while holding the Ctrl key will
-  also quit Basilisk II (in case you are using it in DGA mode and it crashed).
-
-Suspending:
-  The Unix version of Basilisk II can be suspended while running in DGA mode
-  by pressing "Tab" while holding the Ctrl key. Pressing "Space" in the
-  "suspended" window will resume the emulation.
+  also quit Basilisk II (in case you are using it in full-screen mode and it
+  crashed).
 
 Keyboard:
   On PC-style keyboards, "Alt" is the Mac "Command" key, while the "Windows"

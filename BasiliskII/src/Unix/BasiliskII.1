@@ -45,8 +45,8 @@ and a Macintosh ROM image to use Basilisk II.
 .SH OPTIONS
 .TP
 .BI "\-\-display " display-name
-specifies the display to use; see
-.BR X (1)
+specifies the display to use for GTK windows, such as the preferences
+editor. It does not select the display used by SDL video.
 .TP
 .BI "\-\-break " offset
 specifies a ROM offset where a breakpoint will be placed (for debugging)
@@ -60,7 +60,7 @@ shows a complete list of options
 .SH FILES
 .TP
 .I /usr/share/BasiliskII/keycodes
-X server keycodes definitions.
+SDL scancode to Mac keycode translation table.
 .TP
 .I ~/.basilisk_ii_prefs
 User-specific configuration file.

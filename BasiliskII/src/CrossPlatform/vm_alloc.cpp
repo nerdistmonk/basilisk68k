@@ -37,7 +37,7 @@
 
 typedef unsigned long vm_uintptr_t;
 
-/* We want MAP_32BIT, if available, for SheepShaver and BasiliskII
+/* We want MAP_32BIT, if available, for BasiliskII
    because the emulated target is 32-bit and this helps to allocate
    memory so that branches could be resolved more easily (32-bit
    displacement to code in .text), on AMD64 for example.  */
