@@ -5,6 +5,10 @@ BasiliskII \- a 68k Macintosh emulator
 .B BasiliskII
 [\-\-display
 .IR display-name ]
+[\-\-config
+.IR file ]
+[\-\-gdb\-port
+.IR port ]
 [\-\-break
 .IR offset ]
 [\-\-rominfo]
@@ -33,7 +37,7 @@ and a Macintosh ROM image to use Basilisk II.
 .TP
 - Easy file exchange with the host OS via a "Host Directory Tree" icon on the Mac desktop
 .TP
-- Ethernet driver
+- Ethernet driver (TUN/TAP, or user-mode networking through libslirp)
 .TP
 - Serial drivers
 .TP
@@ -47,6 +51,14 @@ and a Macintosh ROM image to use Basilisk II.
 .BI "\-\-display " display-name
 specifies the display to use for GTK windows, such as the preferences
 editor. It does not select the display used by SDL video.
+.TP
+.BI "\-\-config " file
+reads and writes the configuration from FILE instead of the default
+preferences file. FILE must exist. See FILES.
+.TP
+.BI "\-\-gdb\-port " port
+starts a GDB remote stub on 127.0.0.1 at TCP port PORT, for debugging.
+0 turns it off (the default). See the gdb-port item in the README.
 .TP
 .BI "\-\-break " offset
 specifies a ROM offset where a breakpoint will be placed (for debugging)
@@ -63,10 +75,17 @@ shows a complete list of options
 SDL scancode to Mac keycode translation table.
 .TP
 .I ~/.basilisk_ii_prefs
-User-specific configuration file.
+User-specific configuration file, used if it exists.
+.TP
+.I $XDG_CONFIG_HOME/BasiliskII/prefs
+User-specific configuration file, used when ~/.basilisk_ii_prefs does not
+exist. Created on first run. $XDG_CONFIG_HOME defaults to ~/.config.
 .TP
 .I ~/.basilisk_ii_xpram
-Contents of Mac non-volatile RAM.
+Contents of Mac non-volatile RAM, kept next to ~/.basilisk_ii_prefs.
+.TP
+.I $XDG_CONFIG_HOME/BasiliskII/xpram
+Contents of Mac non-volatile RAM, kept next to the XDG prefs file.
 .SH BUGS
 Several. See the included "TODO" file.
 .SH SEE ALSO

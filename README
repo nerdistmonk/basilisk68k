@@ -57,12 +57,14 @@ Basilisk II is configured via the preferences editor that appears on startup.
 If you have a version without preferences editor (e.g. because of missing GTK+
 under Linux), you have to edit the preferences file manually.
 
-The settings are stored in a text file:
+The settings are stored in a text file. Basilisk II reads it from:
 
-  ~/.basilisk_ii_prefs
+  1. the file given with "--config FILE" (it must exist), or otherwise
+  2. ~/.basilisk_ii_prefs, if that file exists, or otherwise
+  3. $XDG_CONFIG_HOME/BasiliskII/prefs (default: ~/.config/BasiliskII/prefs)
 
-If no preferences file is present, Basilisk II will create one with the
-default settings upon startup.
+If location 3 does not exist either, Basilisk II creates it with the default
+settings upon startup.
 
 
 Preferences File Format
@@ -222,7 +224,7 @@ ether <ethernet card description>
 
          A virtual network configuration script is required in order
          to configure the tunN interface after it is created, and the
-         default is /usr/local/BasiliskII/tunconfig unless you specify
+         default is /usr/local/share/BasiliskII/tunconfig unless you specify
          a different file with the "etherconfig" item.
 
          The default "tunconfig" script configures the tunN interface
@@ -367,7 +369,8 @@ rom <ROM file path>
 
   This item specifies the file name of the Mac ROM file to be used by
   Basilisk II. If no "rom" line is given, the ROM file has to be named
-  "ROM" and put in the same directory as the Basilisk II executable.
+  "ROM" and be in the current working directory (the directory Basilisk II
+  is started from), not the directory of the executable.
 
 bootdrive <drive number>
 
@@ -391,7 +394,7 @@ frameskip <frames to skip>
   For refreshed graphics modes (usually window modes), this specifies
   how many frames to skip after drawing one frame. Higher values make
   the video display more responsive but require more processing power.
-  The default is "8". A value of "0" behaves the same as "1": every frame
+  The default is "6". A value of "0" behaves the same as "1": every frame
   is updated.
 
 modelid <MacOS model ID>

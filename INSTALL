@@ -26,16 +26,24 @@ Installation
   To compile Basilisk II, do the following:
 
     cd src/Unix
-    ./configure
+    ./configure     [a git checkout has no configure script: run ./autogen.sh
+                    instead, which generates it and then runs configure]
     make            [or "gmake" if you have GNU make and "make" fails]
     make install    [optionally]
+
+  If SDL 3 is installed outside the default pkg-config search path, set
+  PKG_CONFIG_PATH for configure, for example:
+
+    PKG_CONFIG_PATH=/opt/sdl3/lib/pkgconfig ./configure
+
+  Without SDL 3, configure stops with "SDL 3.0 or newer is required".
 
   To use Ethernet networking under Linux, your kernel needs TUN/TAP
   support, or you can use "slirp", which needs no kernel support (this is
   explained in the README file, at the description of the "ether"
   preferences item).
 
-The ROM file has to be named "ROM" and put in the same directory as the
-Basilisk II executable but you can specify a different location for the ROM
-file with the "rom" option in the preferences file (or with the preferences
-GUI).
+The ROM file has to be named "ROM" and be in the current working directory
+(the directory Basilisk II is started from), not the directory of the
+executable. You can specify a different location for the ROM file with the
+"rom" option in the preferences file (or with the preferences GUI).
