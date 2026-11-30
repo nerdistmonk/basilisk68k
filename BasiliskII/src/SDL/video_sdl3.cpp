@@ -110,6 +110,7 @@ static const bool use_vosf = false;					// VOSF not possible
 #endif
 
 static bool ctrl_down = false;						// Flag: Ctrl key pressed (for use with hotkeys)
+static uint8 ctrl_keys_down = 0;					// Bit 0: Left Ctrl, bit 1: Right Ctrl (see track_ctrl_key)
 static bool opt_down = false;						// Flag: Opt/Alt key pressed (for use with hotkeys)
 static bool cmd_down = false;						// Flag: Cmd/Super/Win key pressed (for use with hotkeys)
 static bool quit_full_screen = false;				// Flag: full-screen close requested from redraw thread
@@ -1352,6 +1353,7 @@ static void do_toggle_fullscreen(void)
 
 	// while SetVideoMode is happening, control key up may be missed
 	ADBKeyUp(0x36);
+	ctrl_keys_down = 0;
 	
 	// resume redraw thread
 	toggle_fullscreen = false;
@@ -1519,6 +1521,22 @@ static bool is_hotkey_down(SDL_KeyboardEvent const &key)
 	return (ctrl_down || (key.mod & SDL_KMOD_CTRL) || !(hotkey & 1)) &&
 			(opt_down || (key.mod & SDL_KMOD_ALT) || !(hotkey & 2)) &&
 			(cmd_down || (key.mod & SDL_KMOD_GUI) || !(hotkey & 4));
+}
+
+// Left and right Ctrl both map to Mac keycode 0x36. SDL's X11 backend also reports
+// Left Ctrl when Right Ctrl is pressed, so only the first Ctrl key down and the
+// last Ctrl key up reach the Mac. Returns true if this event should be sent.
+static bool track_ctrl_key(SDL_Scancode scancode, bool key_down)
+{
+	uint8 bit = scancode == SDL_SCANCODE_LCTRL ? 1 : scancode == SDL_SCANCODE_RCTRL ? 2 : 0;
+	if (!bit)
+		return true;
+	uint8 before = ctrl_keys_down;
+	if (key_down)
+		ctrl_keys_down |= bit;
+	else
+		ctrl_keys_down &= ~bit;
+	return key_down ? before == 0 : (before != 0 && ctrl_keys_down == 0);
 }
 
 static int modify_opt_cmd(int code) {
@@ -1803,7 +1821,7 @@ static void handle_events(void)
 					code = event2keycode(event.key, true);
 				if (code >= 0) {
 					code = modify_opt_cmd(code);
-					if (code != 0x39)
+					if (code != 0x39 && (code != 0x36 || track_ctrl_key(event.key.scancode, true)))
 						ADBKeyDown(code);
 					if (code == 0x36)
 						ctrl_down = true;
@@ -1824,10 +1842,10 @@ static void handle_events(void)
 					code = modify_opt_cmd(code);
 					if (code == 0x39)
 						(SDL_GetModState() & SDL_KMOD_CAPS ? ADBKeyDown : ADBKeyUp)(code);
-					else
+					else if (code != 0x36 || track_ctrl_key(event.key.scancode, false))
 						ADBKeyUp(code);
 					if (code == 0x36)
-						ctrl_down = false;
+						ctrl_down = ctrl_keys_down != 0;
 					if (code == 0x3a)
 						opt_down = false;
 					if (code == 0x37)
