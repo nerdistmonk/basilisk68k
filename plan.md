@@ -4,7 +4,7 @@ BasiliskII (68k) is now the only emulator in this repo. It is Linux-only, built 
 
 ## Status
 
-`nerdistmonk/basilisk68k` master is at `f53a9e6a`, and it is pushed. Uncommitted: the documentation updates (`README`, `INSTALL`, `src/Unix/BasiliskII.1`, and this `plan.md`).
+`nerdistmonk/basilisk68k` master is at `61865f96`, and it is pushed. The documentation corrections are committed there. Uncommitted: this `plan.md` update (open items and resume notes). Commit only on instruction.
 
 - Done: step 1 (non-Linux removal) and step 7 (SDL2/GTK2 removal, at the user's direction).
 - Dropped: step 2 (the SheepShaver merge). See "Step 2: dropped".
@@ -21,6 +21,12 @@ BasiliskII (68k) is now the only emulator in this repo. It is Linux-only, built 
 4. Do not start merge work. Step 2 is cancelled.
 5. Unimplemented features are listed in `unimplemented.md` (emulator) and `gdb-unimplemented.md` (debugger).
 6. Session history: checkpoints are in `/root/.copilot/session-state/8841f8c062c34eb1ac7654b99c764d63/checkpoints/` (see `index.md`). A new session may not have them.
+
+### Resume here
+
+- Committed state: `61865f96`, pushed. The tree is clean except this `plan.md` update.
+- No emulator is running. Xvfb was stopped. To test, start Xvfb on `:99` (see Handoff, Environment).
+- Next action: ask the user which item to take, starting with "Open questions". Do not start Step 3 or any behaviour change without an answer.
 
 ## Phase 1
 
@@ -176,6 +182,39 @@ These changes build but are not verified at runtime, or are not verified on this
 - `README` is UTF-8. Its baseline was ISO-8859-1 (`é` was `0xE9`). The file tools cannot write latin-1. Decision: keep UTF-8.
 - The PPC merge work is archived in the session folder, `files/step2-archive/`, not in the repo.
 
+## Open items
+
+Needs a decision before work starts:
+- **Step 3 (CMake).** The step text was written for the merged tree, so its scope must be set first.
+- **ROM lookup.** The ROM is opened from the current directory (`src/Unix/main_unix.cpp:601`), and the docs say so. Also searching the executable's directory would be a behaviour change.
+- **Missing ROM.** `ErrorAlert` (`src/Unix/main_unix.cpp:1072`) shows a modal `display_alert` in GTK builds, so a headless run appears to hang. Not re-tested.
+
+Small fixes, not made yet:
+- `--help` labels `--break` as `ADDRESS` (`src/Unix/main_unix.cpp:304`). It is a ROM offset (`src/rom_patches.cpp:46`).
+- `--help` `[default=...]` shows the loaded prefs value, not the compiled default (`src/prefs.cpp:166-180`).
+- The man page date is still "January, 2002" (`src/Unix/BasiliskII.1:1`).
+- Root `README.md:16-17` links to `vaccinemedia/macemu`. Unchecked.
+
+Verification still open (steps 5 and 6, details in Known gaps):
+- Key, mouse and sound in a full SDL3 run.
+- GTK3 parity with the removed GTK2 editor. No parity tests exist.
+- Non-pthread build, not rechecked since `7f5b16f5`. VOSF not run.
+- Standalone GUI logs GTK `gtk_application_*` CRITICAL warnings. Not fixed.
+
+Recorded limits, with no action without a decision (see `unimplemented.md` and `gdb-unimplemented.md`):
+- Sony and Disk codes 43 and 100 are unknown. Left as is by user choice.
+- Accessor speed after `9f4f4f88` was never measured.
+- gdb: watchpoints Z2–Z4 declined. STOP blocks until interrupt. The window is not pumped while halted. The SIGSEGV self-deadlock is not ruled out.
+
+Repo:
+- After the flatten (`f53a9e6a`), merges from `upstream` conflict on every moved file. No merge plan exists.
+
 ## Open questions
 
-None open. Decisions recorded: the local directory is `basilisk68k`, the README stays UTF-8, and Phase 2 targets SDL3.
+Decisions needed from the user, one question at a time:
+1. What is the scope of Step 3 (CMake) for the merged tree?
+2. Should the ROM also be searched in the executable's directory, or stay current-directory only?
+3. For a missing ROM, should the modal dialog stay, or should the error be printed and the emulator exit?
+4. Should the four small fixes above be made?
+
+Decisions recorded: the local directory is `basilisk68k`, the README stays UTF-8, and Phase 2 targets SDL3.
