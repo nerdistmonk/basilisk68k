@@ -357,8 +357,7 @@ gdb-port <TCP port number>
   Supported: register and memory reads and writes, software breakpoints (Z0),
   step, continue, Ctrl-C (also while the CPU is in STOP), and "kill", which
   quits the emulator. Disconnecting while halted resumes the emulator and
-  disables the stub. Limits: "P" (single register write) is unsupported, so
-  gdb falls back to "G". Hardware breakpoints and watchpoints are not
+  disables the stub. Hardware breakpoints and watchpoints are not
   supported. A breakpoint at the reset PC does not fire before the first
   instruction, so use "stepi" there. Stepping over STOP blocks until the next
   interrupt. The window is not updated while halted.

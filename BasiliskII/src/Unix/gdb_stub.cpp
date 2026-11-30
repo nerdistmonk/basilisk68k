@@ -239,15 +239,36 @@ bool write_regs(const std::string &s)
 	if (!guest_ptr(v[17], false, avail))
 		return false;
 
-	// MakeFromSR() swaps the active a7 with the stored stack pointers, so a7 is written after it
-	for (int i = 0; i < 15; i++)
+	// a7 is the active stack pointer of the mode it was read in. Set it before MakeFromSR()
+	// saves it to that mode's slot and loads the slot for the new mode.
+	for (int i = 0; i < 16; i++)
 		regs.regs[i] = v[i];
 	regs.sr = (uae_u16)v[16];
 	MakeFromSR();
-	regs.regs[15] = v[15];
 	m68k_setpc(v[17]);
 	fill_prefetch_0();
 	return true;
+}
+
+// Pn=r: n indexes the g/G register order, r is 8 hex digits in target byte order.
+// Rewrites the g image and goes through write_regs() so the a7 and SR handling is shared.
+std::string write_reg(const std::string &p)
+{
+	size_t eq = p.find('=');
+	if (eq == std::string::npos || p.size() != eq + 9)
+		return "E01";
+	size_t pos = 1;
+	uint32 n, v;
+	if (!parse_hex(p, pos, n) || pos != eq || n >= 18)
+		return "E01";
+	pos = eq + 1;
+	if (!parse_hex(p, pos, v) || pos != p.size())
+		return "E01";
+	std::string image = read_regs();
+	std::string hex;
+	append_hex(hex, v, 8);
+	image.replace(n * 8, 8, hex);
+	return write_regs(image) ? "OK" : "E01";
 }
 
 std::string read_mem(const std::string &p)
@@ -390,6 +411,9 @@ bool handle_packet(const std::string &p)
 		return false;
 	case 'G':
 		reply(write_regs(p.substr(1)) ? "OK" : "E01");
+		return false;
+	case 'P':
+		reply(write_reg(p));
 		return false;
 	case 'm':
 		reply(read_mem(p));
