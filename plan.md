@@ -4,9 +4,9 @@ BasiliskII (68k) is the only emulator in this repo. It is Linux-only, built with
 
 ## Status
 
-- `master` is at `005c681f`, and the tree is clean. Recent work, newest first: `005c681f` (word accessors read through `memcpy`), `03212c2a` (accessor speed record), `8f70cedb` (guest ISN limit recorded), `5b27b6bf` (disabled FINIT block removed), `eff5ceb7` (`datarootdir` declared), `4bf49d92` (`HAVE_PTHREADS` guards, librt probes and GLib alias renames), `825ae24b` (standalone link and CRITICAL fixes), `cd1f310c` (no-pthread fallback removed). Details are in the Verification log.
+- `master` is at `ad53edfc`. One uncommitted change, the autoconf modernization (open decision 4), is waiting for the user's commit instruction. Recent work, newest first: `005c681f` (word accessors read through `memcpy`), `03212c2a` (accessor speed record), `8f70cedb` (guest ISN limit recorded), `5b27b6bf` (disabled FINIT block removed), `eff5ceb7` (`datarootdir` declared), `4bf49d92` (`HAVE_PTHREADS` guards, librt probes and GLib alias renames), `825ae24b` (standalone link and CRITICAL fixes), `cd1f310c` (no-pthread fallback removed). Details are in the Verification log.
 - Earlier cleanup: `0e28a4bb` (PowerPC, i386, dead JIT and spcflags code, the `--with-sdl3` no-op and SDL version guards) and `04595a5a` (dead SPARC, MSVC and `POWERPC_ROM` code, disabled `&& 0` / `#if 0` blocks, the non-Linux prefs arm, always-true `USE_SDL_AUDIO` guards, the About label fix, `--help` fixes, the man page date and the README link). The user ran `0e28a4bb` and reports it works (see User report). The GCC 16 build fix is `074c1f03`.
-- Build state at `005c681f`: the host clean rebuild with `--without-gtk` gives 0 warnings and 0 errors. The `gcc:16.2.0` container build gives 0 warnings and 0 errors. `autoconf -Wobsolete` reports 31 warnings (open decision 4).
+- Build state, uncommitted on top of `ad53edfc`: `autogen.sh` reports 0 autoconf warnings (it was 31, open decision 4). A clean in-tree rebuild with `--without-gtk` gives 0 warnings and 0 errors. At `005c681f` the host clean rebuild and the `gcc:16.2.0` container build were both 0 warnings and 0 errors. The container build has not been rerun for the autoconf change.
 - Recent commits: `44acc71b` and `7d03e48f` (docs), `074c1f03` (GCC 16 build fix), `604d10c1` and `c06869d8` (OSS/ESD removal), `868ca3fc` (missing-ROM handling), `2975ad6d` (ROM lookup decision), `934a2c4c` (ROM lookup falls back to the executable's directory), `e3699cea` (36 build warnings fixed).
 - Done: step 1 (`25aca163`), step 5 (GTK3 parity, accepted by the user), and step 7 (`7f5b16f5`, which went ahead before steps 5 and 6, at the user's direction).
 - In progress: step 6, the SDL3 backend. System 7 boots under Xvfb with audio off.
@@ -24,7 +24,7 @@ BasiliskII (68k) is the only emulator in this repo. It is Linux-only, built with
 
 ## Open decisions
 
-Items 1 to 3 are decided. Item 4 needs the user's answer. Ask one at a time, recommended option first.
+Items 1 to 4 are decided. Item 4 is implemented but not committed. Ask one at a time, recommended option first.
 
 1. **Step 3 (CMake) scope**, decided: full parity (SDL3, GTK3 UI, bincue and the generator chain). The step text was written before the merge, so re-check it against this scope when starting.
 2. **Small fixes**, five made (`04595a5a`), none open:
@@ -45,11 +45,12 @@ Items 1 to 3 are decided. Item 4 needs the user's answer. Ask one at a time, rec
    - Always-true `#ifdef USE_SDL_AUDIO` guards. Removed, by the user's choice (`04595a5a`). See Other removals.
    - The `--with-sdl1` and `--with-gtk=2` error guards in `configure.ac`. Kept, by the user's choice. Each exits with an error for a removed option.
 - No-pthread fallback. Removed, by the user's choice (`cd1f310c`, `4bf49d92`). `configure.ac` fails without pthreads, and `src/dummy/{serial,ether,audio}_dummy.cpp` are deleted. The `HAVE_PTHREADS` guards in code are removed. The `timer_create` timer path (and its `STR_TIMER_*` strings) is removed. The dead `timer_create` and librt `shm_open`/`timer_create` configure probes are removed, so `-lrt` is no longer linked. `clock_gettime` and `clock_nanosleep` probes are kept, since they are used.
-4. **Autoconf obsolete macros**, not decided yet:
-   - `autoconf -Wobsolete -o /dev/null configure.ac`, run from `src/Unix`, gives 31 warnings at `005c681f`. They come from 9 macros: `AC_LANG_CPLUSPLUS` (11), `AC_TRY_RUN` (9), `AC_TRY_COMPILE` (5), and one each of `AC_CONFIG_HEADER`, `AC_PROG_CC_C99`, `AC_HEADER_STDC`, `AC_TYPE_SIGNAL`, `AC_HEADER_TIME` and `AC_LANG_C`.
-   - They are not compiler warnings, and the build is unaffected.
-   - Autoconf gave 36 warnings at HEAD before the PowerPC removal. The drop to 31 is not explained.
-   - Fixing them means editing `configure.ac` and regenerating `configure`. The options have not been presented yet.
+4. **Autoconf obsolete macros**, decided by the user: modernize the macros in `configure.ac`. Implemented, not committed.
+   - The 31 warnings came from 9 macros: `AC_LANG_CPLUSPLUS` (11), `AC_TRY_RUN` (9), `AC_TRY_COMPILE` (5), and one each of `AC_CONFIG_HEADER`, `AC_PROG_CC_C99`, `AC_HEADER_STDC`, `AC_TYPE_SIGNAL`, `AC_HEADER_TIME` and `AC_LANG_C`. They were not compiler warnings.
+   - Replaced: `AC_CONFIG_HEADER` with `AC_CONFIG_HEADERS`, `AC_TRY_COMPILE` with `AC_COMPILE_IFELSE`, `AC_TRY_RUN` with `AC_RUN_IFELSE` (the cross-compile actions are kept), and `AC_LANG_SAVE`/`AC_LANG_CPLUSPLUS`/`AC_LANG_RESTORE` with `AC_LANG_PUSH`/`AC_LANG_POP`.
+   - Removed: `AC_PROG_CC_C99` and `AC_HEADER_STDC`, which had no effect here. `AC_TYPE_SIGNAL` and `AC_HEADER_TIME` are removed, so `RETSIGTYPE` and `TIME_WITH_SYS_TIME` are no longer defined. `src/CrossPlatform/sigsegv.cpp:49-50` already falls back to `void`. `src/Unix/sysdeps.h` now includes `<sys/time.h>` when `HAVE_SYS_TIME_H` is set, then `<time.h>`. On Linux this is the same set of headers as before.
+   - Verified: `autogen.sh` gives 0 warnings. The configure cache matches the baseline except the removed `ac_cv_type_signal`. The Makefile `DEFS` and `CPUSRCS` match, so JIT stays enabled.
+   - Follow-up, not done: `BII_CROSS_SOCKLEN_T` (`src/Unix/configure.ac:80-83`) is still declared with `AC_ARG_VAR`, but nothing reads it. It was already a no-op, because the old code passed it as a fifth argument that `AC_TRY_COMPILE` ignores. Removing it would change `./configure --help`.
 
 Open verification, no decision needed:
 - `--enable-vosf` (video on SEGV signals, SDL3 backend only, off by default) builds but was not run. Decision: keep as an opt-in, unverified option.
@@ -174,6 +175,7 @@ These come from the user's instructions. Follow them in every session.
 - GTK3 parity (Step 5), accepted by the user. A key diff against `d1ded420:BasiliskII/src/Unix/prefs_editor_gtk.cpp` shows only `dsp`, `mixer` (audio, `c06869d8`) and `fbdevicefile` (fbdev, `9e0d344a`) missing, both removed on purpose. The GTK2 editor had seven panes and the GTK3 UI (`src/Unix/ui/prefs-editor.ui`) has six. The SCSI IDs (`scsi0`–`scsi6`) moved from their own tab into the Ports pane, under a "SCSI Ports" frame. The user chose to keep this merged layout as parity.
 
 ### Build
+- Autoconf modernization (uncommitted, on `ad53edfc`): `autogen.sh` gives 0 warnings. The in-tree configure cache matches the baseline except the removed `ac_cv_type_signal`. A clean in-tree `make` gives 0 warnings, 0 errors, and no `-lrt`. Headless `--nogui` with no ROM exits 1. A JIT boot under Xvfb as `macemutest` (`--jit true --fpu true`, IIci ROM, System 7 image) ran 45 s with exit 124 and no crash. Its log matches the older `macemutest` binary apart from timestamps. Without `--fpu true`, both binaries dump CPU state at boot, so that is not a regression.
 - `005c681f` (word accessors): host clean rebuild with `--without-gtk`, after regenerating `configure`, gives 0 warnings and 0 errors, and no `-lrt` in the link. The `gcc:16.2.0` container build gives 0 warnings and 0 errors.
 - Default SDL3 build: 0 errors and 0 warnings after `e3699cea` (clean rebuild). Before that, 79 warnings at `0293b6ff`. Standalone GUI: 91 warnings at `0293b6ff`, not rechecked since.
 - OSS/ESD removal (`c06869d8`): 0 errors and 0 warnings after a clean rebuild with SDL3 audio only. `config.h` has `USE_SDL_AUDIO 1` and no ESD. `--help` shows no `sdl-audio` or `esd` options.

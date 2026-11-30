@@ -4,7 +4,7 @@ dnl Written in 2002 by Christian Bauer et al.
 AC_INIT([Basilisk II], 1.0, [Christian.Bauer@uni-mainz.de], BasiliskII)
 AC_CONFIG_SRCDIR(main_unix.cpp)
 AC_PREREQ(2.52)
-AC_CONFIG_HEADER(config.h)
+AC_CONFIG_HEADERS([config.h])
 
 AC_USE_SYSTEM_EXTENSIONS
 
@@ -155,7 +155,6 @@ case "$target_cpu" in
 esac
 
 dnl Checks for programs.
-AC_PROG_CC_C99
 AC_PROG_CC_C_O
 AC_PROG_CPP
 AC_PROG_CXX
@@ -276,7 +275,6 @@ dnl We use 64-bit file size support if possible.
 AC_SYS_LARGEFILE
 
 dnl Checks for header files.
-AC_HEADER_STDC
 AC_CHECK_HEADERS(stdlib.h stdint.h)
 AC_CHECK_HEADERS(unistd.h fcntl.h sys/types.h sys/time.h sys/mman.h)
 AC_CHECK_HEADERS(readline.h history.h readline/readline.h readline/history.h)
@@ -309,21 +307,17 @@ AC_TYPE_OFF_T
 AC_CHECK_TYPES(loff_t)
 AC_CHECK_TYPES(caddr_t)
 AC_TYPE_SIZE_T
-AC_TYPE_SIGNAL
-AC_HEADER_TIME
 AC_STRUCT_TM
 
 dnl Check whether sys/socket.h defines type socklen_t.
 dnl (extracted from ac-archive/Miscellaneous)
 AC_CACHE_CHECK([for socklen_t],
   ac_cv_type_socklen_t, [
-  AC_TRY_COMPILE([
+  AC_COMPILE_IFELSE([AC_LANG_PROGRAM([[
     #include <sys/types.h>
     #include <sys/socket.h>
-  ], [socklen_t len = 42; return 0;],
-  ac_cv_type_socklen_t=yes, ac_cv_type_socklen_t=no,
-  dnl When cross-compiling, do not assume anything.
-  ac_cv_type_socklen_t="$BII_CROSS_SOCKLEN_T"
+  ]], [[socklen_t len = 42; return 0;]])],
+  ac_cv_type_socklen_t=yes, ac_cv_type_socklen_t=no
   )
 ])
 if [[ "x$ac_cv_type_socklen_t" != "xyes" ]]; then
@@ -363,9 +357,8 @@ dnl Non-blocking I/O uses POSIX O_NONBLOCK on Linux.
 dnl Check whether compiler supports byte bit-fields
 AC_CACHE_CHECK([whether compiler supports byte bit-fields],
   ac_cv_have_byte_bitfields, [
-  AC_LANG_SAVE
-  AC_LANG_CPLUSPLUS
-  AC_TRY_RUN([
+  AC_LANG_PUSH([C++])
+  AC_RUN_IFELSE([AC_LANG_SOURCE([[
     struct A {
       unsigned char b1:4;
       unsigned char b2:4;
@@ -377,7 +370,7 @@ AC_CACHE_CHECK([whether compiler supports byte bit-fields],
     int main(void) {
       A a;
       return ! (sizeof(A) == 8 && &a.c == ((unsigned char *)&a + 1));
-    }],
+    }]])],
     [ac_cv_have_byte_bitfields=yes],
     [ac_cv_have_byte_bitfields=no],
     dnl When cross-compiling, assume only GCC supports this
@@ -387,7 +380,7 @@ AC_CACHE_CHECK([whether compiler supports byte bit-fields],
       ac_cv_have_byte_bitfields="$BII_CROSS_BYTE_BITFIELDS"
     fi]
     )
-  AC_LANG_RESTORE
+  AC_LANG_POP([C++])
 ])
 
 dnl Select system-dependant source files.
@@ -462,7 +455,7 @@ AC_DEFUN([AC_TRANSLATE_DEFINE], [
 dnl Check that the host supports TUN/TAP devices
 AC_CACHE_CHECK([whether TUN/TAP is supported],
   ac_cv_tun_tap_support, [
-  AC_TRY_COMPILE([
+  AC_COMPILE_IFELSE([AC_LANG_PROGRAM([[
     #ifdef HAVE_SYS_SOCKET_H
     #include <sys/socket.h>
     #endif
@@ -477,11 +470,11 @@ AC_CACHE_CHECK([whether TUN/TAP is supported],
     #ifdef HAVE_STRING_H
     #include <string.h>
     #endif
-  ], [
+  ]], [[
     struct ifreq ifr;
     memset(&ifr, 0, sizeof(ifr));
     ifr.ifr_flags = IFF_TAP | IFF_NO_PI;
-  ],
+  ]])],
   ac_cv_tun_tap_support=yes, ac_cv_tun_tap_support=no
   )
 ])
@@ -503,18 +496,17 @@ if [[ "x$have_mmap_vm" = "xyes" ]]; then
 dnl Check if we have a working anonymous mmap()
 AC_CACHE_CHECK([whether mmap supports MAP_ANON],
   ac_cv_mmap_anon, [
-  AC_LANG_SAVE
-  AC_LANG_CPLUSPLUS
-  AC_TRY_RUN([
+  AC_LANG_PUSH([C++])
+  AC_RUN_IFELSE([AC_LANG_SOURCE([[
     #define HAVE_MMAP_ANON
     #define CONFIGURE_TEST_VM_MAP
     #define TEST_VM_MMAP_ANON
     #include "../CrossPlatform/vm_alloc.cpp"
-  ], ac_cv_mmap_anon=yes, ac_cv_mmap_anon=no,
+  ]])], ac_cv_mmap_anon=yes, ac_cv_mmap_anon=no,
   dnl When cross-compiling, do not assume anything.
   ac_cv_mmap_anon="$BII_CROSS_MMAP_ANON"
   )
-  AC_LANG_RESTORE
+  AC_LANG_POP([C++])
   ]
 )
 AC_TRANSLATE_DEFINE(HAVE_MMAP_ANON, "$ac_cv_mmap_anon",
@@ -522,18 +514,17 @@ AC_TRANSLATE_DEFINE(HAVE_MMAP_ANON, "$ac_cv_mmap_anon",
 
 AC_CACHE_CHECK([whether mmap supports MAP_ANONYMOUS],
   ac_cv_mmap_anonymous, [
-  AC_LANG_SAVE
-  AC_LANG_CPLUSPLUS
-  AC_TRY_RUN([
+  AC_LANG_PUSH([C++])
+  AC_RUN_IFELSE([AC_LANG_SOURCE([[
     #define HAVE_MMAP_ANONYMOUS
     #define CONFIGURE_TEST_VM_MAP
     #define TEST_VM_MMAP_ANON
     #include "../CrossPlatform/vm_alloc.cpp"
-  ], ac_cv_mmap_anonymous=yes, ac_cv_mmap_anonymous=no,
+  ]])], ac_cv_mmap_anonymous=yes, ac_cv_mmap_anonymous=no,
   dnl When cross-compiling, do not assume anything.
   ac_cv_mmap_anonymous="$BII_CROSS_MMAP_SUPPORTS_MAP_ANONYMOUS"
   )
-  AC_LANG_RESTORE
+  AC_LANG_POP([C++])
   ]
 )
 AC_TRANSLATE_DEFINE(HAVE_MMAP_ANONYMOUS, "$ac_cv_mmap_anonymous",
@@ -541,29 +532,28 @@ AC_TRANSLATE_DEFINE(HAVE_MMAP_ANONYMOUS, "$ac_cv_mmap_anonymous",
 
 AC_CACHE_CHECK([whether mprotect works],
   ac_cv_mprotect_works, [
-  AC_LANG_SAVE
-  AC_LANG_CPLUSPLUS
+  AC_LANG_PUSH([C++])
   ac_cv_mprotect_works=yes
   dnl First the tests that should segfault
   for test_def in NONE_READ NONE_WRITE READ_WRITE; do
-    AC_TRY_RUN([
+    AC_RUN_IFELSE([AC_LANG_SOURCE([[
       #define CONFIGURE_TEST_VM_MAP
       #define TEST_VM_PROT_$test_def
       #include "../CrossPlatform/vm_alloc.cpp"
-    ], ac_cv_mprotect_works=no, rm -f core,
+    ]])], ac_cv_mprotect_works=no, rm -f core,
     dnl When cross-compiling, do not assume anything
     ac_cv_mprotect_works="$BII_CROSS_MPROTECT_WORKS"
     )
   done
-  AC_TRY_RUN([
+  AC_RUN_IFELSE([AC_LANG_SOURCE([[
     #define CONFIGURE_TEST_VM_MAP
     #define TEST_VM_PROT_RDWR_WRITE
     #include "../CrossPlatform/vm_alloc.cpp"
-  ], , ac_cv_mprotect_works=no,
+  ]])], , ac_cv_mprotect_works=no,
   dnl When cross-compiling, do not assume anything
   ac_cv_mprotect_works="$BII_CROSS_MPROTECT_WORKS"
   )
-  AC_LANG_RESTORE
+  AC_LANG_POP([C++])
   ]
 )
 
@@ -596,25 +586,24 @@ AC_CACHE_CHECK([whether the compiler supports -no-pie],
 dnl Check signal handlers need to be reinstalled
 AC_CACHE_CHECK([whether signal handlers need to be reinstalled],
   ac_cv_signal_need_reinstall, [
-  AC_LANG_SAVE
-  AC_LANG_CPLUSPLUS
-  AC_TRY_RUN([
+  AC_LANG_PUSH([C++])
+  AC_RUN_IFELSE([AC_LANG_SOURCE([[
     #include <stdlib.h>
     #ifdef HAVE_UNISTD_H
     #include <unistd.h>
     #endif
     #include <signal.h>
     static int handled_signal = 0;
-    RETSIGTYPE sigusr1_handler(int) { handled_signal++; }
+    void sigusr1_handler(int) { handled_signal++; }
     int main(void) { /* returns 0 if signals need not to be reinstalled */
       signal(SIGUSR1, sigusr1_handler); raise(SIGUSR1); raise(SIGUSR1);
       exit(handled_signal == 2);
     }
-  ], ac_cv_signal_need_reinstall=yes, ac_cv_signal_need_reinstall=no,
+  ]])], ac_cv_signal_need_reinstall=yes, ac_cv_signal_need_reinstall=no,
   dnl When cross-compiling, do not assume anything.
   ac_cv_signal_need_reinstall="$BII_CROSS_SIGNAL_NEED_REINSTALL"
   )
-  AC_LANG_RESTORE
+  AC_LANG_POP([C++])
   ]
 )
 AC_TRANSLATE_DEFINE(SIGNAL_NEED_REINSTALL, "$ac_cv_signal_need_reinstall",
@@ -623,17 +612,16 @@ AC_TRANSLATE_DEFINE(SIGNAL_NEED_REINSTALL, "$ac_cv_signal_need_reinstall",
 dnl Check if sigaction handlers need to be reinstalled
 AC_CACHE_CHECK([whether sigaction handlers need to be reinstalled],
   ac_cv_sigaction_need_reinstall, [
-  AC_LANG_SAVE
-  AC_LANG_CPLUSPLUS
-  AC_TRY_RUN([
+  AC_LANG_PUSH([C++])
+  AC_RUN_IFELSE([AC_LANG_SOURCE([[
     #include <stdlib.h>
     #ifdef HAVE_UNISTD_H
     #include <unistd.h>
     #endif
     #include <signal.h>
     static int handled_signal = 0;
-    RETSIGTYPE sigusr1_handler(int) { handled_signal++; }
-    typedef RETSIGTYPE (*signal_handler)(int);
+    void sigusr1_handler(int) { handled_signal++; }
+    typedef void (*signal_handler)(int);
     static signal_handler mysignal(int sig, signal_handler handler) {
       struct sigaction old_sa;
       struct sigaction new_sa;
@@ -644,11 +632,11 @@ AC_CACHE_CHECK([whether sigaction handlers need to be reinstalled],
       mysignal(SIGUSR1, sigusr1_handler); raise(SIGUSR1); raise(SIGUSR1);
       exit(handled_signal == 2);
     }
-  ], ac_cv_sigaction_need_reinstall=yes, ac_cv_sigaction_need_reinstall=no,
+  ]])], ac_cv_sigaction_need_reinstall=yes, ac_cv_sigaction_need_reinstall=no,
   dnl When cross-compiling, do not assume anything.
   ac_cv_sigaction_need_reinstall="$BII_CROSS_SIGACTION_NEED_REINSTALL"
   )
-  AC_LANG_RESTORE
+  AC_LANG_POP([C++])
   ]
 )
 AC_TRANSLATE_DEFINE(SIGACTION_NEED_REINSTALL, "$ac_cv_sigaction_need_reinstall",
@@ -658,9 +646,8 @@ dnl Otherwise, check if extended signals are supported with <asm/ucontext.h>.
 if [[ -z "$sigsegv_recovery" ]]; then
   AC_CACHE_CHECK([whether your system supports extended signal handlers via asm],
     ac_cv_have_asm_extended_signals, [
-    AC_LANG_SAVE
-    AC_LANG_CPLUSPLUS
-    AC_TRY_RUN([
+    AC_LANG_PUSH([C++])
+    AC_RUN_IFELSE([AC_LANG_SOURCE([[
       #ifdef HAVE_UNISTD_H
       #include <unistd.h>
       #endif
@@ -669,14 +656,14 @@ if [[ -z "$sigsegv_recovery" ]]; then
       #define CONFIGURE_TEST_SIGSEGV_RECOVERY
       #include "../CrossPlatform/vm_alloc.cpp"
       #include "../CrossPlatform/sigsegv.cpp"
-    ], [
+    ]])], [
     ac_cv_have_asm_extended_signals=yes
     ],
     ac_cv_have_asm_extended_signals=no,
     dnl When cross-compiling, do not assume anything.
     ac_cv_have_asm_extended_signals="$BII_CROSS_HAVE_ASM_EXTENDED_SIGNALS"
     )
-    AC_LANG_RESTORE
+    AC_LANG_POP([C++])
     ]
   )
   AC_TRANSLATE_DEFINE(HAVE_ASM_UCONTEXT, "$ac_cv_have_asm_extended_signals",
@@ -688,9 +675,8 @@ fi
 if [[ -z "$sigsegv_recovery" ]]; then
   AC_CACHE_CHECK([whether your system supports extended signal handlers],
     ac_cv_have_extended_signals, [
-    AC_LANG_SAVE
-    AC_LANG_CPLUSPLUS
-    AC_TRY_RUN([
+    AC_LANG_PUSH([C++])
+    AC_RUN_IFELSE([AC_LANG_SOURCE([[
       #ifdef HAVE_UNISTD_H
       #include <unistd.h>
       #endif
@@ -698,14 +684,14 @@ if [[ -z "$sigsegv_recovery" ]]; then
       #define CONFIGURE_TEST_SIGSEGV_RECOVERY
       #include "../CrossPlatform/vm_alloc.cpp"
       #include "../CrossPlatform/sigsegv.cpp"
-    ], [
+    ]])], [
     ac_cv_have_extended_signals=yes
     ],
     ac_cv_have_extended_signals=no,
     dnl When cross-compiling, do not assume anything.
     ac_cv_have_extended_signals="$BII_CROSS_HAVE_EXTENDED_SIGNALS"
     )
-    AC_LANG_RESTORE
+    AC_LANG_POP([C++])
     ]
   )
   AC_TRANSLATE_DEFINE(HAVE_SIGINFO_T, "$ac_cv_have_extended_signals",
@@ -722,18 +708,17 @@ fi
 dnl Check if we can ignore the fault (instruction skipping in SIGSEGV handler)
 AC_CACHE_CHECK([whether we can skip instruction in SIGSEGV handler],
   ac_cv_have_skip_instruction, [
-  AC_LANG_SAVE
-  AC_LANG_CPLUSPLUS
-  AC_TRY_RUN([
+  AC_LANG_PUSH([C++])
+  AC_RUN_IFELSE([AC_LANG_SOURCE([[
     #define HAVE_SIGSEGV_SKIP_INSTRUCTION 1
     #define CONFIGURE_TEST_SIGSEGV_RECOVERY
     #include "../CrossPlatform/vm_alloc.cpp"
     #include "../CrossPlatform/sigsegv.cpp"
-  ], ac_cv_have_skip_instruction=yes, ac_cv_have_skip_instruction=no,
+  ]])], ac_cv_have_skip_instruction=yes, ac_cv_have_skip_instruction=no,
   dnl When cross-compiling, do not assume anything.
   ac_cv_have_skip_instruction="$BII_CROSS_SIGSEGV_SKIP_INSTRUCTION"
   )
-  AC_LANG_RESTORE
+  AC_LANG_POP([C++])
   ]
 )
 
@@ -844,10 +829,9 @@ if [[ "x$HAVE_GCC27" = "xyes" -a "x$HAVE_ICC" = "xno" ]]; then
   SAVED_CXXFLAGS="$CXXFLAGS"
   CXXFLAGS="$CXXFLAGS -fno-merge-constants"
   AC_CACHE_CHECK([whether GCC supports constants merging], ac_cv_gcc_constants_merging, [
-    AC_LANG_SAVE
-    AC_LANG_CPLUSPLUS
-    AC_TRY_COMPILE([],[],[ac_cv_gcc_constants_merging=yes],[ac_cv_gcc_constants_merging=no])
-    AC_LANG_RESTORE
+    AC_LANG_PUSH([C++])
+    AC_COMPILE_IFELSE([AC_LANG_PROGRAM([[]], [[]])], [ac_cv_gcc_constants_merging=yes], [ac_cv_gcc_constants_merging=no])
+    AC_LANG_POP([C++])
   ])
   if [[ "x$ac_cv_gcc_constants_merging" != "xyes" ]]; then
     CXXFLAGS="$SAVED_CXXFLAGS"
@@ -860,10 +844,9 @@ if [[ "x$HAVE_GCC27" = "xyes" -a "x$HAVE_ICC" = "xno" ]]; then
   SAVED_CXXFLAGS="$CXXFLAGS"
   CXXFLAGS="$CXXFLAGS -fno-gcse-sm"
   AC_CACHE_CHECK([whether GCC supports store motion], ac_cv_gcc_store_motion, [
-    AC_LANG_SAVE
-    AC_LANG_CPLUSPLUS
-    AC_TRY_COMPILE([],[],[ac_cv_gcc_store_motion=yes],[ac_cv_gcc_store_motion=no])
-    AC_LANG_RESTORE
+    AC_LANG_PUSH([C++])
+    AC_COMPILE_IFELSE([AC_LANG_PROGRAM([[]], [[]])], [ac_cv_gcc_store_motion=yes], [ac_cv_gcc_store_motion=no])
+    AC_LANG_POP([C++])
   ])
   if [[ "x$ac_cv_gcc_store_motion" != "xyes" ]]; then
     CXXFLAGS="$SAVED_CXXFLAGS"
@@ -876,7 +859,7 @@ if [[ "x$HAVE_GCC30" = "xyes" ]]; then
   CFLAGS="$CFLAGS -fno-strict-aliasing"
   AC_CACHE_CHECK([whether the compiler supports -fno-strict-aliasing],
     ac_cv_gcc_no_strict_aliasing, [
-    AC_TRY_COMPILE([],[],[ac_cv_gcc_no_strict_aliasing=yes],[ac_cv_gcc_no_strict_aliasing=no])
+    AC_COMPILE_IFELSE([AC_LANG_PROGRAM([[]], [[]])], [ac_cv_gcc_no_strict_aliasing=yes], [ac_cv_gcc_no_strict_aliasing=no])
   ])
   if [[ "x$ac_cv_gcc_no_strict_aliasing" = "xyes" ]]; then
     AC_SUBST(SLIRP_CFLAGS, "-fno-strict-aliasing")
@@ -938,8 +921,7 @@ dnl result of all this processing is in the file conftest.dmp, which
 dnl may be examined by the commands in the second argument.
 dnl
 AC_DEFUN([gcc_AC_EXAMINE_OBJECT],
-[AC_LANG_SAVE
-AC_LANG_C
+[AC_LANG_PUSH([C])
 dnl Next bit cribbed from AC_TRY_COMPILE.
 cat > conftest.$ac_ext <<EOF
 [#line __oline__ "configure"
@@ -975,7 +957,7 @@ ifelse($3, , , else
 )dnl
 fi
 rm -rf conftest*
-AC_LANG_RESTORE])
+AC_LANG_POP([C])])
 
 dnl Floating point format probe.
 dnl The basic concept is the same as the above: grep the object
