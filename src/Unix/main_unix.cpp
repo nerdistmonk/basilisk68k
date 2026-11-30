@@ -317,7 +317,7 @@ void cpu_do_check_ticks(void)
  *  Main program
  */
 
-static void usage(const char *prg_name)
+static void usage(const char *prg_name, int status)
 {
 	printf(
 		"Usage: %s [OPTION...]\n"
@@ -332,7 +332,7 @@ static void usage(const char *prg_name)
 	AddPlatformPrefsDefaults();
 	PrefsPrintUsage();
 	printf("\nBuild Date: %s\n", __DATE__);
-	exit(0);
+	exit(status);
 }
 
 #ifdef ENABLE_GTK
@@ -385,7 +385,7 @@ int main(int argc, char **argv)
 	// Parse command line arguments
 	for (int i=1; i<argc; i++) {
 		if (strcmp(argv[i], "--help") == 0) {
-			usage(argv[0]);
+			usage(argv[0], 0);
 		} else if (strcmp(argv[i], "--gui-connection") == 0) {
 			argv[i++] = NULL;
 			if (i < argc) {
@@ -413,18 +413,15 @@ int main(int argc, char **argv)
 		} else if (strcmp(argv[i], "--nogui") == 0) {
 			// We intercept the --nogui commandline so that the settings
 			// window can change the setting from the prefs file
-			argv[i++] = NULL;
-			if (i < argc) {
-				if (strcmp(argv[i], "true") == 0) {
-					use_gui = false;
-					argv[i] = NULL;
-				}
-				else if (strcmp(argv[i], "false") == 0) {
+			argv[i] = NULL;
+			use_gui = false;
+			if (i + 1 < argc) {
+				if (strcmp(argv[i+1], "true") == 0) {
+					argv[++i] = NULL;
+				} else if (strcmp(argv[i+1], "false") == 0) {
 					use_gui = true;
-					argv[i] = NULL;
+					argv[++i] = NULL;
 				}
-			} else {
-				use_gui = false;
 			}
 		} else if (strcmp(argv[i], "--gui") == 0 || strcmp(argv[i], "--settings") == 0) {
 			// Alternative commands to enter the GUI
@@ -465,7 +462,7 @@ int main(int argc, char **argv)
 	for (int i=1; i<argc; i++) {
 		if (argv[i][0] == '-') {
 			fprintf(stderr, "Unrecognized option '%s'\n", argv[i]);
-			usage(argv[0]);
+			usage(argv[0], 1);
 		}
 	}
 
@@ -545,26 +542,8 @@ int main(int argc, char **argv)
 	vm_init();
 
 #if REAL_ADDRESSING
-	// Flag: RAM and ROM are contigously allocated from address 0
-	bool memory_mapped_from_zero = false;
-
-	// Make sure to map RAM & ROM at address 0 only on platforms that
-	// supports linker scripts to relocate the Basilisk II executable
-	// above 0x70000000
-#if HAVE_LINKER_SCRIPT
-	const bool can_map_all_memory = true;
-#else
-	const bool can_map_all_memory = false;
-#endif
-
-	// Try to allocate all memory from 0x0000, if it is not known to crash
-	if (can_map_all_memory && (vm_acquire_mac_fixed(0, RAMSize + ROM_MAX_SIZE) == 0)) {
-		D(bug("Could allocate RAM and ROM from 0x0000\n"));
-		memory_mapped_from_zero = true;
-	}
-	
-	// Otherwise, just create the Low Memory area (0x0000..0x2000)
-	else if (vm_acquire_mac_fixed(0, 0x2000) == 0) {
+	// Create the Low Memory area (0x0000..0x2000)
+	if (vm_acquire_mac_fixed(0, 0x2000) == 0) {
 		D(bug("Could allocate the Low Memory globals\n"));
 		lm_area_mapped = true;
 	}
@@ -578,13 +557,6 @@ int main(int argc, char **argv)
 #endif /* REAL_ADDRESSING */
 
 	// Create areas for Mac RAM and ROM
-#if REAL_ADDRESSING
-	if (memory_mapped_from_zero) {
-		RAMBaseHost = (uint8 *)0;
-		ROMBaseHost = RAMBaseHost + RAMSize;
-	}
-	else
-#endif
 	{
 		uint8 *ram_rom_area = (uint8 *)vm_acquire_mac(RAMSize + ROM_MAX_SIZE + SCRATCH_MEM_SIZE);
 		if (ram_rom_area == VM_MAP_FAILED) {
@@ -630,7 +602,9 @@ int main(int argc, char **argv)
 	// Load Mac ROM
 	int rom_fd = rom_path ? open(rom_path, O_RDONLY) : open_default_rom();
 	if (rom_fd < 0) {
-		ErrorAlert(STR_NO_ROM_FILE_ERR);
+		char str[PATH_MAX + 64];
+		snprintf(str, sizeof(str), GetString(STR_NO_ROM_FILE_ERR), rom_path ? rom_path : ROM_FILE_NAME);
+		ErrorAlert(str);
 		quit_status = 1;
 		QuitEmulator();
 	}

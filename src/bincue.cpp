@@ -151,11 +151,7 @@ static uint8 silence_byte;
 static std::list<CDPlayer*> players;
 CDPlayer* currently_playing = NULL;
 
-#if SDL_VERSION_ATLEAST(3, 0, 0)
 static SDL_Mutex *player_lock;
-#else
-static SDL_mutex *player_lock;
-#endif
 #define LOCK_PLAYER		SDL_LockMutex(player_lock)
 #define UNLOCK_PLAYER	SDL_UnlockMutex(player_lock)
 
@@ -1069,18 +1065,13 @@ void MixAudio_bincue(uint8 *stream, int dest_stream_len)
 
 		/** How many bytes do we need in terms of source data (CD audio)? */
 		int source_channels_sample = 44100 * 2 * 2;
-#if SDL_VERSION_ATLEAST(3, 0, 0)
 		int dest_format_bytes = SDL_AUDIO_BYTESIZE((SDL_AudioFormat) o.format);
-#else
-		int dest_format_bytes = o.format == AUDIO_U8 ? 1 : 2;
-#endif
 		int dest_channels_sample = o.freq * o.channels * dest_format_bytes;
 		int src_stream_len = (int)((uint64) dest_stream_len * source_channels_sample / dest_channels_sample);
 
 		if (player->audiostatus == CDROM_AUDIO_PLAY) {
 			//D(bug("MixAudio cd playing, player=0x%p\n", player));
 			uint8 *buf = fill_buffer(src_stream_len, player);
-#if SDL_VERSION_ATLEAST(3, 0, 0)
 			if (buf)
 				SDL_PutAudioStreamData(player->stream, buf, src_stream_len);
 			int avail = SDL_GetAudioStreamAvailable(player->stream);
@@ -1093,20 +1084,6 @@ void MixAudio_bincue(uint8 *stream, int dest_stream_len)
 				if (player->scanning) volume *= 0.6;
 				SDL_MixAudio(stream, converted, (SDL_AudioFormat) o.format, dest_stream_len, volume);
 			}
-#else
-			if (buf)
-				SDL_AudioStreamPut(player->stream, buf, src_stream_len);
-			int avail = SDL_AudioStreamAvailable(player->stream);
-			if (avail >= dest_stream_len) {
-				//D(bug("have bytes avail %d stream len %d\n", avail, dest_stream_len));
-				uint8 converted[dest_stream_len];
-				SDL_AudioStreamGet(player->stream, converted, dest_stream_len);
-				int volume = player->volume_mono;
-				// Apply 60% volume while scanning (ff/reverse)
-				if (player->scanning) volume = volume * 3 / 5;
-				SDL_MixAudio(stream, converted, dest_stream_len, volume);
-			}
-#endif
 		}
 		UNLOCK_PLAYER;
 	}
@@ -1123,14 +1100,9 @@ static void OpenPlayerStream(CDPlayer * player) {
 	player->volume_left = player->volume_right = player->volume_mono = o.default_cd_player_volume;
 	// audio stream handles converting cd audio to destination output
 	D(bug("Opening player stream\n"))
-#if SDL_VERSION_ATLEAST(3, 0, 0)
 	SDL_AudioSpec src = { player->cs->big_endian_audio? SDL_AUDIO_S16BE : SDL_AUDIO_S16LE, 2, 44100 };
 	SDL_AudioSpec dst = { (SDL_AudioFormat)o.format, o.channels, o.freq };
 	player->stream = SDL_CreateAudioStream(&src, &dst);
-#else
-	player->stream = SDL_NewAudioStream(player->cs->big_endian_audio? AUDIO_S16MSB : AUDIO_S16LSB, 2, 44100,
-										o.format, o.channels, o.freq);
-#endif
 	if (player->stream == NULL) {
 		D(bug("Failed to open CD player audio stream using SDL!\n"));
 	}
@@ -1141,9 +1113,6 @@ static void OpenPlayerStream(CDPlayer * player) {
 
 static void ClosePlayerStream(CDPlayer * player)
 {
-#if !SDL_VERSION_ATLEAST(3, 0, 0)
-#define SDL_DestroyAudioStream	SDL_FreeAudioStream
-#endif
 	if (player->stream) // if audiostream has been opened, free it as well
 		SDL_DestroyAudioStream(player->stream);
 	player->stream = NULL;
@@ -1154,15 +1123,9 @@ void OpenAudio_bincue(int freq, int format, int channels, uint8 silence, int vol
 	// save output audio params
 	current_output_settings = (OutputSettings){freq, format, channels, volume};
 	have_current_output_settings = true;
-#if SDL_VERSION_ATLEAST(3, 0, 0)
 	D(bug("OpenAudio_bincue freq %d format %s channels %d volume %d\n",
 		current_output_settings.freq, SDL_GetAudioFormatName((SDL_AudioFormat)current_output_settings.format),
 		current_output_settings.channels, current_output_settings.default_cd_player_volume));
-#else
-	D(bug("OpenAudio_bincue freq %d format %d channels %d volume %d\n",
-		current_output_settings.freq, current_output_settings.format,
-		current_output_settings.channels, current_output_settings.default_cd_player_volume));
-#endif
 	// setup silence at init
 	silence_byte = silence;
 

@@ -21,7 +21,6 @@
 #include "sysdeps.h"
 
 #include "my_sdl.h"
-#if SDL_VERSION_ATLEAST(3, 0, 0)
 
 #include "cpu_emulation.h"
 #include "main.h"
@@ -561,5 +560,3 @@ static int play_startup(void *arg) {
 void PlayStartupSound() {
 	startup_thread = SDL_CreateThread(play_startup, "play_startup", NULL);
 }
-
-#endif	// SDL_VERSION_ATLEAST

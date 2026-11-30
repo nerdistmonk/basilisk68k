@@ -40,10 +40,6 @@ extern int intlev(void);	// From baisilisk_glue.cpp
 #include "compiler/compemu.h"
 #include "fpu/fpu.h"
 
-#if defined(ENABLE_EXCLUSIVE_SPCFLAGS) && !defined(HAVE_HARDWARE_LOCKS)
-B2_mutex *spcflags_lock = NULL;
-#endif
-
 bool quit_program = false;
 struct flag_struct regflags;
 
@@ -274,18 +270,12 @@ void init_m68k (void)
 
 	build_cpufunctbl ();
 
-#if defined(ENABLE_EXCLUSIVE_SPCFLAGS) && !defined(HAVE_HARDWARE_LOCKS)
-	spcflags_lock = B2_create_mutex();
-#endif
 	fpu_init(CPUType == 4);
 }
 
 void exit_m68k (void)
 {
 	fpu_exit ();
-#if defined(ENABLE_EXCLUSIVE_SPCFLAGS) && !defined(HAVE_HARDWARE_LOCKS)
-	B2_delete_mutex(spcflags_lock);
-#endif
 }
 
 struct regstruct regs, lastint_regs;

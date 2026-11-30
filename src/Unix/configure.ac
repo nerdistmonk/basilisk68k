@@ -25,7 +25,6 @@ dnl SDL options.
 AC_ARG_ENABLE(sdl-static,    [  --enable-sdl-static     use SDL static libraries for linking [default=no]], [WANT_SDL_STATIC=$enableval], [WANT_SDL_STATIC=no])
 AC_ARG_WITH(sdl1,            [],
   [AC_MSG_ERROR([SDL 1.x support was removed; SDL 3.x is the only supported version])], [])
-AC_ARG_WITH(sdl3,            [  --with-sdl3             use SDL 3.x [default=no]], [WANT_SDL_VERSION_MAJOR=3], [])
 
 dnl JIT compiler options.
 AC_ARG_ENABLE(jit-compiler,  [  --enable-jit-compiler   enable JIT compiler [default=yes]], [WANT_JIT=$enableval], [WANT_JIT=yes])
@@ -133,11 +132,6 @@ if [[ "x$BII_CROSS_HAVE_EXTENDED_SIGNALS" = "x" ]]; then
 	BII_CROSS_HAVE_EXTENDED_SIGNALS="no"
 fi
 
-AC_ARG_VAR(BII_CROSS_HAVE_SIGCONTEXT_SUBTERFUGE, [  Whether there is a sigcontext subterfuge for the target system [default=no]])
-if [[ "x$BII_CROSS_HAVE_SIGCONTEXT_SUBTERFUGE" = "x" ]]; then
-	BII_CROSS_HAVE_SIGCONTEXT_SUBTERFUGE="no"
-fi
-
 AC_ARG_VAR(BII_CROSS_SIGSEGV_SKIP_INSTRUCTION, [  Whether the target system can skip instruction in SIGSEGV handler [default=no]])
 if [[ "x$BII_CROSS_SIGSEGV_SKIP_INSTRUCTION" = "x" ]]; then
 	BII_CROSS_SIGSEGV_SKIP_INSTRUCTION="no"
@@ -155,30 +149,10 @@ esac
 DEFINES="$DEFINES -DOS_$OS_TYPE"
 
 dnl Target CPU type.
-HAVE_I386=no
-HAVE_POWERPC=no
 HAVE_X86_64=no
 case "$target_cpu" in
-  i386* | i486* | i586* | i686* | i786* ) HAVE_I386=yes;;
-  powerpc* ) HAVE_POWERPC=yes;;
   x86_64* | amd64* ) HAVE_X86_64=yes;;
 esac
-
-dnl Check if we should really be assuming x86_64 even if we detected HAVE_I386 above.
-if [[ "x$HAVE_I386" = "xyes" ]]; then
-  AC_TRY_RUN([
-    int main(void) {
-        #if defined(__x86_64__)
-                return 0;
-        #else
-                return 1;
-        #endif
-    }
-  ], [
-    HAVE_I386=no
-    HAVE_X86_64=yes
-  ])
-fi
 
 dnl Checks for programs.
 AC_PROG_CC_C99
@@ -199,8 +173,6 @@ dnl Do we need SDL?
 WANT_SDL=yes
 SDL_SUPPORT="video audio"
 if [[ "x$WANT_SDL" = "xyes" ]]; then
-  WANT_SDL_VERSION_MAJOR=3
-
   dnl use PKG_PROG_PKG_CONFIG to declare PKG_CONFIG variables.  Otherwise,
   dnl PKG_* macros may fail, without much explanation.
   PKG_PROG_PKG_CONFIG
@@ -757,35 +729,11 @@ if [[ -z "$sigsegv_recovery" ]]; then
     [Define if your system supports extended signals.])
 fi
 
-AC_CACHE_CHECK([whether we then have a subterfuge for your system],
-ac_cv_have_sigcontext_hack, [
-  AC_LANG_SAVE
-  AC_LANG_CPLUSPLUS
-  AC_TRY_RUN([
-    #define HAVE_SIGCONTEXT_SUBTERFUGE 1
-    #define CONFIGURE_TEST_SIGSEGV_RECOVERY
-    #include "../CrossPlatform/vm_alloc.cpp"
-    #include "../CrossPlatform/sigsegv.cpp"
-  ], [
-  ac_cv_have_sigcontext_hack=yes
-  ],
-  ac_cv_have_sigcontext_hack=no,
-  dnl When cross-compiling, do not assume anything.
-  ac_cv_have_sigcontext_hack="$BII_CROSS_HAVE_SIGCONTEXT_SUBTERFUGE"
-  )
-  AC_LANG_RESTORE
-])
-AC_TRANSLATE_DEFINE(HAVE_SIGCONTEXT_SUBTERFUGE, "$ac_cv_have_sigcontext_hack",
-  [Define if we know a hack to replace siginfo_t->si_addr member.])
-
-
 dnl Resolve and set the proper sigsegv_recovery method... 
 if [[ "x$ac_cv_have_asm_extended_signals" = "xyes" ]]; then
   sigsegv_recovery=siginfo
 elif [[ "x$ac_cv_have_extended_signals" = "xyes" ]]; then
   sigsegv_recovery=siginfo
-elif [[ "x$ac_cv_have_sigcontext_hack" = "xyes" ]]; then
-  sigsegv_recovery=sigcontext
 fi
   
 dnl Check if we can ignore the fault (instruction skipping in SIGSEGV handler)
@@ -814,35 +762,6 @@ CAN_VOSF=no
 if [[ -n "$sigsegv_recovery" ]]; then
   CAN_VOSF=yes
 fi
-
-dnl Check for linker script support
-case $target_os:$target_cpu in
-linux*:i?86)    LINKER_SCRIPT_FLAGS="-Wl,-T,ldscripts/linux-i386.ld";;
-linux*:powerpc) LINKER_SCRIPT_FLAGS="-Wl,-T,ldscripts/linux-ppc.ld";;
-esac
-if [[ -n "$LINKER_SCRIPT_FLAGS" ]]; then
-  AC_CACHE_CHECK([whether linker script is usable],
-    ac_cv_linker_script_works, [
-    AC_LANG_SAVE
-    AC_LANG_CPLUSPLUS
-    saved_LDFLAGS="$LDFLAGS"
-    LDFLAGS="$LDFLAGS $LINKER_SCRIPT_FLAGS"
-    AC_TRY_RUN(
-      [int main() {if ((char *)(&main) < (char *)0x70000000) return 1;}],
-      [ac_cv_linker_script_works=yes],
-      [ac_cv_linker_script_works=no],
-      dnl When cross-compiling, assume it works
-      [ac_cv_linker_script_works="guessing yes"]
-    )
-    AC_LANG_RESTORE
-    if [[ "$ac_cv_linker_script_works" = "no" ]]; then
-      LDFLAGS="$saved_LDFLAGS"
-      LINKER_SCRIPT_FLAGS=""
-    fi
-  ])
-fi
-AC_TRANSLATE_DEFINE(HAVE_LINKER_SCRIPT, "$ac_cv_linker_script_works",
-  [Define if there is a linker script to relocate the executable above 0x70000000.])
 
 dnl Determine the addressing mode to use
 ADDRESSING_MODE=""
@@ -933,14 +852,6 @@ if $CXX -V -v 2>&1 | grep -q "Intel(R) C++ Compiler"; then
 fi
 AC_MSG_RESULT($HAVE_ICC)
 
-dnl Set "-fomit-frame-pointer" on i386 GCC 2.7 or higher.
-dnl Also set "-fno-exceptions" for C++ because exception handling requires
-dnl the frame pointer.
-if [[ "x$HAVE_GCC27" = "xyes" -a "x$HAVE_I386" = "xyes" ]]; then
-  CFLAGS="$CFLAGS -fomit-frame-pointer"
-  CXXFLAGS="$CXXFLAGS -fomit-frame-pointer -fno-exceptions"
-fi
-
 dnl (gb) Do not merge constants since it breaks fpu/fpu_x86.cpp.
 dnl As of 2001/08/02, this affects the following compilers:
 dnl Official: probably gcc-3.1 (mainline CVS)
@@ -999,16 +910,7 @@ dnl Other platforms should define their own set of noflags file variants
 CAN_JIT=no
 JITSRCS="compemu1.cpp compemu2.cpp compemu3.cpp compemu4.cpp compemu5.cpp compemu6.cpp compemu7.cpp compemu8.cpp"
 
-if [[ "x$HAVE_GCC27" = "xyes" -a "x$HAVE_I386" = "xyes" ]]; then
-  dnl i386 CPU
-  DEFINES="$DEFINES -DUNALIGNED_PROFITABLE -DREGPARAM=\"__attribute__((regparm(3)))\""
-  if [[ "x$HAVE_GAS" = "xyes" ]]; then
-    ASM_OPTIMIZATIONS=i386
-    DEFINES="$DEFINES -DX86_ASSEMBLY -DOPTIMIZED_FLAGS -DSAHF_SETO_PROFITABLE"
-    JITSRCS="cpuemu1_nf.cpp cpuemu2_nf.cpp cpuemu3_nf.cpp cpuemu4_nf.cpp cpuemu5_nf.cpp cpuemu6_nf.cpp cpuemu7_nf.cpp cpuemu8_nf.cpp $JITSRCS"
-    CAN_JIT=yes
-  fi
-elif [[ "x$HAVE_GCC30" = "xyes" -a "x$HAVE_X86_64" = "xyes" ]]; then
+if [[ "x$HAVE_GCC30" = "xyes" -a "x$HAVE_X86_64" = "xyes" ]]; then
   dnl x86-64 CPU
   DEFINES="$DEFINES -DUNALIGNED_PROFITABLE"
   if [[ "x$HAVE_GAS" = "xyes" ]]; then
@@ -1260,7 +1162,6 @@ echo
 echo Basilisk II configuration summary:
 echo
 echo SDL support ............................ : $SDL_SUPPORT
-echo SDL major-version ...................... : $WANT_SDL_VERSION_MAJOR
 echo BINCUE support ......................... : $have_bincue
 echo LIBVHD support ......................... : $have_libvhd
 echo Enable video on SEGV signals ........... : $WANT_VOSF

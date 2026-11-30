@@ -64,7 +64,7 @@ user_string_def common_strings[] = {
 	{STR_NOT_ENOUGH_MEMORY_ERR, "Your computer does not have enough memory to run Basilisk II."},
 	{STR_NO_RAM_AREA_ERR, "Not enough memory to create RAM area."},
 	{STR_NO_ROM_AREA_ERR, "Not enough memory to create ROM area."},
-	{STR_NO_ROM_FILE_ERR, "Cannot open ROM file."},
+	{STR_NO_ROM_FILE_ERR, "Cannot open ROM file: %s"},
 	{STR_ROM_FILE_READ_ERR, "Cannot read ROM file."},
 	{STR_ROM_SIZE_ERR, "Invalid ROM file size. Basilisk II requires a 512K or 1MB MacII ROM."},
 	{STR_UNSUPPORTED_ROM_TYPE_ERR, "Unsupported ROM type."},

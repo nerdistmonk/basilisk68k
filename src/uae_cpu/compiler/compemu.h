@@ -30,7 +30,7 @@
 
 #if USE_JIT
 
-#if defined __i386__ || defined __x86_64__
+#if defined __x86_64__
 #include "flags_x86.h"
 #else
 #error "Unsupported JIT compiler for this architecture"
@@ -125,11 +125,7 @@ union cacheline {
 
 #define KILLTHERAT 1  /* Set to 1 to avoid some partial_rat_stalls */
 
-#if defined(__x86_64__)
 #define N_REGS 16 /* really only 15, but they are numbered 0-3,5-15 */
-#else
-#define N_REGS 8  /* really only 7, but they are numbered 0,1,2,3,5,6,7 */
-#endif
 #define N_FREGS 6 /* That leaves us two positions on the stack to play with */
 
 /* Functions exposed to newcpu, or to what was moved from newcpu.c to

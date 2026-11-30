@@ -437,11 +437,7 @@ PRIVATE inline bool FFPU fp_do_isinf(fpu_register const & r)
 	/* This additional ^ 0x80000000 is necessary because in Intel's
 	   internal representation of the implicit one is explicit.
 	   NOTE: anyway, this is equivalent to & 0x7fffffff in that case.  */
-#ifdef __i386__
-	lx |= (hx ^ 0x80000000) | ((se & 0x7fff) ^ 0x7fff);
-#else
 	lx |= (hx & 0x7fffffff) | ((se & 0x7fff) ^ 0x7fff);
-#endif
 	lx |= -lx;
 	se &= 0x8000;
 	return (~(lx >> 31) & (1 - (se >> 14))) != 0;

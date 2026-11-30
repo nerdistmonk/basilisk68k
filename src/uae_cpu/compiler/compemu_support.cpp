@@ -31,17 +31,12 @@
 #error "Only Real or Direct Addressing is supported with the JIT Compiler"
 #endif
 
-#if X86_ASSEMBLY && !SAHF_SETO_PROFITABLE
-#error "Only [LS]AHF scheme to [gs]et flags is supported with the JIT Compiler"
-#endif
-
-/* NOTE: support for AMD64 assumes translation cache and other code
- * buffers are allocated into a 32-bit address space because (i) B2/JIT
- * code is not 64-bit clean and (ii) it's faster to resolve branches
- * that way.
+/* NOTE: the translation cache and other code buffers are allocated into
+ * a 32-bit address space because (i) B2/JIT code is not 64-bit clean and
+ * (ii) it's faster to resolve branches that way.
  */
-#if !defined(__i386__) && !defined(__x86_64__)
-#error "Only IA-32 and X86-64 targets are supported with the JIT Compiler"
+#if !defined(__x86_64__)
+#error "Only X86-64 targets are supported with the JIT Compiler"
 #endif
 
 #define USE_MATCH 0
@@ -5077,6 +5072,8 @@ void init_comp(void)
     }
     live.state[PC_P].mem=(uae_u32*)&(regs.pc_p);
     live.state[PC_P].needflush=NF_TOMEM;
+    /* set_const() stores a 32-bit value, so the PC pointer must fit in 32 bits */
+    assert((uintptr)comp_pc_p <= 0xffffffff);
     set_const(PC_P,(uintptr)comp_pc_p);
 
     live.state[FLAGX].mem=(uae_u32*)&(regflags.x);
@@ -6308,18 +6305,8 @@ void flush_icache_range(uae_u8 *start_p, uae_u32 length)
 int failure;
 
 #define TARGET_M68K		0
-#define TARGET_POWERPC	1
-#define TARGET_X86		2
-#define TARGET_X86_64	3
-#if defined(i386) || defined(__i386__)
-#define TARGET_NATIVE	TARGET_X86
-#endif
-#if defined(powerpc) || defined(__powerpc__)
-#define TARGET_NATIVE	TARGET_POWERPC
-#endif
-#if defined(x86_64) || defined(__x86_64__)
+#define TARGET_X86_64	1
 #define TARGET_NATIVE	TARGET_X86_64
-#endif
 
 #ifdef HAVE_GET_WORD_UNSWAPPED
 # define DO_GET_OPCODE(a) (do_get_mem_word_unswapped((uae_u16 *)(a)))

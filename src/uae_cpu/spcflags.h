@@ -64,8 +64,6 @@ enum {
 	__atomic_store_n(&regs.spcflags, (spcflags_t)(m), __ATOMIC_SEQ_CST); \
 } while (0)
 
-#if !(ENABLE_EXCLUSIVE_SPCFLAGS)
-
 /* Atomic: the tick and video threads set SPCFLAG_INT concurrently with the CPU thread */
 #define SPCFLAGS_SET(m) do { \
 	__atomic_or_fetch(&regs.spcflags, (spcflags_t)(m), __ATOMIC_SEQ_CST); \
@@ -74,38 +72,5 @@ enum {
 #define SPCFLAGS_CLEAR(m) do { \
 	__atomic_and_fetch(&regs.spcflags, (spcflags_t)~(m), __ATOMIC_SEQ_CST); \
 } while (0)
-
-#elif defined(X86_ASSEMBLY)
-
-#define HAVE_HARDWARE_LOCKS
-
-#define SPCFLAGS_SET(m) do { \
-	__asm__ __volatile__("lock\n\torl %1,%0" : "=m" (regs.spcflags) : "i" ((m))); \
-} while (0)
-
-#define SPCFLAGS_CLEAR(m) do { \
-	__asm__ __volatile__("lock\n\tandl %1,%0" : "=m" (regs.spcflags) : "i" (~(m))); \
-} while (0)
-
-#else
-
-#undef HAVE_HARDWARE_LOCKS
-
-#include "main.h"
-extern B2_mutex *spcflags_lock;
-
-#define SPCFLAGS_SET(m) do { 				\
-	B2_lock_mutex(spcflags_lock);			\
-	regs.spcflags |= (m);					\
-	B2_unlock_mutex(spcflags_lock);		\
-} while (0)
-
-#define SPCFLAGS_CLEAR(m) do {				\
-	B2_lock_mutex(spcflags_lock);			\
-	regs.spcflags &= ~(m);					\
-	B2_unlock_mutex(spcflags_lock);		\
-} while (0)
-
-#endif
 
 #endif /* SPCFLAGS_H */

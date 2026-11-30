@@ -65,7 +65,7 @@ static sigsegv_fault_handler_t sigsegv_fault_handler = 0;
 // Function called to dump state if we can't handle the fault
 static sigsegv_state_dumper_t sigsegv_state_dumper = 0;
 
-#if defined(HAVE_SIGINFO_T) || defined(HAVE_SIGCONTEXT_SUBTERFUGE)
+#if defined(HAVE_SIGINFO_T)
 // Actual SIGSEGV handler installer
 static bool sigsegv_do_install_handler(int sig);
 #endif
@@ -90,148 +90,6 @@ enum transfer_size_t {
 	SIZE_QUAD  // 8 bytes
 };
 
-#if (defined(powerpc) || defined(__powerpc__) || defined(__ppc__) || defined(__ppc64__))
-// Addressing mode
-enum addressing_mode_t {
-	MODE_UNKNOWN,
-	MODE_NORM,
-	MODE_U,
-	MODE_X,
-	MODE_UX
-};
-
-// Decoded instruction
-struct instruction_t {
-	transfer_type_t		transfer_type;
-	transfer_size_t		transfer_size;
-	addressing_mode_t	addr_mode;
-	unsigned int		addr;
-	char				ra, rd;
-};
-
-static void powerpc_decode_instruction(instruction_t *instruction, unsigned int nip, unsigned long * gpr)
-{
-	// Get opcode and divide into fields
-	unsigned int opcode = *((unsigned int *)(unsigned long)nip);
-	unsigned int primop = opcode >> 26;
-	unsigned int exop = (opcode >> 1) & 0x3ff;
-	unsigned int ra = (opcode >> 16) & 0x1f;
-	unsigned int rb = (opcode >> 11) & 0x1f;
-	unsigned int rd = (opcode >> 21) & 0x1f;
-	signed int imm = (signed short)(opcode & 0xffff);
-	
-	// Analyze opcode
-	transfer_type_t transfer_type = SIGSEGV_TRANSFER_UNKNOWN;
-	transfer_size_t transfer_size = SIZE_UNKNOWN;
-	addressing_mode_t addr_mode = MODE_UNKNOWN;
-	switch (primop) {
-	case 31:
-		switch (exop) {
-		case 23:	// lwzx
-			transfer_type = SIGSEGV_TRANSFER_LOAD; transfer_size = SIZE_LONG; addr_mode = MODE_X; break;
-		case 55:	// lwzux
-			transfer_type = SIGSEGV_TRANSFER_LOAD; transfer_size = SIZE_LONG; addr_mode = MODE_UX; break;
-		case 87:	// lbzx
-			transfer_type = SIGSEGV_TRANSFER_LOAD; transfer_size = SIZE_BYTE; addr_mode = MODE_X; break;
-		case 119:	// lbzux
-			transfer_type = SIGSEGV_TRANSFER_LOAD; transfer_size = SIZE_BYTE; addr_mode = MODE_UX; break;
-		case 151:	// stwx
-			transfer_type = SIGSEGV_TRANSFER_STORE; transfer_size = SIZE_LONG; addr_mode = MODE_X; break;
-		case 183:	// stwux
-			transfer_type = SIGSEGV_TRANSFER_STORE; transfer_size = SIZE_LONG; addr_mode = MODE_UX; break;
-		case 215:	// stbx
-			transfer_type = SIGSEGV_TRANSFER_STORE; transfer_size = SIZE_BYTE; addr_mode = MODE_X; break;
-		case 247:	// stbux
-			transfer_type = SIGSEGV_TRANSFER_STORE; transfer_size = SIZE_BYTE; addr_mode = MODE_UX; break;
-		case 279:	// lhzx
-			transfer_type = SIGSEGV_TRANSFER_LOAD; transfer_size = SIZE_WORD; addr_mode = MODE_X; break;
-		case 311:	// lhzux
-			transfer_type = SIGSEGV_TRANSFER_LOAD; transfer_size = SIZE_WORD; addr_mode = MODE_UX; break;
-		case 343:	// lhax
-			transfer_type = SIGSEGV_TRANSFER_LOAD; transfer_size = SIZE_WORD; addr_mode = MODE_X; break;
-		case 375:	// lhaux
-			transfer_type = SIGSEGV_TRANSFER_LOAD; transfer_size = SIZE_WORD; addr_mode = MODE_UX; break;
-		case 407:	// sthx
-			transfer_type = SIGSEGV_TRANSFER_STORE; transfer_size = SIZE_WORD; addr_mode = MODE_X; break;
-		case 439:	// sthux
-			transfer_type = SIGSEGV_TRANSFER_STORE; transfer_size = SIZE_WORD; addr_mode = MODE_UX; break;
-		}
-		break;
-	
-	case 32:	// lwz
-		transfer_type = SIGSEGV_TRANSFER_LOAD; transfer_size = SIZE_LONG; addr_mode = MODE_NORM; break;
-	case 33:	// lwzu
-		transfer_type = SIGSEGV_TRANSFER_LOAD; transfer_size = SIZE_LONG; addr_mode = MODE_U; break;
-	case 34:	// lbz
-		transfer_type = SIGSEGV_TRANSFER_LOAD; transfer_size = SIZE_BYTE; addr_mode = MODE_NORM; break;
-	case 35:	// lbzu
-		transfer_type = SIGSEGV_TRANSFER_LOAD; transfer_size = SIZE_BYTE; addr_mode = MODE_U; break;
-	case 36:	// stw
-		transfer_type = SIGSEGV_TRANSFER_STORE; transfer_size = SIZE_LONG; addr_mode = MODE_NORM; break;
-	case 37:	// stwu
-		transfer_type = SIGSEGV_TRANSFER_STORE; transfer_size = SIZE_LONG; addr_mode = MODE_U; break;
-	case 38:	// stb
-		transfer_type = SIGSEGV_TRANSFER_STORE; transfer_size = SIZE_BYTE; addr_mode = MODE_NORM; break;
-	case 39:	// stbu
-		transfer_type = SIGSEGV_TRANSFER_STORE; transfer_size = SIZE_BYTE; addr_mode = MODE_U; break;
-	case 40:	// lhz
-		transfer_type = SIGSEGV_TRANSFER_LOAD; transfer_size = SIZE_WORD; addr_mode = MODE_NORM; break;
-	case 41:	// lhzu
-		transfer_type = SIGSEGV_TRANSFER_LOAD; transfer_size = SIZE_WORD; addr_mode = MODE_U; break;
-	case 42:	// lha
-		transfer_type = SIGSEGV_TRANSFER_LOAD; transfer_size = SIZE_WORD; addr_mode = MODE_NORM; break;
-	case 43:	// lhau
-		transfer_type = SIGSEGV_TRANSFER_LOAD; transfer_size = SIZE_WORD; addr_mode = MODE_U; break;
-	case 44:	// sth
-		transfer_type = SIGSEGV_TRANSFER_STORE; transfer_size = SIZE_WORD; addr_mode = MODE_NORM; break;
-	case 45:	// sthu
-		transfer_type = SIGSEGV_TRANSFER_STORE; transfer_size = SIZE_WORD; addr_mode = MODE_U; break;
-	case 58:	// ld, ldu, lwa
-		transfer_type = SIGSEGV_TRANSFER_LOAD;
-		transfer_size = SIZE_QUAD;
-		addr_mode = ((opcode & 3) == 1) ? MODE_U : MODE_NORM;
-		imm &= ~3;
-		break;
-	case 62:	// std, stdu, stq
-		transfer_type = SIGSEGV_TRANSFER_STORE;
-		transfer_size = SIZE_QUAD;
-		addr_mode = ((opcode & 3) == 1) ? MODE_U : MODE_NORM;
-		imm &= ~3;
-		break;
-	}
-	
-	// Calculate effective address
-	unsigned int addr = 0;
-	switch (addr_mode) {
-	case MODE_X:
-	case MODE_UX:
-		if (ra == 0)
-			addr = gpr[rb];
-		else
-			addr = gpr[ra] + gpr[rb];
-		break;
-	case MODE_NORM:
-	case MODE_U:
-		if (ra == 0)
-			addr = (signed int)(signed short)imm;
-		else
-			addr = gpr[ra] + (signed int)(signed short)imm;
-		break;
-	default:
-		break;
-	}
-        
-	// Commit decoded instruction
-	instruction->addr = addr;
-	instruction->addr_mode = addr_mode;
-	instruction->transfer_type = transfer_type;
-	instruction->transfer_size = transfer_size;
-	instruction->ra = ra;
-	instruction->rd = rd;
-}
-#endif
-
-
 /*
  *  OS-dependant SIGSEGV signals support section
  */
@@ -249,50 +107,14 @@ static void powerpc_decode_instruction(instruction_t *instruction, unsigned int 
 #else
 #include <sys/ucontext.h>
 #endif
-#if (defined(i386) || defined(__i386__))
-#define SIGSEGV_CONTEXT_REGS			(((ucontext_t *)scp)->uc_mcontext.gregs)
-#define SIGSEGV_FAULT_INSTRUCTION		SIGSEGV_CONTEXT_REGS[REG_EIP]
-#define SIGSEGV_REGISTER_FILE			(SIGSEGV_REGISTER_TYPE *)SIGSEGV_CONTEXT_REGS
-#define SIGSEGV_SKIP_INSTRUCTION		ix86_skip_instruction
-#elif (defined(x86_64) || defined(__x86_64__))
+#if (defined(x86_64) || defined(__x86_64__))
 #define SIGSEGV_CONTEXT_REGS			(((ucontext_t *)scp)->uc_mcontext.gregs)
 #define SIGSEGV_FAULT_INSTRUCTION		SIGSEGV_CONTEXT_REGS[REG_RIP]
 #define SIGSEGV_REGISTER_FILE			(SIGSEGV_REGISTER_TYPE *)SIGSEGV_CONTEXT_REGS
 #define SIGSEGV_SKIP_INSTRUCTION		ix86_skip_instruction
-#elif (defined(powerpc) || defined(__powerpc__))
-#define SIGSEGV_CONTEXT_REGS			(((ucontext_t *)scp)->uc_mcontext.regs)
-#define SIGSEGV_FAULT_INSTRUCTION		(SIGSEGV_CONTEXT_REGS->nip)
-#define SIGSEGV_REGISTER_FILE			(unsigned long *)&SIGSEGV_CONTEXT_REGS->nip, (unsigned long *)(SIGSEGV_CONTEXT_REGS->gpr)
-#define SIGSEGV_SKIP_INSTRUCTION		powerpc_skip_instruction
+
 #endif
 #endif  // defined(__linux__)
-#endif
-
-#if HAVE_SIGCONTEXT_SUBTERFUGE
-// Linux kernels prior to 2.4 ?
-#if defined(__linux__)
-#define SIGSEGV_ALL_SIGNALS				FAULT_HANDLER(SIGSEGV)
-#if (defined(i386) || defined(__i386__))
-#include <asm/sigcontext.h>
-#define SIGSEGV_FAULT_HANDLER_ARGLIST	int sig, struct sigcontext scs
-#define SIGSEGV_FAULT_HANDLER_ARGLIST_1	struct sigcontext *scp
-#define SIGSEGV_FAULT_HANDLER_ARGS		&scs
-#define SIGSEGV_FAULT_ADDRESS			scp->cr2
-#define SIGSEGV_FAULT_INSTRUCTION		scp->eip
-#define SIGSEGV_REGISTER_FILE			(SIGSEGV_REGISTER_TYPE *)scp
-#define SIGSEGV_SKIP_INSTRUCTION		ix86_skip_instruction
-#endif
-#if (defined(powerpc) || defined(__powerpc__))
-#include <asm/sigcontext.h>
-#define SIGSEGV_FAULT_HANDLER_ARGLIST	int sig, struct sigcontext *scp
-#define SIGSEGV_FAULT_HANDLER_ARGS		sig, scp
-#define SIGSEGV_FAULT_ADDRESS			scp->regs->dar
-#define SIGSEGV_FAULT_INSTRUCTION		scp->regs->nip
-#define SIGSEGV_REGISTER_FILE			(unsigned long *)&scp->regs->nip, (unsigned long *)(scp->regs->gpr)
-#define SIGSEGV_SKIP_INSTRUCTION		powerpc_skip_instruction
-#endif
-#endif
-
 #endif
 
 
@@ -306,20 +128,9 @@ static void powerpc_decode_instruction(instruction_t *instruction, unsigned int 
 
 #ifdef HAVE_SIGSEGV_SKIP_INSTRUCTION
 // Decode and skip X86 instruction
-#if (defined(i386) || defined(__i386__) || defined(x86_64) || defined(__x86_64__))
+#if (defined(x86_64) || defined(__x86_64__))
 #if defined(__linux__)
 enum {
-#if (defined(i386) || defined(__i386__))
-	X86_REG_EIP = REG_EIP,
-	X86_REG_EAX = REG_EAX,
-	X86_REG_ECX = REG_ECX,
-	X86_REG_EDX = REG_EDX,
-	X86_REG_EBX = REG_EBX,
-	X86_REG_ESP = REG_ESP,
-	X86_REG_EBP = REG_EBP,
-	X86_REG_ESI = REG_ESI,
-	X86_REG_EDI = REG_EDI
-#elif (defined(x86_64) || defined(__x86_64__))
 	X86_REG_R8  = REG_R8,
 	X86_REG_R9  = REG_R9,
 	X86_REG_R10 = REG_R10,
@@ -337,7 +148,6 @@ enum {
 	X86_REG_ECX = REG_RCX,
 	X86_REG_ESP = REG_RSP,
 	X86_REG_EIP = REG_RIP
-#endif
 };
 #endif
 // FIXME: this is partly redundant with the instruction decoding phase
@@ -640,41 +450,6 @@ static bool ix86_skip_instruction(SIGSEGV_REGISTER_TYPE * regs)
 
 
 
-// Decode and skip PPC instruction
-#if (defined(powerpc) || defined(__powerpc__) || defined(__ppc__) || defined(__ppc64__))
-static bool powerpc_skip_instruction(unsigned long * nip_p, unsigned long * regs)
-{
-	instruction_t instr;
-	powerpc_decode_instruction(&instr, *nip_p, regs);
-	
-	if (instr.transfer_type == SIGSEGV_TRANSFER_UNKNOWN) {
-		// Unknown machine code, let it crash. Then patch the decoder
-		return false;
-	}
-
-#if DEBUG
-	printf("%08x: %s %s access", *nip_p,
-		   instr.transfer_size == SIZE_BYTE ? "byte" :
-		   instr.transfer_size == SIZE_WORD ? "word" :
-		   instr.transfer_size == SIZE_LONG ? "long" : "quad",
-		   instr.transfer_type == SIGSEGV_TRANSFER_LOAD ? "read" : "write");
-	
-	if (instr.addr_mode == MODE_U || instr.addr_mode == MODE_UX)
-		printf(" r%d (ra = %08x)\n", instr.ra, instr.addr);
-	if (instr.transfer_type == SIGSEGV_TRANSFER_LOAD)
-		printf(" r%d (rd = 0)\n", instr.rd);
-#endif
-	
-	if (instr.addr_mode == MODE_U || instr.addr_mode == MODE_UX)
-		regs[instr.ra] = instr.addr;
-	if (instr.transfer_type == SIGSEGV_TRANSFER_LOAD)
-		regs[instr.rd] = 0;
-	
-	*nip_p += 4;
-	return true;
-}
-#endif
-
 #endif
 
 // Fallbacks
@@ -801,23 +576,6 @@ static bool sigsegv_do_install_handler(int sig)
 }
 #endif
 
-#if defined(HAVE_SIGCONTEXT_SUBTERFUGE)
-static bool sigsegv_do_install_handler(int sig)
-{
-	// Setup SIGSEGV handler to process writes to frame buffer
-#ifdef HAVE_SIGACTION
-	struct sigaction sigsegv_sa;
-	memset(&sigsegv_sa, 0, sizeof(struct sigaction));
-	sigemptyset(&sigsegv_sa.sa_mask);
-	sigsegv_sa.sa_handler = (signal_handler)sigsegv_handler;
-	sigsegv_sa.sa_flags = 0;
-	return (sigaction(sig, &sigsegv_sa, 0) == 0);
-#else
-	return (signal(sig, (signal_handler)sigsegv_handler) != SIG_ERR);
-#endif
-}
-#endif
-
 bool sigsegv_install_handler(sigsegv_fault_handler_t handler)
 {
 #if defined(HAVE_SIGSEGV_RECOVERY)
@@ -829,7 +587,7 @@ bool sigsegv_install_handler(sigsegv_fault_handler_t handler)
             sigsegv_fault_handler = handler;
 	return success;
 #else
-	// FAIL: no siginfo_t nor sigcontext subterfuge is available
+	// FAIL: no siginfo_t is available
 	return false;
 #endif
 }
@@ -946,7 +704,7 @@ static sigsegv_return_t sigsegv_insn_handler(sigsegv_info_t *sip)
 // More sophisticated tests for instruction skipper
 static bool arch_insn_skipper_tests()
 {
-#if (defined(i386) || defined(__i386__) || defined(x86_64) || defined(__x86_64__))
+#if (defined(x86_64) || defined(__x86_64__))
 	static const unsigned char code[] = {
 		0x8a, 0x00,                    // mov    (%eax),%al
 		0x8a, 0x2c, 0x18,              // mov    (%eax,%ebx,1),%ch

@@ -40,15 +40,7 @@ extern int movem_next[256];
 
 extern int broken_in;
 
-#ifdef X86_ASSEMBLY
-/* This hack seems to force all register saves (pushl %reg) to be moved to the
-   beginning of the function, thus making it possible to cpuopti to remove them
-   since m68k_run_1 will save those registers before calling the instruction
-   handler */
-# define cpuop_tag(tag)		__asm__ __volatile__ ( "#cpuop_" tag )
-#else
-# define cpuop_tag(tag)		;
-#endif
+#define cpuop_tag(tag)		;
 
 #define cpuop_begin()		do { cpuop_tag("begin"); } while (0)
 #define cpuop_end()			do { cpuop_tag("end"); } while (0)

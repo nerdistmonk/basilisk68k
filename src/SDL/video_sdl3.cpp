@@ -40,7 +40,6 @@
 #include "sysdeps.h"
 
 #include "my_sdl.h"
-#if SDL_VERSION_ATLEAST(3, 0, 0)
 
 #include <errno.h>
 #include <vector>
@@ -2283,6 +2282,3 @@ static int redraw_func(void *arg)
 	return 0;
 }
 #endif
-
-
-#endif	// ends: SDL version check

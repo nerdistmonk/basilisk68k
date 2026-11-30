@@ -182,7 +182,7 @@ typedef struct timeval tm_time_t;
 typedef uae_u32 uaecptr;
 
 /* Alignment restrictions */
-#if defined(__i386__) || defined(__powerpc__) || defined(__m68k__) || defined(__x86_64__)
+#if defined(__x86_64__)
 # define CPU_CAN_ACCESS_UNALIGNED
 #endif
 
@@ -191,28 +191,6 @@ extern uint64 GetTicks_usec(void);
 extern void Delay_usec(uint64 usec);
 
 /* Spinlocks */
-#ifdef __GNUC__
-
-#if defined(__powerpc__) || defined(__ppc__)
-#define HAVE_TEST_AND_SET 1
-static inline int testandset(volatile int *p)
-{
-	int ret;
-	__asm__ __volatile__("0:    lwarx	%0,0,%1\n"
-						 "      xor.	%0,%3,%0\n"
-						 "      bne		1f\n"
-						 "      stwcx.	%2,0,%1\n"
-						 "      bne-	0b\n"
-						 "1:    "
-						 : "=&r" (ret)
-						 : "r" (p), "r" (1), "r" (0)
-						 : "cr0", "memory");
-	return ret;
-}
-#endif
-
-#endif /* __GNUC__ */
-
 typedef volatile int spinlock_t;
 
 static const spinlock_t SPIN_LOCK_UNLOCKED = 0;
@@ -276,7 +254,7 @@ static inline void do_put_mem_word(uae_u16 *a, uae_u32 v) {uint8 *b = (uint8 *)a
 
 #else /* WORDS_BIGENDIAN */
 
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
 
 /* Intel x86 */
 static inline uae_u32 do_get_mem_long(uae_u32 *a) {uint32 retval; memcpy(&retval, a, 4); __asm__ ("bswap %0" : "=r" (retval) : "0" (retval) : "cc"); return retval;}
@@ -334,7 +312,7 @@ static inline uae_u32 do_byteswap_16(uae_u32 v)
 #define ENUMNAME(name) name
 #define write_log printf
 
-#if defined(X86_ASSEMBLY) || defined(X86_64_ASSEMBLY)
+#if defined(X86_64_ASSEMBLY)
 #define ASM_SYM(a) __asm__(a)
 #else
 #define ASM_SYM(a)
