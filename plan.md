@@ -33,7 +33,7 @@ Each needs the user's answer. Ask one at a time, recommended option first.
    - `--help` `[default=...]` shows the loaded prefs value, not the compiled default (`src/prefs.cpp:166-180`).
    - The man page date is "January, 2002" (`src/Unix/BasiliskII.1:1`).
    - Root `README.md:17` links to `vaccinemedia/macemu`. Not checked.
-   - About text: when both SDL audio and video are built, `src/Unix/prefs_editor_gtk3.cpp:108-109` set `ABOUT_VIDEO` to "SDL 3 audio" and `ABOUT_AUDIO` to "video". The dialog therefore reads "Built with SDL 3 audio and video". Intended wording unclear.
+   - About text: `src/Unix/prefs_editor_gtk3.cpp:107-108` set `ABOUT_VIDEO` to "SDL 3 audio" and `ABOUT_AUDIO` to "video". The dialog therefore reads "Built with SDL 3 audio and video". Intended wording unclear.
 
 Open verification, no decision needed:
 - Keyboard in a full SDL3 run. Sound: the sandbox has no ALSA device.
@@ -85,7 +85,7 @@ These are the user's decisions. Do not reverse them without asking.
 - **Kept.** The sparsebundle code, with the macOS locking stripped. `build/` in `.gitignore`. The Timothy J. Wood credit at `sigsegv.cpp:7`. The copyright headers at `prefs_unix.cpp:4` and `prefs_editor_gtk3.cpp:3`.
 - **README.** Acknowledgements restored, alphabetical from Bassotto to Sliczniak. The Windows-contact paragraph stays removed. The file stays UTF-8. Its baseline was ISO-8859-1.
 - **Video.** SDL3 is the only backend. `--with-sdl1` exits with an error.
-- **Audio.** SDL3 is the only audio backend. `--enable-sdl-audio` and `--with-esd` are removed, along with `src/Unix/audio_oss_esd.cpp` and `src/Unix/m4/esd.m4`. The `dsp` and `mixer` prefs are removed. An old prefs file with these keys prints `WARNING: Unknown preferences keyword`. The dummy backend remains for builds without pthreads. Uncommitted.
+- **Audio.** SDL3 is the only audio backend. `--enable-sdl-audio` and `--with-esd` are removed, along with `src/Unix/audio_oss_esd.cpp` and `src/Unix/m4/esd.m4`. The `dsp` and `mixer` prefs are removed. An old prefs file with these keys prints `WARNING: Unknown preferences keyword`. - **Audio.** SDL3 is the only audio backend. `--enable-sdl-audio` and `--with-esd` are removed, along with `src/Unix/audio_oss_esd.cpp` and `src/Unix/m4/esd.m4`. The `dsp` and `mixer` prefs are removed. An old prefs file with these keys prints `WARNING: Unknown preferences keyword`. The dummy backend remains for builds without pthreads. The About macros in `prefs_editor_gtk3.cpp` assume SDL audio, so the `no audio` branch is removed. Uncommitted.
 - **Ethernet.** The `ether` dropdown lists `tap*` names, plus `slirp` when built with it. An unknown device prints a warning, not a dialog. sheep_net was removed rather than also listing `tun` and `vde`.
 - **Hotkeys.** The Ctrl-Tab suspend hotkey is removed. Ctrl-Tab now sends Tab (0x30) to the guest. The suspend and resume stubs are gone. Under SDL, `frameskip 0` behaves like 1.
 - **Video depth.** `VIDEO_DRV_DEPTH` uses only `SDL_GetPixelFormatDetails`. The `SDL_VERSION_ATLEAST` SDL1/SDL2 branch in `video_vosf.h` is removed.
@@ -142,7 +142,7 @@ These come from the user's instructions. Follow them in every session.
 - Runtime: System 7 boots to the colour desktop with audio off (`7f5b16f5`, and rechecked after `9e0d344a`, `f86ccd6b` and `0293b6ff`).
 - OSS/ESD removal (uncommitted): headless boot to the desktop under Xvfb. The GTK Audio/Video tab shows only "Enable sound output". The old `dsp` and `mixer` lines print `WARNING: Unknown preferences keyword`.
 - `9e0d344a`: `--display` is gone from `--help` and applies only to GTK windows (`src/Unix/main_unix.cpp:489`). `--disable-sdl-video` and `--enable-xf86-dga` are unknown options, so configure warns and ignores them. A legacy `fbdevicefile` line still loads and prints `WARNING: Unknown preferences keyword 'fbdevicefile'`.
-- About text: the string is "Built with SDL 3 audio and video" (`src/Unix/prefs_editor_gtk3.cpp:108-109,121`). Checked with `strings`. The About dialog was not opened. Wording is an open item.
+- About text: the string is "Built with SDL 3 audio and video" (`src/Unix/prefs_editor_gtk3.cpp:107-108,110`). Checked with `strings`, and the text is unchanged after removing the dead `#else` branch. The About dialog was not opened. Wording is an open item.
 - Version string: "Basilisk II V1.0 SDL3" (`src/include/version.h:27`).
 
 ### Input

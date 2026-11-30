@@ -104,19 +104,8 @@ const char *authors[] = {
 #define ABOUT_MODE "Addressing mode: Direct"
 #endif
 
-#if defined(USE_SDL_AUDIO) && defined(USE_SDL_VIDEO)
 #define ABOUT_VIDEO "SDL 3 audio"
 #define ABOUT_AUDIO "video"
-#else
-#ifdef USE_SDL_AUDIO
-#define ABOUT_AUDIO "SDL 3 audio"
-#else
-#define ABOUT_AUDIO "no audio"
-#endif
-#ifdef USE_SDL_VIDEO
-#define ABOUT_VIDEO "SDL 3 video"
-#endif
-#endif
 
 const char *sysinfo = ABOUT_MODE "\nBuilt with " ABOUT_VIDEO " and " ABOUT_AUDIO "\n" ABOUT_COPYRIGHT;
 
