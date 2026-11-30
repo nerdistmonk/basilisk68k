@@ -566,9 +566,14 @@ bool XSERDPort::open_pty(void)
 		/* Make the pseudo tty our controlling tty. */
 		pty_make_controlling_tty(&slavefd, slave);
 
-		::close(0); dup(slavefd); // Use the slave fd for stdin,
-		::close(1); dup(slavefd); // stdout,
-		::close(2); dup(slavefd); // and stderr.
+		// Use the slave fd for stdin, stdout, and stderr
+		for (int target = 0; target <= 2; target++) {
+			::close(target);
+			if (dup(slavefd) < 0) {
+				printf("serial_open:  could not dup pty: %s\n", strerror(errno));
+				exit(1);
+			}
+		}
 
 		// <should we be more paranoid about closing unused fds?>
 		// <should we drop privileges if running setuid?>

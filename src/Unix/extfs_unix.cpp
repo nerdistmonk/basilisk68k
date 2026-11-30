@@ -271,9 +271,12 @@ void set_finfo(const char *path, uint32 finfo, uint32 fxinfo, bool is_dir)
 		return;
 
 	// Write file
-	write(fd, Mac2HostAddr(finfo), SIZEOF_FInfo);
-	if (fxinfo)
-		write(fd, Mac2HostAddr(fxinfo), SIZEOF_FXInfo);
+	bool ok = write(fd, Mac2HostAddr(finfo), SIZEOF_FInfo) == SIZEOF_FInfo;
+	if (ok && fxinfo)
+		ok = write(fd, Mac2HostAddr(fxinfo), SIZEOF_FXInfo) == SIZEOF_FXInfo;
+	if (!ok)
+		fprintf(stderr, "WARNING: Unable to write Finder info for %s (%s)\n",
+		        path, strerror(errno));
 	close(fd);
 }
 
