@@ -249,7 +249,6 @@ void Delay_usec(uint64 usec)
  *  Suspend emulator thread, virtual CPU in idle mode
  */
 
-#ifdef HAVE_PTHREADS
 #if defined(HAVE_PTHREAD_COND_INIT)
 #define IDLE_USES_COND_WAIT 1
 static pthread_mutex_t idle_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -268,7 +267,6 @@ static pthread_mutex_t idle_lock = PTHREAD_MUTEX_INITIALIZER;
 #endif
 static sem_t idle_sem;
 static int idle_sem_ok = -1;
-#endif
 #endif
 
 void idle_wait(void)

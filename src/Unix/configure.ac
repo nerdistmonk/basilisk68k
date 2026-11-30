@@ -165,8 +165,6 @@ AC_PROG_EGREP
 
 dnl Checks for libraries.
 AC_CHECK_LIB(posix4, sem_init)
-AC_CHECK_LIB(rt, timer_create)
-AC_CHECK_LIB(rt, shm_open)
 AC_CHECK_LIB(m, cos)
 
 dnl Do we need SDL?
@@ -216,15 +214,9 @@ AS_IF([test  "x$have_libvhd" = "xyes" ], [
 
 
 dnl We want pthreads. Try libpthread first, then npth, then PTL.
-HAVE_PTHREADS=no
-AC_SEARCH_LIBS([pthread_create], [pthread npth PTL], [
-  HAVE_PTHREADS=yes
-])
-if [[ "x$HAVE_PTHREADS" = "xyes" ]]; then
-  AC_DEFINE(HAVE_PTHREADS, 1, [Define if pthreads are available.])
-else
+AC_SEARCH_LIBS([pthread_create], [pthread npth PTL], [], [
   AC_MSG_ERROR([POSIX threads are required. On glibc they are part of libc.])
-fi
+])
 AC_CHECK_FUNCS(pthread_cond_init)
 AC_CHECK_FUNCS(pthread_cancel pthread_testcancel)
 AC_CHECK_FUNCS(pthread_mutexattr_setprotocol)
@@ -234,9 +226,7 @@ AC_CHECK_FUNCS(pthread_mutexattr_setpshared)
 dnl If POSIX.4 semaphores are not available, we emulate them with pthread mutexes.
 SEMSRC=
 AC_CHECK_FUNCS(sem_init, , [
-  if test "x$HAVE_PTHREADS" = "xyes"; then
-    SEMSRC=posix_sem.cpp
-  fi
+  SEMSRC=posix_sem.cpp
 ])
 
 # Check for pkg-config macro, thanks to rdiez
@@ -342,7 +332,7 @@ fi
 
 dnl Checks for library functions.
 AC_CHECK_FUNCS(strdup strerror cfmakeraw)
-AC_CHECK_FUNCS(clock_gettime clock_nanosleep timer_create)
+AC_CHECK_FUNCS(clock_gettime clock_nanosleep)
 AC_CHECK_FUNCS(sigaction signal)
 AC_CHECK_FUNCS(mmap mprotect munmap)
 AC_CHECK_FUNCS(poll inet_aton)
@@ -412,9 +402,7 @@ dnl Is the slirp library supported? Its glue lives in ether_unix.cpp and slirp_g
 dnl which need pthreads. libslirp builds against libslirp/compat, not glib.
 case "$ac_cv_have_byte_bitfields" in
 yes|"guessing yes")
-  if [[ "x$HAVE_PTHREADS" = "xyes" ]]; then
-    CAN_SLIRP=yes
-  fi
+  CAN_SLIRP=yes
   ;;
 esac
 if [[ -n "$CAN_SLIRP" ]]; then

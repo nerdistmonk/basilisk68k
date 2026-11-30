@@ -44,9 +44,7 @@
 #include <string.h>
 #include <errno.h>
 
-#ifdef HAVE_PTHREADS
-# include <pthread.h>
-#endif
+#include <pthread.h>
 
 #ifdef HAVE_FCNTL_H
 # include <fcntl.h>
@@ -90,9 +88,7 @@
 #define SUPPORTS_UDP_TUNNEL 1
 
 /* Use the CPU emulator to check for periodic tasks? */
-#ifdef HAVE_PTHREADS
 #define USE_PTHREADS_SERVICES
-#endif
 #ifdef USE_CPU_EMUL_SERVICES
 #undef USE_PTHREADS_SERVICES
 #endif
@@ -226,10 +222,8 @@ static inline int spin_trylock(spinlock_t *lock)
 }
 #endif
 
-#ifdef HAVE_PTHREADS
 /* Centralized pthread attribute setup */
 void Set_pthread_attr(pthread_attr_t *attr, int priority);
-#endif
 
 /* UAE CPU defines */
 #ifdef WORDS_BIGENDIAN
@@ -332,7 +326,7 @@ static inline uae_u32 do_byteswap_16(uae_u32 v)
 #define memptr uint32
 
 // High-precision timing
-#if defined(HAVE_PTHREADS) && defined(HAVE_CLOCK_NANOSLEEP)
+#if defined(HAVE_CLOCK_NANOSLEEP)
 #define PRECISE_TIMING 1
 #define PRECISE_TIMING_POSIX 1
 #endif

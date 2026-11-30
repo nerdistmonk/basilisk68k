@@ -33,9 +33,7 @@
 # include "my_sdl.h"
 #endif
 
-#ifdef HAVE_PTHREADS
-# include <pthread.h>
-#endif
+#include <pthread.h>
 
 #if REAL_ADDRESSING || DIRECT_ADDRESSING
 # include <sys/mman.h>
@@ -103,7 +101,6 @@ static uint8 last_xpram[XPRAM_SIZE];				// Buffer for monitoring XPRAM changes
 static int quit_status = 0;
 static int use_gui = -1;   							// Override prefs and show gui
 
-#ifdef HAVE_PTHREADS
 static bool xpram_thread_active = false;			// Flag: XPRAM watchdog installed
 static volatile bool xpram_thread_cancel = false;	// Flag: Cancel XPRAM thread
 static pthread_t xpram_thread;						// XPRAM watchdog
@@ -113,21 +110,10 @@ static volatile bool tick_thread_cancel = false;	// Flag: Cancel 60Hz thread
 static pthread_t tick_thread;						// 60Hz thread
 static pthread_attr_t tick_thread_attr;				// 60Hz thread attributes
 
-#endif
-
 
 #if USE_SCRATCHMEM_SUBTERFUGE
 uint8 *ScratchMem = NULL;			// Scratch memory for Mac ROM writes
 #endif
-
-#if !defined(HAVE_PTHREADS)
-static struct sigaction timer_sa;	// sigaction used for timer
-
-#if defined(HAVE_TIMER_CREATE) && defined(_POSIX_REALTIME_SIGNALS)
-#define SIG_TIMER SIGRTMIN
-static timer_t timer;				// 60Hz timer
-#endif
-#endif // !HAVE_PTHREADS
 
 #if REAL_ADDRESSING
 static bool lm_area_mapped = false;	// Flag: Low Memory area mmap()ped
@@ -616,7 +602,6 @@ int main(int argc, char **argv)
 	D(bug("Mac ROM starts at %p (%08x)\n", ROMBaseHost, ROMBaseMac));
 
 #ifndef USE_CPU_EMUL_SERVICES
-#if defined(HAVE_PTHREADS)
 
 	// POSIX threads available, start 60Hz thread
 	Set_pthread_attr(&tick_thread_attr, 0);
@@ -628,54 +613,6 @@ int main(int argc, char **argv)
 	}
 	D(bug("60Hz thread started\n"));
 
-#elif defined(HAVE_TIMER_CREATE) && defined(_POSIX_REALTIME_SIGNALS)
-
-	// POSIX.4 timers and real-time signals available, start 60Hz timer
-	sigemptyset(&timer_sa.sa_mask);
-	timer_sa.sa_sigaction = (void (*)(int, siginfo_t *, void *))one_tick;
-	timer_sa.sa_flags = SA_SIGINFO | SA_RESTART;
-	if (sigaction(SIG_TIMER, &timer_sa, NULL) < 0) {
-		sprintf(str, GetString(STR_SIG_INSTALL_ERR), "SIG_TIMER", strerror(errno));
-		ErrorAlert(str);
-		QuitEmulator();
-	}
-	struct sigevent timer_event;
-	timer_event.sigev_notify = SIGEV_SIGNAL;
-	timer_event.sigev_signo = SIG_TIMER;
-	if (timer_create(CLOCK_REALTIME, &timer_event, &timer) < 0) {
-		sprintf(str, GetString(STR_TIMER_CREATE_ERR), strerror(errno));
-		ErrorAlert(str);
-		QuitEmulator();
-	}
-	struct itimerspec req;
-	req.it_value.tv_sec = 0;
-	req.it_value.tv_nsec = 16625000;
-	req.it_interval.tv_sec = 0;
-	req.it_interval.tv_nsec = 16625000;
-	if (timer_settime(timer, 0, &req, NULL) < 0) {
-		sprintf(str, GetString(STR_TIMER_SETTIME_ERR), strerror(errno));
-		ErrorAlert(str);
-		QuitEmulator();
-	}
-	D(bug("60Hz timer started\n"));
-
-#else
-
-	// Start 60Hz timer
-	sigemptyset(&timer_sa.sa_mask);
-	timer_sa.sa_handler = one_tick;
-	timer_sa.sa_flags = SA_ONSTACK | SA_RESTART;
-	if (sigaction(SIGALRM, &timer_sa, NULL) < 0) {
-		sprintf(str, GetString(STR_SIG_INSTALL_ERR), "SIGALRM", strerror(errno));
-		ErrorAlert(str);
-		QuitEmulator();
-	}
-	struct itimerval req;
-	req.it_interval.tv_sec = req.it_value.tv_sec = 0;
-	req.it_interval.tv_usec = req.it_value.tv_usec = 16625;
-	setitimer(ITIMER_REAL, &req, NULL);
-
-#endif
 #endif
 
 #ifdef USE_PTHREADS_SERVICES
@@ -720,14 +657,6 @@ void QuitEmulator(void)
 #endif
 		pthread_join(tick_thread, NULL);
 	}
-#elif defined(HAVE_TIMER_CREATE) && defined(_POSIX_REALTIME_SIGNALS)
-	// Stop 60Hz timer
-	timer_delete(timer);
-#else
-	struct itimerval req;
-	req.it_interval.tv_sec = req.it_value.tv_sec = 0;
-	req.it_interval.tv_usec = req.it_value.tv_usec = 0;
-	setitimer(ITIMER_REAL, &req, NULL);
 #endif
 
 #ifdef USE_PTHREADS_SERVICES
@@ -798,7 +727,6 @@ void FlushCodeCache(void *start, uint32 size)
 }
 
 
-#ifdef HAVE_PTHREADS
 /*
  *  Pthread configuration
  */
@@ -828,14 +756,11 @@ void Set_pthread_attr(pthread_attr_t *attr, int priority)
 	}
 #endif
 }
-#endif // HAVE_PTHREADS
 
 
 /*
  *  Mutexes
  */
-
-#ifdef HAVE_PTHREADS
 
 struct B2_mutex {
 	B2_mutex() { 
@@ -882,32 +807,6 @@ void B2_delete_mutex(B2_mutex *mutex)
 {
 	delete mutex;
 }
-
-#else
-
-struct B2_mutex {
-	int dummy;
-};
-
-B2_mutex *B2_create_mutex(void)
-{
-	return new B2_mutex;
-}
-
-void B2_lock_mutex(B2_mutex *mutex)
-{
-}
-
-void B2_unlock_mutex(B2_mutex *mutex)
-{
-}
-
-void B2_delete_mutex(B2_mutex *mutex)
-{
-	delete mutex;
-}
-
-#endif
 
 
 /*
@@ -985,11 +884,6 @@ static void one_tick(...)
 #ifndef USE_PTHREADS_SERVICES
 	// Threads not used to trigger interrupts, perform video refresh from here
 	VideoRefresh();
-#endif
-
-#ifndef HAVE_PTHREADS
-	// No threads available, perform networking from here
-	SetInterruptFlag(INTFLAG_ETHER);
 #endif
 
 	// Trigger 60Hz interrupt

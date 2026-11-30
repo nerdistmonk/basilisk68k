@@ -1411,7 +1411,7 @@ static int handle_Exit(rpc_connection_t *connection)
 {
 	D(bug("handle_Exit\n"));
 
-	g_main_quit(g_gui_loop);
+	g_main_loop_quit(g_gui_loop);
 	return RPC_ERROR_NO_ERROR;
 }
 
@@ -1529,13 +1529,13 @@ int main (int argc, char *argv[])
 			return 1;
 		}
 
-		g_gui_loop = g_main_new(TRUE);
-		while (g_main_is_running(g_gui_loop)) {
+		g_gui_loop = g_main_loop_new(NULL, TRUE);
+		while (g_main_loop_is_running(g_gui_loop)) {
 
 			// Process a few events pending
 			const int N_EVENTS_DISPATCH = 10;
 			for (int i = 0; i < N_EVENTS_DISPATCH; i++) {
-				if (!g_main_iteration(FALSE))
+				if (!g_main_context_iteration(NULL, FALSE))
 					break;
 			}
 

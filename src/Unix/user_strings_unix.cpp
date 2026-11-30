@@ -37,8 +37,6 @@ user_string_def platform_strings[] = {
 	{STR_LOW_MEM_MMAP_ERR, "Cannot map Low Memory Globals (%s)."},
 	{STR_SIGALTSTACK_ERR, "Cannot install alternate signal stack (%s)."},
 	{STR_SIG_INSTALL_ERR, "Cannot install %s handler (%s)."},
-	{STR_TIMER_CREATE_ERR, "Cannot create timer (%s)."},
-	{STR_TIMER_SETTIME_ERR, "Cannot start timer (%s)."},
 	{STR_TICK_THREAD_ERR, "Cannot create 60Hz thread (%s)."},
 
 	{STR_BLOCKING_NET_SOCKET_WARN, "Cannot set non-blocking I/O to net socket (%s). Ethernet will not be available."},
