@@ -1,0 +1,1234 @@
+/*
+ *  prefs_editor_imgui.cpp - Preferences editor on Dear ImGui and SDL3
+ *
+ *  Replaces prefs_editor_gtk3.cpp. The panes, preference keys and Start/Quit
+ *  behaviour follow the GTK3 editor. PrefsEditor() returns true only when the
+ *  user clicked Start.
+ */
+
+#include "sysdeps.h"
+#include <dirent.h>
+#include <fcntl.h>
+#include <limits.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#include <memory>
+#include <string>
+#include <vector>
+#include "my_sdl.h"
+#include "imgui.h"
+#include "imgui_app.h"
+#include "user_strings.h"
+#include "version.h"
+#include "xpram.h"
+#include "prefs.h"
+#include "prefs_editor.h"
+
+#ifdef STANDALONE_GUI
+#include <errno.h>
+#include <signal.h>
+#include <sys/wait.h>
+#include "rpc.h"
+#endif
+
+extern int open_default_rom(void);	// from prefs_unix.cpp
+
+#define VOLUME_SIZE_DEFAULT 64
+#define LABEL_WIDTH 190.0f
+#define HELP_URL "https://github.com/kanjitalk755/macemu"
+
+static const char *authors[] = {
+	"Christian Bauer", "Orlando Bassotto", "Gwenolé Beauchesne", "Marc Chabanas", "Marc Hellwig",
+	"Bill Huey", "Brian J. Johnson", "Jürgen Lachmann", "Samuel Lander", "David Lawrence",
+	"Lauri Pesonen", "Bernd Schmidt", "and others", NULL };
+
+#if REAL_ADDRESSING
+#define ABOUT_MODE "Addressing mode: Real"
+#else
+#define ABOUT_MODE "Addressing mode: Direct"
+#endif
+#define ABOUT_COPYRIGHT "© 1997-2008 Christian Bauer et al."
+static const char *sysinfo = ABOUT_MODE "\nBuilt with SDL 3 video and audio\n" ABOUT_COPYRIGHT;
+
+struct int_item_t {
+	int value;
+	const char *label;
+};
+
+struct preset_t {
+	std::string value;
+	std::string label;
+};
+
+static const int_item_t frameskip_items[] = {
+	{ 12, "5 Hz" }, { 8, "7.5 Hz" }, { 6, "10 Hz" }, { 4, "15 Hz" }, { 2, "30 Hz" }, { 1, "60 Hz" } };
+static const int_item_t modelid_items[] = {
+	{ 5, "Mac IIci (Mac OS 7.x)" }, { 14, "Quadra 900 (Mac OS 8.x)" } };
+static const int_item_t bootdriver_items[] = { { 0, "Any" }, { -62, "CD-ROM" } };
+static const int_item_t cpu_items[] = {
+	{ 4, "68020" }, { 5, "68020 with FPU" }, { 6, "68030" }, { 7, "68030 with FPU" }, { 9, "68040 with FPU" } };
+
+static const char *screen_res_values[] = {
+	"512 x 384", "640 x 480", "800 x 600", "1024 x 768", "1280 x 800",
+	"1440 x 900", "1600 x 1200", "1920 x 1080", "0 x 0", NULL };
+
+// Interactive state for the whole editor
+namespace {
+
+struct volume_t {
+	std::string path;
+	std::string size;
+	bool cdrom;
+};
+
+struct editor_t {
+	std::vector<volume_t> volumes;
+	int selected_volume;
+	bool display_full;
+	std::string screen_res;
+	std::string mag_rate;
+	std::string rom, extfs, keycodefile, redir_lan_addr;
+	std::string scsi[7];
+	std::string seriala, serialb, ether;
+	std::string ramsize, jitcachesize;
+	std::vector<preset_t> serial_presets, ether_presets;
+	bool rom_error;
+	bool start_clicked;
+	bool done;
+};
+
+editor_t ed;
+
+} // namespace
+
+/*
+ *  Preference helpers
+ */
+
+// Writes a string pref, or removes it when empty (same as the GTK entries)
+static void set_string_pref(const char *name, const std::string &value)
+{
+	if (value.empty())
+		PrefsRemoveItem(name);
+	else
+		PrefsReplaceString(name, value.c_str());
+}
+
+static bool check_pref(const char *label, const char *pref, bool inverted = false, bool enabled = true)
+{
+	bool value = PrefsFindBool(pref) != inverted;
+	ImGui::BeginDisabled(!enabled);
+	bool changed = ImGui::Checkbox(label, &value);
+	ImGui::EndDisabled();
+	if (changed)
+		PrefsReplaceBool(pref, value != inverted);
+	return changed;
+}
+
+static void spin_pref(const char *id, const char *pref, int min, int max, bool enabled = true)
+{
+	int value = PrefsFindInt32(pref);
+	ImGui::BeginDisabled(!enabled);
+	ImGui::SetNextItemWidth(120);
+	if (ImGui::InputInt(id, &value, 1, 10)) {
+		if (value < min)
+			value = min;
+		if (value > max)
+			value = max;
+		PrefsReplaceInt32(pref, value);
+	}
+	ImGui::EndDisabled();
+}
+
+// Radio-style int pref. Writes the value of the clicked choice.
+static void combo_int_pref(const char *id, const char *pref, const int_item_t *items, int count, bool enabled = true)
+{
+	int current = PrefsFindInt32(pref);
+	const char *preview = "";
+	for (int i = 0; i < count; i++) {
+		if (items[i].value == current)
+			preview = items[i].label;
+	}
+	ImGui::BeginDisabled(!enabled);
+	ImGui::SetNextItemWidth(260);
+	if (ImGui::BeginCombo(id, preview)) {
+		for (int i = 0; i < count; i++) {
+			bool selected = (items[i].value == current);
+			if (ImGui::Selectable(items[i].label, selected) && !selected)
+				PrefsReplaceInt32(pref, items[i].value);
+		}
+		ImGui::EndCombo();
+	}
+	ImGui::EndDisabled();
+}
+
+// Text entry with a drop-down of presets, like a GtkComboBoxText with an entry.
+static bool edit_combo(const char *id, std::string &text, const std::vector<preset_t> &presets, float width, bool enabled = true)
+{
+	bool changed = false;
+	std::string arrow_id = std::string("##arrow") + id;
+	std::string popup_id = std::string("##popup") + id;
+	ImGui::BeginDisabled(!enabled);
+	float arrow = ImGui::GetFrameHeight();
+	ImGui::SetNextItemWidth(width - arrow - ImGui::GetStyle().ItemInnerSpacing.x);
+	char buf[256];
+	snprintf(buf, sizeof buf, "%s", text.c_str());
+	if (ImGui::InputText(id, buf, sizeof buf)) {
+		text = buf;
+		changed = true;
+	}
+	ImGui::SameLine(0, ImGui::GetStyle().ItemInnerSpacing.x);
+	if (ImGui::ArrowButton(arrow_id.c_str(), ImGuiDir_Down))
+		ImGui::OpenPopup(popup_id.c_str());
+	if (ImGui::BeginPopup(popup_id.c_str())) {
+		for (size_t i = 0; i < presets.size(); i++) {
+			if (ImGui::Selectable(presets[i].label.c_str())) {
+				text = presets[i].value;
+				changed = true;
+			}
+		}
+		ImGui::EndPopup();
+	}
+	ImGui::EndDisabled();
+	return changed;
+}
+
+static bool edit_text(const char *id, std::string &text, float width, bool enabled = true)
+{
+	bool changed = false;
+	char buf[1024];
+	snprintf(buf, sizeof buf, "%s", text.c_str());
+	ImGui::BeginDisabled(!enabled);
+	ImGui::SetNextItemWidth(width);
+	if (ImGui::InputText(id, buf, sizeof buf)) {
+		text = buf;
+		changed = true;
+	}
+	ImGui::EndDisabled();
+	return changed;
+}
+
+static void label(const char *text)
+{
+	ImGui::AlignTextToFramePadding();
+	ImGui::TextUnformatted(text);
+	ImGui::SameLine(LABEL_WIDTH);
+}
+
+/*
+ *  Volumes
+ */
+
+static bool has_ext(const std::string &path, const char *ext)
+{
+	size_t n = strlen(ext);
+	return path.size() >= n && path.compare(path.size() - n, n, ext) == 0;
+}
+
+static bool guess_if_cdrom(const std::string &path)
+{
+	return has_ext(path, ".iso") ||
+#ifdef BINCUE
+		has_ext(path, ".cue") ||
+#endif
+		has_ext(path, ".toast");
+}
+
+static std::string file_size_text(const std::string &path)
+{
+	struct stat st;
+	if (stat(path.c_str(), &st) == 0)
+		return imgui_format_size((uint64_t)st.st_size);
+	return "Not Found";
+}
+
+static void add_volume(const std::string &path, bool cdrom)
+{
+	volume_t v;
+	v.path = path;
+	v.size = file_size_text(path);
+	v.cdrom = cdrom;
+	ed.volumes.push_back(v);
+}
+
+// Saves the volume list to the disk and cdrom prefs
+static void save_volumes(void)
+{
+	while (PrefsFindString("disk"))
+		PrefsRemoveItem("disk");
+	while (PrefsFindString("cdrom"))
+		PrefsRemoveItem("cdrom");
+	for (size_t i = 0; i < ed.volumes.size(); i++) {
+		if (ed.volumes[i].cdrom)
+			PrefsAddString("cdrom", ed.volumes[i].path.c_str());
+		else
+			PrefsAddString("disk", ed.volumes[i].path.c_str());
+	}
+}
+
+// Loads the disk and cdrom prefs. A '*' prefix marks a disk as a CD-ROM.
+static void load_volumes(void)
+{
+	const char *str;
+	int32_t index = 0;
+	while ((str = PrefsFindString("disk", index++)) != NULL) {
+		bool cdrom = (str[0] == '*');
+		add_volume(str + (cdrom ? 1 : 0), cdrom);
+	}
+	index = 0;
+	while ((str = PrefsFindString("cdrom", index++)) != NULL)
+		add_volume(str, true);
+}
+
+static bool create_volume_file(const std::string &path, int size_mb)
+{
+	int fd = open(path.c_str(), O_CREAT | O_TRUNC | O_WRONLY, 0666);
+	if (fd < 0)
+		return false;
+	bool ok = ftruncate(fd, (off_t)size_mb * 1024 * 1024) == 0;
+	close(fd);
+	if (ok)
+		add_volume(path, false);
+	return ok;
+}
+
+static void ask_volume_size(const std::string &path)
+{
+	std::shared_ptr<int> size = std::make_shared<int>(VOLUME_SIZE_DEFAULT);
+	imgui_modal_open("Volume Size (MB):", [path, size]() {
+		ImGui::SetNextItemWidth(120);
+		ImGui::InputInt("##volume-size", size.get(), 1, 100);
+		if (*size < 1)
+			*size = 1;
+		if (*size > 2000)
+			*size = 2000;
+		bool ok = ImGui::Button("OK", ImVec2(100, 0));
+		ImGui::SameLine();
+		bool cancel = ImGui::Button("Cancel", ImVec2(100, 0));
+		if (ok)
+			create_volume_file(path, *size);
+		return ok || cancel;
+	});
+}
+
+static void ask_create_volume(const std::string &path)
+{
+	struct stat st;
+	if (stat(path.c_str(), &st) != 0) {
+		ask_volume_size(path);
+		return;
+	}
+	imgui_modal_open("Replace File?", [path]() {
+		ImGui::Text("%s already exists.", path.c_str());
+		ImGui::TextUnformatted("Do you want to replace it?");
+		bool replace = ImGui::Button("Replace", ImVec2(100, 0));
+		ImGui::SameLine();
+		bool cancel = ImGui::Button("Cancel", ImVec2(100, 0));
+		if (replace)
+			ask_volume_size(path);
+		return replace || cancel;
+	});
+}
+
+static void move_volume(int from, int to)
+{
+	if (from < 0 || from >= (int)ed.volumes.size() || from == to)
+		return;
+	volume_t item = ed.volumes[from];
+	ed.volumes.erase(ed.volumes.begin() + from);
+	int dest = (from < to) ? to - 1 : to;
+	ed.volumes.insert(ed.volumes.begin() + dest, item);
+	ed.selected_volume = dest;
+}
+
+static void draw_volume_table(void)
+{
+	int move_from = -1, move_to = -1;
+	if (ImGui::BeginTable("volumes", 3, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY,
+	                      ImVec2(0, 220))) {
+		ImGui::TableSetupScrollFreeze(0, 1);
+		ImGui::TableSetupColumn("Location");
+		ImGui::TableSetupColumn("CD-ROM", ImGuiTableColumnFlags_WidthFixed, 70);
+		ImGui::TableSetupColumn("Size", ImGuiTableColumnFlags_WidthFixed, 130);
+		ImGui::TableHeadersRow();
+		for (int i = 0; i < (int)ed.volumes.size(); i++) {
+			volume_t &v = ed.volumes[i];
+			ImGui::TableNextRow();
+			ImGui::TableSetColumnIndex(0);
+			std::string row = v.path + "##volume" + std::to_string(i);
+			if (ImGui::Selectable(row.c_str(), ed.selected_volume == i, ImGuiSelectableFlags_SpanAllColumns))
+				ed.selected_volume = i;
+			if (ImGui::BeginDragDropSource()) {
+				ImGui::SetDragDropPayload("VOLUME_ROW", &i, sizeof i);
+				ImGui::TextUnformatted(v.path.c_str());
+				ImGui::EndDragDropSource();
+			}
+			if (ImGui::BeginDragDropTarget()) {
+				if (const ImGuiPayload *payload = ImGui::AcceptDragDropPayload("VOLUME_ROW")) {
+					move_from = *(const int *)payload->Data;
+					move_to = i;
+				}
+				ImGui::EndDragDropTarget();
+			}
+			ImGui::TableSetColumnIndex(1);
+			std::string cd_id = "##cdrom" + std::to_string(i);
+			ImGui::Checkbox(cd_id.c_str(), &v.cdrom);
+			ImGui::TableSetColumnIndex(2);
+			ImGui::TextUnformatted(v.size.c_str());
+		}
+		ImGui::EndTable();
+	}
+	move_volume(move_from, move_to);
+}
+
+static void draw_volumes_pane(void)
+{
+	label("Shared folder:");
+	if (edit_text("##extfs", ed.extfs, 380)) set_string_pref("extfs", ed.extfs);
+	ImGui::SameLine();
+	if (ImGui::Button("Browse...##extfs"))
+		imgui_browse_open(IMGUI_BROWSE_SELECT_FOLDER, GetString(STR_BROWSE_FOLDER_TITLE), ed.extfs.c_str(),
+		                  GetString(STR_SELECT_BUTTON), [](const std::string &p) {
+			ed.extfs = p;
+			set_string_pref("extfs", p);
+		});
+
+	label("Boot from:");
+	combo_int_pref("##bootdriver", "bootdriver", bootdriver_items, 2);
+	check_pref("Use CD-ROM driver", "nocdrom", true);
+
+	ImGui::Spacing();
+	draw_volume_table();
+	ImGui::Spacing();
+
+	if (ImGui::Button("Add...", ImVec2(120, 0))) {
+		imgui_browse_open(IMGUI_BROWSE_OPEN_FILE, GetString(STR_ADD_VOLUME_TITLE), NULL,
+		                  GetString(STR_SELECT_BUTTON), [](const std::string &p) {
+			add_volume(p, guess_if_cdrom(p));
+		});
+	}
+	ImGui::SameLine();
+	if (ImGui::Button("Create...", ImVec2(120, 0))) {
+		imgui_browse_open(IMGUI_BROWSE_SAVE_FILE, GetString(STR_CREATE_VOLUME_TITLE), NULL,
+		                  GetString(STR_CREATE_BUTTON), [](const std::string &p) {
+			ask_create_volume(p);
+		});
+	}
+	ImGui::SameLine();
+	bool can_remove = ed.selected_volume >= 0 && ed.selected_volume < (int)ed.volumes.size();
+	ImGui::BeginDisabled(!can_remove);
+	if (ImGui::Button("Remove", ImVec2(120, 0))) {
+		ed.volumes.erase(ed.volumes.begin() + ed.selected_volume);
+		ed.selected_volume = -1;
+	}
+	ImGui::EndDisabled();
+}
+
+/*
+ *  Video and audio
+ */
+
+// Writes the "screen" pref from the display mode and the resolution text.
+static void set_screen_pref(void)
+{
+	int width = 0, height = 0;
+	sscanf(ed.screen_res.c_str(), "%d x %d", &width, &height);
+	char screen[64];
+	snprintf(screen, sizeof screen, ed.display_full ? "dga/%d/%d" : "win/%d/%d", width, height);
+	PrefsReplaceString("screen", screen);
+	// Old prefs are now migrated
+	PrefsRemoveItem("windowmodes");
+	PrefsRemoveItem("screenmodes");
+}
+
+static void draw_video_pane(void)
+{
+	label("Start as:");
+	ImGui::BeginGroup();
+	if (ImGui::RadioButton("Window", !ed.display_full)) {
+		ed.display_full = false;
+		set_screen_pref();
+	}
+	ImGui::SameLine();
+	if (ImGui::RadioButton("Full screen", ed.display_full)) {
+		ed.display_full = true;
+		set_screen_pref();
+	}
+	ImGui::EndGroup();
+
+	label("Resolution:");
+	std::vector<preset_t> res_presets;
+	for (int i = 0; screen_res_values[i]; i++) {
+		preset_t p;
+		p.value = screen_res_values[i];
+		p.label = (p.value == "0 x 0") ? "Maximum" : p.value;
+		res_presets.push_back(p);
+	}
+	if (edit_combo("##screen-res", ed.screen_res, res_presets, 200))
+		set_screen_pref();
+
+	label("Refresh rate:");
+	combo_int_pref("##frameskip", "frameskip", frameskip_items, 6);
+
+	label("Scale factor:");
+	if (edit_text("##mag_rate", ed.mag_rate, 80))
+		PrefsReplaceString("mag_rate", ed.mag_rate.c_str());
+	ImGui::SameLine();
+	check_pref("Integer Scaling", "scale_integer");
+	ImGui::SameLine();
+	check_pref("Nearest", "scale_nearest");
+
+	ImGui::Spacing();
+	ImGui::SeparatorText("Audio");
+	check_pref("Enable sound output", "nosound", true);
+}
+
+/*
+ *  Input
+ */
+
+static void draw_input_pane(void)
+{
+	ImGui::SeparatorText("Keyboard");
+	bool keycodes = PrefsFindBool("keycodes");
+	check_pref("Use keycode file:", "keycodes");
+	label("Keycode file:");
+	if (edit_text("##keycodefile", ed.keycodefile, 380, keycodes)) set_string_pref("keycodefile", ed.keycodefile);
+	ImGui::SameLine();
+	ImGui::BeginDisabled(!keycodes);
+	if (ImGui::Button("Browse...##keycodefile"))
+		imgui_browse_open(IMGUI_BROWSE_OPEN_FILE, GetString(STR_BROWSE_TITLE), ed.keycodefile.c_str(),
+		                  GetString(STR_SELECT_BUTTON), [](const std::string &p) {
+			ed.keycodefile = p;
+			set_string_pref("keycodefile", p);
+		});
+	ImGui::EndDisabled();
+
+	ImGui::Spacing();
+	bool swapped = PrefsFindBool("swap_opt_cmd");
+	check_pref("Swap Mac OS modifier keys", "swap_opt_cmd");
+	ImGui::Text("%s  ->  Opt", swapped ? "Super" : "Alt");
+	ImGui::Text("%s  ->  Cmd", swapped ? "Alt" : "Super");
+
+	ImGui::SeparatorText("Mouse");
+	label("Mouse wheel:");
+	int mode = PrefsFindInt32("mousewheelmode");
+	if (ImGui::RadioButton("Scrolls page##wheel", mode == 0))
+		PrefsReplaceInt32("mousewheelmode", 0);
+	ImGui::SameLine();
+	if (ImGui::RadioButton("Moves cursor:##wheel", mode != 0))
+		PrefsReplaceInt32("mousewheelmode", 1);
+	ImGui::SameLine();
+	spin_pref("##mousewheellines", "mousewheellines", -99, 99, mode != 0);
+	ImGui::SameLine();
+	ImGui::TextUnformatted("lines");
+}
+
+/*
+ *  Ports
+ */
+
+static bool ethernet_usable(void)
+{
+	return !PrefsFindBool("udptunnel") || PrefsFindBool("udpappletalkonly");
+}
+
+static void draw_ports_pane(void)
+{
+	label("Modem port:");
+	if (edit_combo("##seriala", ed.seriala, ed.serial_presets, 260))
+		PrefsReplaceString("seriala", ed.seriala.c_str());
+	label("Printer port:");
+	if (edit_combo("##serialb", ed.serialb, ed.serial_presets, 260))
+		PrefsReplaceString("serialb", ed.serialb.c_str());
+	label("Ethernet interface:");
+	if (edit_combo("##ether", ed.ether, ed.ether_presets, 260, ethernet_usable()))
+		PrefsReplaceString("ether", ed.ether.c_str());
+
+	ImGui::Spacing();
+	bool tunnel = PrefsFindBool("udptunnel");
+	check_pref("Tunnel Mac OS networking over UDP", "udptunnel");
+	label("UDP Port:");
+	spin_pref("##udpport", "udpport", 1, 65535, tunnel);
+	check_pref("Tunnel AppleTalk only (use Ethernet for Internet)", "udpappletalkonly", false, tunnel);
+
+	ImGui::Spacing();
+	bool redir = PrefsFindBool("redir_lan");
+	check_pref("Allow port forwards from other computers", "redir_lan");
+	label("Forward bind address:");
+	if (edit_text("##redir_lan_addr", ed.redir_lan_addr, 200, redir))
+		set_string_pref("redir_lan_addr", ed.redir_lan_addr);
+
+	ImGui::Spacing();
+	label("GDB stub port:");
+	spin_pref("##gdb-port", "gdb-port", 0, 65535);
+
+	ImGui::Spacing();
+	if (ImGui::CollapsingHeader("SCSI Ports")) {
+		for (int i = 0; i < 7; i++) {
+			char name[16];
+			snprintf(name, sizeof name, "scsi%d", i);
+			char text[16];
+			snprintf(text, sizeof text, "ID %d:", i);
+			label(text);
+			std::string id = std::string("##") + name;
+			if (edit_text(id.c_str(), ed.scsi[i], 380)) set_string_pref(name, ed.scsi[i]);
+			ImGui::SameLine();
+			std::string browse = std::string("Browse...##") + name;
+			if (ImGui::Button(browse.c_str())) {
+				int index = i;
+				imgui_browse_open(IMGUI_BROWSE_OPEN_FILE, GetString(STR_BROWSE_TITLE), ed.scsi[i].c_str(),
+				                  GetString(STR_SELECT_BUTTON), [index, name](const std::string &p) {
+					ed.scsi[index] = p;
+					set_string_pref(name, p);
+				});
+			}
+		}
+	}
+}
+
+/*
+ *  Memory and misc
+ */
+
+static void draw_system_pane(void)
+{
+	std::vector<preset_t> ram_presets;
+	int ram_sizes[] = { 16, 32, 64, 128, 256, 512, 1024 };
+	for (int size : ram_sizes) {
+		preset_t p;
+		p.value = std::to_string(size) + " MB";
+		p.label = p.value;
+		ram_presets.push_back(p);
+	}
+	label("Mac OS RAM size:");
+	if (edit_combo("##ramsize", ed.ramsize, ram_presets, 160)) {
+		int size_mb = atoi(ed.ramsize.c_str());
+		if (size_mb >= 4 && size_mb <= 1024)
+			PrefsReplaceInt32("ramsize", size_mb << 20);
+	}
+
+	label("Mac model ID:");
+	combo_int_pref("##modelid", "modelid", modelid_items, 2);
+
+	label("CPU type:");
+	int cpu_id = (PrefsFindInt32("cpu") << 1) | (PrefsFindBool("fpu") ? 1 : 0);
+	const char *cpu_preview = "";
+	for (int i = 0; i < 5; i++) {
+		if (cpu_items[i].value == cpu_id)
+			cpu_preview = cpu_items[i].label;
+	}
+	ImGui::SetNextItemWidth(260);
+	if (ImGui::BeginCombo("##cpu", cpu_preview)) {
+		for (int i = 0; i < 5; i++) {
+			int value = cpu_items[i].value;
+			if (ImGui::Selectable(cpu_items[i].label, value == cpu_id) && value != cpu_id) {
+				PrefsReplaceInt32("cpu", value >> 1);
+				PrefsReplaceBool("fpu", (value & 1) != 0);
+			}
+		}
+		ImGui::EndCombo();
+	}
+
+	label("ROM file:");
+	if (edit_text("##rom", ed.rom, 380)) set_string_pref("rom", ed.rom);
+	ImGui::SameLine();
+	if (ImGui::Button("Browse...##rom"))
+		imgui_browse_open(IMGUI_BROWSE_OPEN_FILE, GetString(STR_BROWSE_TITLE), ed.rom.c_str(),
+		                  GetString(STR_SELECT_BUTTON), [](const std::string &p) {
+			ed.rom = p;
+			set_string_pref("rom", p);
+		});
+
+	ImGui::Spacing();
+	check_pref("Ignore illegal memory accesses", "ignoresegv");
+	check_pref("Don't use CPU when idle", "idlewait");
+	check_pref("Show settings window on startup", "nogui", true);
+}
+
+/*
+ *  JIT
+ */
+
+static bool is_jit_capable(void)
+{
+#if USE_JIT
+	return true;
+#else
+	return false;
+#endif
+}
+
+static void draw_jit_pane(void)
+{
+	bool capable = is_jit_capable();
+	bool jit = PrefsFindBool("jit") && capable;
+	ImGui::BeginDisabled(!capable);
+	check_pref("Enable JIT compiler", "jit");
+	ImGui::EndDisabled();
+	check_pref("Compile FPU instructions", "jitfpu", false, jit);
+	check_pref("Enable lazy invalidation of translation cache", "jitlazyflush", false, jit);
+	check_pref("Translate through constant jumps (inline blocks)", "jitinline", false, jit);
+
+	std::vector<preset_t> cache_presets;
+	int cache_sizes[] = { 2, 4, 8, 16 };
+	for (int size : cache_sizes) {
+		preset_t p;
+		p.value = std::to_string(size) + " MB";
+		p.label = p.value;
+		cache_presets.push_back(p);
+	}
+	label("Translation cache size:");
+	if (edit_combo("##jitcachesize", ed.jitcachesize, cache_presets, 160, jit)) {
+		int size_mb = atoi(ed.jitcachesize.c_str());
+		if (size_mb >= 1 && size_mb <= 128)
+			PrefsReplaceInt32("jitcachesize", size_mb << 10);
+	}
+}
+
+/*
+ *  Dialogs
+ */
+
+static void open_about(void)
+{
+	std::string version = std::to_string(VERSION_MAJOR) + "." + std::to_string(VERSION_MINOR);
+	imgui_modal_open("About Basilisk II", [version]() {
+		ImGui::Text("Version %s", version.c_str());
+		ImGui::Spacing();
+		ImGui::TextUnformatted(sysinfo);
+		ImGui::Spacing();
+		ImGui::TextWrapped("%s", GetString(STR_ABOUT_COMMENTS));
+		ImGui::Spacing();
+		ImGui::TextUnformatted("Authors:");
+		for (int i = 0; authors[i]; i++)
+			ImGui::BulletText("%s", authors[i]);
+		ImGui::Spacing();
+		ImGui::TextUnformatted(GetString(STR_ABOUT_WEBSITE));
+		ImGui::Spacing();
+		bool close = ImGui::Button("Close", ImVec2(120, 0));
+		return close;
+	});
+}
+
+static void open_shortcuts(void)
+{
+	imgui_modal_open("Keyboard Shortcuts", []() {
+		ImGui::SeparatorText("Settings");
+		ImGui::TextUnformatted("Ctrl+S      Start");
+		ImGui::TextUnformatted("Ctrl+Q      Quit");
+		ImGui::SeparatorText("Emulator");
+		ImGui::TextUnformatted("Ctrl+Return Toggle full screen");
+		ImGui::TextUnformatted("Left click  Grab mouse");
+		ImGui::TextUnformatted("Middle click Release mouse");
+		ImGui::SeparatorText("Mac OS Modifier Keys");
+		ImGui::TextUnformatted("Ctrl     Control");
+		ImGui::TextUnformatted("Alt      Option");
+		ImGui::TextUnformatted("Super    Command");
+		ImGui::Spacing();
+		return ImGui::Button("Close", ImVec2(120, 0));
+	});
+}
+
+/*
+ *  Start and Quit
+ */
+
+static void start_emulator(void)
+{
+	const char *rom_path = PrefsFindString("rom");
+	bool rom_found;
+	if (rom_path) {
+		rom_found = access(rom_path, F_OK) == 0;
+	} else {
+		int fd = open_default_rom();
+		rom_found = fd >= 0;
+		if (fd >= 0)
+			close(fd);
+	}
+	if (!rom_found) {
+		ed.rom_error = true;
+		return;
+	}
+	save_volumes();
+	SavePrefs();
+	ed.start_clicked = true;
+	ed.done = true;
+}
+
+static void quit_editor(void)
+{
+	ed.start_clicked = false;
+	ed.done = true;
+}
+
+static void draw_menu_bar(void)
+{
+	if (ImGui::BeginMenuBar()) {
+		if (ImGui::BeginMenu("File")) {
+			if (ImGui::MenuItem("Start Basilisk II", "Ctrl+S"))
+				start_emulator();
+			if (ImGui::MenuItem("Save Settings")) {
+				save_volumes();
+				SavePrefs();
+			}
+			if (ImGui::MenuItem("Clear XPRAM Data"))
+				ZapPRAM();
+			ImGui::Separator();
+			if (ImGui::MenuItem("Quit", "Ctrl+Q"))
+				quit_editor();
+			ImGui::EndMenu();
+		}
+		if (ImGui::BeginMenu("Help")) {
+			if (ImGui::MenuItem("Keyboard Shortcuts"))
+				open_shortcuts();
+			if (ImGui::MenuItem("Help"))
+				SDL_OpenURL(HELP_URL);
+			if (ImGui::MenuItem("About Basilisk II"))
+				open_about();
+			ImGui::EndMenu();
+		}
+		ImGui::EndMenuBar();
+	}
+}
+
+static void draw_rom_error(void)
+{
+	ImGui::TextColored(ImVec4(1.0f, 0.5f, 0.4f, 1.0f), "You must select a valid ROM file first.");
+	ImGui::SameLine();
+	if (ImGui::Button("Browse...##rom-error"))
+		imgui_browse_open(IMGUI_BROWSE_OPEN_FILE, GetString(STR_BROWSE_TITLE), ed.rom.c_str(),
+		                  GetString(STR_SELECT_BUTTON), [](const std::string &p) {
+			ed.rom = p;
+			set_string_pref("rom", p);
+			ed.rom_error = false;
+		});
+	ImGui::SameLine();
+	if (ImGui::Button("Dismiss##rom-error"))
+		ed.rom_error = false;
+	ImGui::Separator();
+}
+
+static void draw_window(void)
+{
+	ImGuiViewport *viewport = ImGui::GetMainViewport();
+	ImGui::SetNextWindowPos(viewport->WorkPos);
+	ImGui::SetNextWindowSize(viewport->WorkSize);
+	ImGui::Begin("Preferences", NULL,
+	             ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_MenuBar | ImGuiWindowFlags_NoSavedSettings);
+
+	if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_S))
+		start_emulator();
+	if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_Q))
+		quit_editor();
+
+	draw_menu_bar();
+	if (ed.rom_error)
+		draw_rom_error();
+
+	float footer = ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().WindowPadding.y * 2.0f;
+	if (ImGui::BeginChild("content", ImVec2(0, -footer), ImGuiChildFlags_None)) {
+		if (ImGui::BeginTabBar("panes")) {
+			if (ImGui::BeginTabItem("Volumes")) {
+				draw_volumes_pane();
+				ImGui::EndTabItem();
+			}
+			if (ImGui::BeginTabItem("Audio/Video")) {
+				draw_video_pane();
+				ImGui::EndTabItem();
+			}
+			if (ImGui::BeginTabItem("Input")) {
+				draw_input_pane();
+				ImGui::EndTabItem();
+			}
+			if (ImGui::BeginTabItem("Ports")) {
+				draw_ports_pane();
+				ImGui::EndTabItem();
+			}
+			if (ImGui::BeginTabItem("Memory/Misc")) {
+				draw_system_pane();
+				ImGui::EndTabItem();
+			}
+			if (ImGui::BeginTabItem("JIT")) {
+				draw_jit_pane();
+				ImGui::EndTabItem();
+			}
+			ImGui::EndTabBar();
+		}
+	}
+	ImGui::EndChild();
+
+	float button_width = 120.0f;
+	float spacing = ImGui::GetStyle().ItemSpacing.x;
+	ImGui::SetCursorPosX(ImGui::GetWindowWidth() - 2.0f * button_width - spacing - ImGui::GetStyle().WindowPadding.x);
+	if (ImGui::Button("Start", ImVec2(button_width, 0)))
+		start_emulator();
+	ImGui::SameLine();
+	if (ImGui::Button("Quit", ImVec2(button_width, 0)))
+		quit_editor();
+	ImGui::End();
+}
+
+static bool prefs_frame(void *)
+{
+	for (const std::string &path : imgui_app_take_drops())
+		add_volume(path, has_ext(path, ".iso"));
+	draw_window();
+	imgui_modals_draw();
+	return !ed.done;
+}
+
+/*
+ *  Loading state from the prefs
+ */
+
+static std::vector<preset_t> serial_port_names(void)
+{
+	std::vector<preset_t> names;
+	DIR *d = opendir("/dev");
+	if (d) {
+		struct dirent *de;
+		while ((de = readdir(d)) != NULL) {
+			if (strncmp(de->d_name, "ttyS", 4) == 0 || strncmp(de->d_name, "lp", 2) == 0) {
+				preset_t p;
+				p.value = std::string("/dev/") + de->d_name;
+				p.label = p.value;
+				names.push_back(p);
+			}
+		}
+		closedir(d);
+	}
+	if (names.empty()) {
+		preset_t none;
+		none.value = "<none>";
+		none.label = none.value;
+		names.push_back(none);
+	}
+	return names;
+}
+
+static std::vector<preset_t> ethernet_names(void)
+{
+	std::vector<preset_t> names;
+#ifdef HAVE_SLIRP
+	preset_t slirp;
+	slirp.value = "slirp";
+	slirp.label = slirp.value;
+	names.push_back(slirp);
+#endif
+	if (names.empty()) {
+		preset_t none;
+		none.value = "<none>";
+		none.label = none.value;
+		names.push_back(none);
+	}
+	return names;
+}
+
+static void load_screen_settings(void)
+{
+	SDL_InitSubSystem(SDL_INIT_VIDEO);
+	int screen_width = 1024, screen_height = 768;
+	const SDL_DisplayMode *mode = SDL_GetDesktopDisplayMode(SDL_GetPrimaryDisplay());
+	if (mode) {
+		screen_width = mode->w;
+		screen_height = mode->h;
+	}
+
+	int dis_width = 640, dis_height = 480;
+	bool display_full = false;
+	const char *str = PrefsFindString("screen");
+	if (str) {
+		if (sscanf(str, "win/%d/%d", &dis_width, &dis_height) == 2)
+			display_full = false;
+		else if (sscanf(str, "dga/%d/%d", &dis_width, &dis_height) == 2)
+			display_full = true;
+	} else {
+		uint32_t window_modes = PrefsFindInt32("windowmodes");
+		uint32_t screen_modes = PrefsFindInt32("screenmodes");
+		if (screen_modes) {
+			display_full = true;
+			static const struct {
+				int id;
+				int width;
+				int height;
+			} modes[] = {
+				{ 1, 640, 480 }, { 2, 800, 600 }, { 4, 1024, 768 }, { 64, 1152, 768 },
+				{ 8, 1152, 900 }, { 16, 1280, 1024 }, { 32, 1600, 1200 }, { 0, 0, 0 } };
+			for (int i = 0; modes[i].id != 0; i++) {
+				if ((screen_modes & modes[i].id) && modes[i].width <= screen_width && modes[i].height <= screen_height) {
+					dis_width = modes[i].width;
+					dis_height = modes[i].height;
+				}
+			}
+		} else if (window_modes) {
+			display_full = false;
+			if (window_modes & 1)
+				dis_width = 640, dis_height = 480;
+			if (window_modes & 2)
+				dis_width = 800, dis_height = 600;
+		}
+	}
+	if (dis_width == screen_width)
+		dis_width = 0;
+	if (dis_height == screen_height)
+		dis_height = 0;
+	ed.display_full = display_full;
+	char res[32];
+	snprintf(res, sizeof res, "%d x %d", dis_width, dis_height);
+	ed.screen_res = res;
+
+	const char *mag = PrefsFindString("mag_rate");
+	ed.mag_rate = mag ? mag : "1.0";
+}
+
+static void load_editor_state(void)
+{
+	ed.selected_volume = -1;
+	ed.rom_error = false;
+	ed.start_clicked = false;
+	ed.done = false;
+	ed.volumes.clear();
+	load_volumes();
+	load_screen_settings();
+
+	auto str = [](const char *name) { const char *s = PrefsFindString(name); return std::string(s ? s : ""); };
+	ed.rom = str("rom");
+	ed.extfs = str("extfs");
+	ed.keycodefile = str("keycodefile");
+	ed.redir_lan_addr = str("redir_lan_addr");
+	for (int i = 0; i < 7; i++) {
+		char name[16];
+		snprintf(name, sizeof name, "scsi%d", i);
+		ed.scsi[i] = str(name);
+	}
+	ed.seriala = str("seriala");
+	ed.serialb = str("serialb");
+	ed.ether = str("ether");
+	ed.serial_presets = serial_port_names();
+	ed.ether_presets = ethernet_names();
+
+	char ram[32];
+	int ramsize = PrefsFindInt32("ramsize");
+	int ram_mb = (ramsize <= 1000) ? ramsize : ramsize >> 20;
+	snprintf(ram, sizeof ram, "%d MB", ram_mb);
+	ed.ramsize = ram;
+	char jit[32];
+	snprintf(jit, sizeof jit, "%d MB", PrefsFindInt32("jitcachesize") >> 10);
+	ed.jitcachesize = jit;
+}
+
+/*
+ *  Preferences editor entry point
+ */
+
+bool PrefsEditor(void)
+{
+	load_editor_state();
+	if (!imgui_app_run(GetString(STR_PREFS_TITLE), 860, 640, prefs_frame, NULL))
+		return false;
+	return ed.start_clicked;
+}
+
+/*
+ *  Alerts
+ */
+
+static bool alert_frame(void *)
+{
+	imgui_modals_draw();
+	return imgui_modal_count() > 0;
+}
+
+void display_alert(int title_id, int prefix_id, int button_id, const char *text)
+{
+	(void)prefix_id;
+	imgui_message_box(GetString(title_id), text, GetString(button_id));
+	if (!imgui_app_run(GetString(title_id), 520, 220, alert_frame, NULL))
+		printf("%s\n", text);
+}
+
+#ifdef STANDALONE_GUI
+
+/*
+ *  Fake unused data and functions
+ */
+
+uint8_t XPRAM[XPRAM_SIZE];
+void MountVolume(void *fh) { }
+void FileDiskLayout(loff_t size, uint8_t *data, loff_t &start_byte, loff_t &real_size) { }
+
+/*
+ *  Display error alert
+ */
+
+void ErrorAlert(const char *text)
+{
+	display_alert(STR_ERROR_ALERT_TITLE, STR_GUI_ERROR_PREFIX, STR_QUIT_BUTTON, text);
+}
+
+/*
+ *  Display warning alert
+ */
+
+void WarningAlert(const char *text)
+{
+	display_alert(STR_WARNING_ALERT_TITLE, STR_GUI_WARNING_PREFIX, STR_OK_BUTTON, text);
+}
+
+/*
+ *  RPC handlers
+ */
+
+static bool gui_running = true;
+
+static int handle_ErrorAlert(rpc_connection_t *connection)
+{
+	int error;
+	char *str;
+	if ((error = rpc_method_get_args(connection, RPC_TYPE_STRING, &str, RPC_TYPE_INVALID)) < 0)
+		return error;
+
+	ErrorAlert(str);
+	free(str);
+	return RPC_ERROR_NO_ERROR;
+}
+
+static int handle_WarningAlert(rpc_connection_t *connection)
+{
+	int error;
+	char *str;
+	if ((error = rpc_method_get_args(connection, RPC_TYPE_STRING, &str, RPC_TYPE_INVALID)) < 0)
+		return error;
+
+	WarningAlert(str);
+	free(str);
+	return RPC_ERROR_NO_ERROR;
+}
+
+static int handle_Exit(rpc_connection_t *connection)
+{
+	gui_running = false;
+	return RPC_ERROR_NO_ERROR;
+}
+
+/*
+ *  SIGCHLD handler
+ */
+
+static char g_app_path[PATH_MAX];
+static rpc_connection_t *g_gui_connection = NULL;
+
+static void sigchld_handler(int sig, siginfo_t *sip, void *)
+{
+	// The status is read again because sip->si_status is sometimes the raw
+	// waitpid() status rather than the exit value
+	int status;
+	if (waitpid(sip->si_pid, &status, 0) < 0)
+		status = sip->si_status;
+	if (WIFEXITED(status))
+		status = WEXITSTATUS(status);
+	if (status & 0x80)
+		status |= -1 ^ 0xff;
+
+	if (status < 0) {	// negative -> execlp/-errno
+		char str[512];
+		snprintf(str, sizeof str, GetString(STR_NO_B2_EXE_FOUND), g_app_path, strerror(-status));
+		ErrorAlert(str);
+		status = 1;
+	}
+
+	if (status != 0) {
+		if (g_gui_connection)
+			rpc_exit(g_gui_connection);
+		exit(status);
+	}
+}
+
+/*
+ *  Start standalone GUI
+ */
+
+int main(int argc, char *argv[])
+{
+	// Read preferences
+	PrefsInit(0, argc, argv);
+	if (!SDL_Init(SDL_INIT_VIDEO)) {
+		printf("ERROR: SDL video init failed: %s\n", SDL_GetError());
+		return 1;
+	}
+	// Show preferences editor
+	bool start = PrefsEditor();
+
+	// Exit preferences
+	PrefsExit();
+
+	// Transfer control to the executable
+	if (start) {
+		// Catch exits from the child process
+		struct sigaction sigchld_sa, old_sigchld_sa;
+		sigemptyset(&sigchld_sa.sa_mask);
+		sigchld_sa.sa_sigaction = sigchld_handler;
+		sigchld_sa.sa_flags = SA_NOCLDSTOP | SA_SIGINFO;
+		if (sigaction(SIGCHLD, &sigchld_sa, &old_sigchld_sa) < 0) {
+			char str[512];
+			snprintf(str, sizeof str, GetString(STR_SIG_INSTALL_ERR), SIGCHLD, strerror(errno));
+			ErrorAlert(str);
+			return 1;
+		}
+
+		// Run the BasiliskII executable from the same directory as the GUI
+		char *p;
+		strcpy(g_app_path, argv[0]);
+		p = strrchr(g_app_path, '/');
+		p = p ? p + 1 : g_app_path;
+		strcpy(p, "BasiliskII");
+
+		char gui_connection_path[256];
+		snprintf(gui_connection_path, sizeof gui_connection_path, "/org/BasiliskII/GUI/%d", getpid());
+		int pid = fork();
+		if (pid == 0) {
+			execlp(g_app_path, g_app_path, "--gui-connection", gui_connection_path, (char *)NULL);
+			_exit(-errno);
+		}
+
+		// Establish a connection to Basilisk II
+		if ((g_gui_connection = rpc_init_server(gui_connection_path)) == NULL) {
+			printf("ERROR: failed to initialize GUI-side RPC server connection\n");
+			return 1;
+		}
+
+		static const rpc_method_descriptor_t vtable[] = {
+			{ RPC_METHOD_ERROR_ALERT,			handle_ErrorAlert },
+			{ RPC_METHOD_WARNING_ALERT,			handle_WarningAlert },
+			{ RPC_METHOD_EXIT,					handle_Exit }
+		};
+		if (rpc_method_add_callbacks(g_gui_connection, vtable, sizeof(vtable) / sizeof(vtable[0])) < 0) {
+			printf("ERROR: failed to setup GUI method callbacks\n");
+			return 1;
+		}
+		int socket;
+		if ((socket = rpc_listen_socket(g_gui_connection)) < 0) {
+			printf("ERROR: failed to initialize RPC server thread\n");
+			return 1;
+		}
+
+		while (gui_running) {
+			// Check for RPC events (100 ms timeout)
+			int ret = rpc_wait_dispatch(g_gui_connection, 100000);
+			if (ret == 0)
+				continue;
+			if (ret < 0)
+				break;
+			rpc_dispatch(g_gui_connection);
+		}
+		rpc_exit(g_gui_connection);
+	}
+	SDL_Quit();
+	return 0;
+}
+
+#endif

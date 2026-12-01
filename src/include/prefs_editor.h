@@ -23,7 +23,11 @@
 
 extern bool PrefsEditor(void);
 
-#if defined(ENABLE_GTK) || defined(STANDALONE_GUI)
+#if defined(ENABLE_IMGUI_GUI)
+
+extern void display_alert(int title_id, int prefix_id, int button_id, const char *text);
+
+#elif defined(ENABLE_GTK) || defined(STANDALONE_GUI)
 
 #include <gtk/gtk.h>
 

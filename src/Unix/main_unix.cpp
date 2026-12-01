@@ -480,6 +480,11 @@ int main(int argc, char **argv)
 	}
 #endif
 
+#ifdef ENABLE_IMGUI_GUI
+	if (!gui_connection && use_gui && !PrefsEditor())
+		QuitEmulator();
+#endif
+
 	// Install the handler for SIGSEGV
 	if (!sigsegv_install_handler(sigsegv_handler)) {
 		sprintf(str, GetString(STR_SIG_INSTALL_ERR), "SIGSEGV", strerror(errno));
@@ -960,7 +965,7 @@ void ErrorAlert(const char *text)
 			rpc_method_wait_for_reply(gui_connection, RPC_TYPE_INVALID) == RPC_ERROR_NO_ERROR)
 			return;
 	}
-#ifdef ENABLE_GTK
+#if defined(ENABLE_GTK) || defined(ENABLE_IMGUI_GUI)
 	if (use_gui) {
 		VideoQuitFullScreen();
 		display_alert(STR_ERROR_ALERT_TITLE, STR_GUI_ERROR_PREFIX, STR_QUIT_BUTTON, text);
@@ -982,7 +987,7 @@ void WarningAlert(const char *text)
 			rpc_method_wait_for_reply(gui_connection, RPC_TYPE_INVALID) == RPC_ERROR_NO_ERROR)
 			return;
 	}
-#ifdef ENABLE_GTK
+#if defined(ENABLE_GTK) || defined(ENABLE_IMGUI_GUI)
 	display_alert(STR_WARNING_ALERT_TITLE, STR_GUI_WARNING_PREFIX, STR_OK_BUTTON, text);
 #else
 	printf(GetString(STR_SHELL_WARNING_PREFIX), text);

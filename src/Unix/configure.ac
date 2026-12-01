@@ -18,6 +18,8 @@ ulimit -c 0
 
 AC_ARG_ENABLE(standalone-gui,[  --enable-standalone-gui enable a standalone GUI prefs editor [default=no]], [WANT_STANDALONE_GUI=$enableval], [WANT_STANDALONE_GUI=no])
 
+AC_ARG_ENABLE(imgui-gui,[  --enable-imgui-gui      use the Dear ImGui settings window on SDL3 instead of GTK [default=no]], [WANT_IMGUI_GUI=$enableval], [WANT_IMGUI_GUI=no])
+
 dnl Video options.
 AC_ARG_ENABLE(vosf,          [  --enable-vosf           enable video on SEGV signals [default=no]], [WANT_VOSF=$enableval], [WANT_VOSF=no])
 
@@ -229,8 +231,14 @@ m4_ifndef([PKG_PROG_PKG_CONFIG], [m4_fatal(
 )])
 PKG_PROG_PKG_CONFIG
 
+dnl The Dear ImGui settings window replaces GTK when requested.
+if [[ "$WANT_IMGUI_GUI" = "yes" ]]; then
+  WANT_GTK=no
+fi
+
 dnl We use GTK+ if possible.
 UISRCS=../dummy/prefs_editor_dummy.cpp
+GUI_PREFS_SRCS="prefs_editor_gtk3.cpp g_resource.cpp"
 if [[ "$WANT_GTK" = "any" -o "$WANT_GTK" = "GTK3" ]]; then
   PKG_CHECK_MODULES([GTK3], [gtk+-3.0 >= 3.14.5], [
     WANT_GTK=GTK3
@@ -252,15 +260,22 @@ if [[ "x$WANT_GTK" != "xno" -a "x$WANT_STANDALONE_GUI" = "xno" ]]; then
   AC_DEFINE(ENABLE_GTK, 1, [Define if using GTK.])
   UISRCS="prefs_editor_gtk3.cpp g_resource.cpp color_scheme.cpp"
 fi
+if [[ "$WANT_IMGUI_GUI" = "yes" ]]; then
+  AC_DEFINE(ENABLE_IMGUI_GUI, 1, [Define if using the Dear ImGui settings window.])
+  IMGUI_SRCS="../imgui/imgui.cpp ../imgui/imgui_draw.cpp ../imgui/imgui_tables.cpp ../imgui/imgui_widgets.cpp ../imgui/backends/imgui_impl_sdl3.cpp ../imgui/backends/imgui_impl_sdlrenderer3.cpp"
+  UISRCS="prefs_editor_imgui.cpp imgui_app.cpp $IMGUI_SRCS"
+  GUI_PREFS_SRCS="prefs_editor_imgui.cpp imgui_app.cpp $IMGUI_SRCS"
+fi
 AC_SUBST(GUI_CFLAGS)
 AC_SUBST(GUI_LIBS)
 AC_SUBST(GCR)
+AC_SUBST(GUI_PREFS_SRCS)
 
 dnl Build external GUI if requested.
 if [[ "$WANT_STANDALONE_GUI" != "yes" ]]; then
   WANT_STANDALONE_GUI=no
 fi
-if [[ "$WANT_GTK" = "no" ]]; then
+if [[ "$WANT_GTK" = "no" -a "$WANT_IMGUI_GUI" != "yes" ]]; then
   WANT_STANDALONE_GUI=no
 fi
 AC_SUBST(STANDALONE_GUI, [$WANT_STANDALONE_GUI])

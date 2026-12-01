@@ -7,7 +7,7 @@ BasiliskII (68k) is the only emulator in this repo. It is Linux x86_64 only, bui
 ## Status
 
 - `origin/master` is at `6c460448`.
-- In progress: none. Step 6 is done. Not started: steps 3, 8 and 9. Step 3 scope is set to full parity.
+- In progress: step 8 (config GUI on Dear ImGui and SDL3), opt-in with `--enable-imgui-gui`. GTK3 is still the default. Not started: steps 3 and 9. Step 3 scope is set to full parity.
 
 ## Resume
 
@@ -24,6 +24,7 @@ None. The decisions so far are recorded in `completed.md` under Closed by decisi
 
 ## Open verification
 
+- The standalone `BasiliskIIGUI` ignores `--config`. Only `main_unix` sets `UserPrefsPath` (`src/Unix/prefs_unix.cpp:144`), so the standalone reads `$HOME/.basilisk_ii_prefs`. The GTK standalone has the same code, so this predates step 8.
 - `--enable-vosf` builds (0 errors, 0 undefined references) but has not been run. It stays an unverified opt-in.
 - Word accessors (`005c681f`) have no runtime boot check. They were checked with 4M equivalence cases, a host clean rebuild, the `gcc:16.2.0` container build and a headless `--nogui` run.
 - Open question: whether an odd guest PC can reach `GET_OPCODE` (`src/uae_cpu/newcpu.h:113`), which calls `do_get_mem_word_unswapped`.
@@ -44,7 +45,7 @@ Phase 1 is steps 1–7, Phase 2 is step 8, and Phase 3 is step 9. Steps 1, 2, 4,
 | # | Step | Status | Notes |
 |---|---|---|---|
 | 3 | Port BasiliskII to CMake, GCC only | Not started. Scope: full parity, covering SDL3, the GTK3 UI, bincue and the generator chain. | Autotools is removed once CMake reaches parity (user decision). Generator chains become custom commands: `build68k` → `cpudefs.cpp`, `gencpu` → `cpuemu.cpp`, `gencomp` → `compemu.cpp`. The step text was written before the merge, so re-check it against the full-parity scope before starting. No CMake files exist yet. |
-| 8 | Port the config GUI from GTK3 to SDL3 | Not started. Chosen over Qt6. | Start after the step 5 parity tests exist. No parity tests exist yet. |
+| 8 | Port the config GUI from GTK3 to SDL3 | In progress, opt-in with `--enable-imgui-gui`. Vendored Dear ImGui v1.93.1 in `src/imgui/`, chosen over a cut-down GTK3. The GUI is `src/Unix/prefs_editor_imgui.cpp` and `src/Unix/imgui_app.cpp`. Runtime checked on headless sway: panes, file browser, volume create, Start to emulator, and standalone RPC. Not yet checked: volume drag reorder, About dialog, and the standalone `--config` gap (see Open verification). Follow-ups to decide: removing GTK3, and the GTK dark-theme follow in `color_scheme.cpp`. | Start after the step 5 parity tests exist. The test gate was dropped by the user, since step 5 parity was accepted. |
 | 9 | AU/X MMU support | Not started. | Depends only on Phase 1. |
 
 ## Working rules
@@ -66,7 +67,7 @@ These come from the user's instructions. Follow them in every session.
 
 - Compiler: GCC 16.2.0 is the reference for verification. Source: the Docker Hub image `gcc:16.2.0` (`docker pull gcc:16.2.0`), because the GNU tarball mirror was unreachable from the sandbox. The host's `g++-14` (GCC 14.2.0) builds locally (`CXX=g++-14`, `-std=gnu++20`). The default `g++` is GCC 13.3.0.
 - SDL3 3.4.20 is at `/opt/sdl3`. Every configure run needs `PKG_CONFIG_PATH=/opt/sdl3/lib/pkgconfig`. Without it, configure fails with `SDL 3.0 or newer is required`.
-- Build: `cd src/Unix && NO_CONFIGURE=1 ./autogen.sh && CXX=g++-14 PKG_CONFIG_PATH=/opt/sdl3/lib/pkgconfig ./configure && make clean && make -k -j8`. Add `--enable-standalone-gui` for the standalone GUI. Expect 0 errors, 0 warnings and 0 undefined references (`e3699cea`).
+- Build: `cd src/Unix && NO_CONFIGURE=1 ./autogen.sh && CXX=g++-14 PKG_CONFIG_PATH=/opt/sdl3/lib/pkgconfig ./configure && make clean && make -k -j8`. Add `--enable-standalone-gui` for the standalone GUI. Add `--enable-imgui-gui` for the Dear ImGui settings window, which needs no GTK. Expect 0 errors, 0 warnings and 0 undefined references (`e3699cea`).
 - `configure` and `Makefile` are gitignored and generated. After any `configure.ac` edit, regenerate with `autogen.sh` and reconfigure before trusting a build. A stale `configure` kept linking `-lrt` until it was regenerated.
 - `autoupdate FILE` rewrites FILE in place. Run it only on a scratch copy.
 - GCC 16 check (container), on a scratch copy so build output stays out of the repo: `rm -rf /tmp/gcc16 && cp -a /root/basilisk68k/src /tmp/gcc16`, then `docker run --rm -v /tmp/gcc16:/src -v /opt/sdl3:/opt/sdl3 -w /src/Unix gcc:16.2.0 bash -c 'ln -sf "$(command -v g++)" /usr/local/bin/g++-14; make clean; make -k -j2'`. The symlink is needed because this tree was configured with `CXX=g++-14`. Start the Docker daemon first if `docker info` fails.
