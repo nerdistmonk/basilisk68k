@@ -4,7 +4,6 @@
 #define PACKAGE_TARNAME "basilisk68k"
 #define PACKAGE_VERSION "@PROJECT_VERSION@"
 #define PACKAGE_STRING "Basilisk68k @PROJECT_VERSION@"
-#define PACKAGE_BUGREPORT "Christian.Bauer@uni-mainz.de"
 #define PACKAGE_URL ""
 #define PACKAGE "Basilisk68k"
 #define VERSION "@PROJECT_VERSION@"
