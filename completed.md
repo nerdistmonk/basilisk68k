@@ -12,7 +12,7 @@ Finished work, moved out of `plan.md`. Open items stay in `plan.md`. Commit hash
 | 5 | GTK3 config parity with GTK2 | Done. The user accepted parity. No parity tests exist. The SCSI tab is merged into Ports, by the user's choice. See the User report in the Verification log. | |
 | 6 | Finish the SDL3 backend | Done, by the user's decision (`--enable-vosf` and Wayland tests). Keyboard, fullscreen and audio were confirmed on the user's machine, and so was click-to-grab for `02bc9299`. On sway, that grab's relative motion made the guest cursor jump, and `6748389b` did not fix it. `6c460448` replaces relative mode with pointer confinement, which the user confirmed on sway. The VOSF build boots System 7 under Xvfb with no fallback message. | `02bc9299`, `6748389b`, `6c460448` |
 | 7 | Remove GTK2 and SDL2 code | Done, at the user's direction. It went ahead before steps 5 and 6. | `7f5b16f5` |
-| 8 | Port the config GUI from GTK3 to SDL3, then remove GTK3 | Done. The settings window is Dear ImGui v1.93.1 on SDL3, and GTK3 is removed. The GTK removal is not committed yet. | `de9b164c` (port); GTK removal uncommitted |
+| 8 | Port the config GUI from GTK3 to SDL3, then remove GTK3 | Done. The settings window is Dear ImGui v1.93.1 on SDL3, and GTK3 is removed. | `de9b164c` (port), `5cb62c6a` (GTK removal) |
 
 ### Step 2 notes
 
@@ -132,6 +132,7 @@ These are the user's decisions. Do not reverse them without asking.
 - **Dead timer and shm probes** (`4bf49d92`). `shm_open` had no users, and `timer_create` was used only by the deleted arms. The librt probes for both are removed, so `-lrt` is no longer linked. `clock_gettime` and `clock_nanosleep` probes are kept, since they are used.
 - **Disabled `#if 0` FINIT block** in `raw_fp_cleanup_drop()` removed (`5b27b6bf`).
 - **`cxmon/`** was used only by `--enable-jit-debug`. Both were removed in `f32f0127`.
+- **`dist/` packaging** (uncommitted). The desktop entry, the SVG and PNG icons, the appstream metainfo and the screenshots are gone, with their four `${INSTALL_DATA}` lines in `src/Unix/Makefile.in`. Only the `dist/` install rules used them. The `APP_ID` make variable and the `STR_APP_NAME`, `STR_APP_DISPLAY_NAME` and `STR_APP_ID` strings (`src/include/user_strings.h`, `src/user_strings.cpp`) had no other users, so they are removed too.
 - **Non-Linux `ldscripts`, `runtool.c`, `tests/`** and the other directories in "Also removed" above: build and generator diffs only.
 
 ### Build and toolchain fixes
@@ -262,6 +263,7 @@ The stub replaces cxmon (`f32f0127`). Details are in the GDB section of `unimple
   - Embedded settings window: the Volumes pane shows the configured disk. Start boots the desktop.
   - Embedded settings window with a 100-byte ROM: Start passes the ROM check, then the error window shows "Invalid ROM file size. Basilisk II requires a 512K or 1MB MacII ROM." with a Quit button. Quit exits the process.
   - Standalone `BasiliskIIGUI`: Start spawns `BasiliskII --gui-connection`, which boots the desktop. The GUI exits when the child exits.
+- `dist/` removal (uncommitted): `autogen.sh`, then `configure --enable-standalone-gui`, `make clean`, and `make -k -j2` give 0 errors and 0 warnings with g++-14. `make install DESTDIR=...` installs `BasiliskII`, `BasiliskIIGUI`, the man page, `keycodes` and `tunconfig` with exit 0. `make -n uninstall` has no desktop or icon lines. `git grep` finds no `dist/`, `APP_ID` or `STR_APP_*` references.
 - Not run: the volume drag reorder, the About dialog, and the `gcc:16.2.0` container build of this tree.
 
 ## Closed by decision
@@ -269,6 +271,7 @@ The stub replaces cxmon (`f32f0127`). Details are in the GDB section of `unimple
 These are accepted, and no further work is planned. The user made each decision.
 
 - **GTK3 removed.** The user said "let's remove gtk3 now" after the ImGui editor was verified. No GTK or GLib library is linked.
+- **`dist/` removed.** The user asked "do we even need the dist folder?" and chose "Remove dist/ and its install lines (Recommended)". The package metadata was for desktop integration only, and its screenshots pointed at an upstream CDN path that this flattened repo no longer has.
 - **Dark-only settings window.** The user chose "Dark only, drop theme following" over adding a light theme. The GTK editor followed the desktop's dark/light setting over D-Bus, and that is dropped.
 
 - **`ad53edfc` and `59170b6c` kept on master**. Both were pushed without a recorded push instruction. The user chose to keep them. The `autoupdate` mishap during the autoconf change was disclosed, and the result was verified.
