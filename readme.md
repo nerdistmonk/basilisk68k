@@ -1,5 +1,6 @@
 # Basilisk68k - Emulator of 68k-era MacOS
-### AI Notice: Claude Haiku is my coding partner on all of my projects, use my stuff or don't, that's entirely up to you, just know this project would not of been done without Claude's help and given basiliskII's codebase is 30 years old, it's safe to say no one was going to do it otherwise. I do care immensely about the quality of my work, and a great deal of effort is put into Q/A, which is precisely why sheepshaver is not bundled in as part of this modernization effort.
+### AI Team Member Notice: 
+- Claude Haiku is my coding partner on all of my projects, use my stuff or don't, that's entirely up to you, just know this project would not of been done without Claude's help and given basiliskII's codebase is 30 years old, it's safe to say no one was going to do it otherwise. I do care immensely about the quality of my work, and a great deal of effort is put into Q/A, which is precisely why sheepshaver is not bundled in as part of this modernization effort.
 
 ## Features
 - Native Linux Codebase, 64bit codebase, all old platforms/architectures cleanly sunsetted.
