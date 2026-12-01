@@ -114,6 +114,7 @@ static bool opt_down = false;						// Flag: Opt/Alt key pressed (for use with ho
 static bool cmd_down = false;						// Flag: Cmd/Super/Win key pressed (for use with hotkeys)
 static bool quit_full_screen = false;				// Flag: full-screen close requested from redraw thread
 static bool emerg_quit = false;						// Flag: Ctrl-Esc pressed, emergency quit requested from MacOS thread
+static bool esc_hotkey_latched = false;				// Flag: last Esc key-down was consumed as a hotkey (its key-up must match)
 
 static bool classic_mode = false;					// Flag: Classic Mac video mode
 
@@ -1632,7 +1633,13 @@ static int event2keycode(SDL_KeyboardEvent const &key, bool key_down)
 	case SDLK_LEFT: return 0x3b;
 	case SDLK_RIGHT: return 0x3c;
 
-	case SDLK_ESCAPE: if (is_hotkey_down(key)) {if (!key_down) { quit_full_screen = true; emerg_quit = true; } return CODE_HOTKEY;} else return 0x35;
+	case SDLK_ESCAPE:
+		// Decide at key-down so the key-up matches it, even if Ctrl was released first
+		if (key_down) {
+			esc_hotkey_latched = is_hotkey_down(key);
+			if (esc_hotkey_latched) { quit_full_screen = true; emerg_quit = true; }
+		}
+		return esc_hotkey_latched ? CODE_HOTKEY : 0x35;
 
 	case SDLK_F1: if (is_hotkey_down(key)) {if (!key_down) SysMountFirstFloppy(); return CODE_HOTKEY;} else return 0x7a;
 	case SDLK_F2: return 0x78;
