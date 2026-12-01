@@ -6,7 +6,7 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 
 ## Status
 
-- `origin/master` is at `251e87bc`, the x86 FPU removal, on top of `9f9c3303`, the CMake port.
+- `origin/master` is at `a5e34237`, which removes the unused `PACKAGE_BUGREPORT` and About strings. Before it: `58f36400` (version 2.0, About dialog), `e7d8c3d8` (man page removed), `20f8b78d` (rebrand to Basilisk68k), `a693147c` and `255e5a2b` (odd-PC note, build scripts), `9b6c63f3` (VHD removed), `251e87bc` (x86 FPU removed).
 - In progress: none. Step 8 is done: GTK3 is removed, and the settings window is Dear ImGui on SDL3. Step 3 is done and committed as `9f9c3303`: CMake replaces autotools, and autotools is removed. Not started: step 9.
 - Done and committed as `251e87bc`: the unused x86 FPU core and its `FPU_X86` branches are removed (`src/uae_cpu/fpu/`). It is verified by preprocessing, see `completed.md`.
 
@@ -26,10 +26,11 @@ None.
 ## Open verification
 
 - The standalone `basilisk68kGUI` ignores `--config`. Only `main_unix` sets `UserPrefsPath` (`src/Unix/prefs_unix.cpp:184`), so the standalone reads `$HOME/.basilisk68k_prefs`. This predates step 8.
-- `--enable-vosf` (`-DENABLE_VOSF=ON` in CMake) has been run only with the CMake build. It compiles with 0 warnings and boots System 7 to the desktop under Xvfb with no fallback message. The autotools build is removed, so there is no comparison left. It stays an opt-in.
-- Word accessors (`005c681f`) have no runtime boot check. They were checked with 4M equivalence cases, a host clean rebuild, the `gcc:16.2.0` container build and a headless `--nogui` run.
-- The `gcc:16.2.0` container build passes with the CMake build (0 warnings, 0 errors, standalone GUI on). It predates the x86 FPU removal (`251e87bc`), which was built with g++-14 only. The user's GCC 16.2.1 has not been tested.
-- The settings window's volume drag reorder and About dialog have not been checked at runtime.
+- `--enable-vosf` (`-DENABLE_VOSF=ON` in CMake) was last booted before the VHD and x86 FPU removals and the rebrand. It booted System 7 to the desktop with no fallback message then. It stays an opt-in.
+- Word accessors (`005c681f`) were checked with 4M equivalence cases, a host clean rebuild, the `gcc:16.2.0` container build, and the boots in `completed.md`, under "Tests after the rebrand".
+- The `gcc:16.2.0` container build passes on `a5e34237` (0 warnings, 0 errors, standalone GUI on), so it includes the x86 FPU and VHD removals. The user's GCC 16.2.1 has not been tested.
+- Checked at runtime on `a5e34237` (Xvfb, as `macemutest`): release boot with JIT on, debug boot with JIT off, the `--config` XPRAM copy, and volume drag reorder saved by Save Settings. The About dialog was checked at `58f36400`. Details are in `completed.md`, under "Tests after the rebrand".
+- Not checked: the guest-side "V2.0" slot ROM board revision.
 
 ## Recorded limits
 
@@ -67,7 +68,7 @@ These come from the user's instructions. Follow them in every session.
 ## Environment
 
 - Compiler: GCC 16.2.0 is the reference for verification. Source: the Docker Hub image `gcc:16.2.0` (`docker pull gcc:16.2.0`), because the GNU tarball mirror was unreachable from the sandbox. The host's `g++-14` (GCC 14.2.0) builds locally (`-DCMAKE_CXX_COMPILER=g++-14`). No `-std` flag is set, so the compiler default applies. The default `g++` is GCC 13.3.0.
-- SDL3 3.4.20 is at `/opt/sdl3`. Every CMake configure needs `PKG_CONFIG_PATH=/opt/sdl3/lib/pkgconfig`. Without it, configure fails with `Package 'sdl3', required by 'virtual:world', not found`.
+- SDL3 3.4.20 is at `/opt/sdl3`. Every CMake configure needs `PKG_CONFIG_PATH=/opt/sdl3/lib/pkgconfig`. `build_release` and `build_debug` do not set it, so run them as `PKG_CONFIG_PATH=/opt/sdl3/lib/pkgconfig ./build_release`. Without it, configure fails with `Package 'sdl3', required by 'virtual:world', not found`.
 - Build: `PKG_CONFIG_PATH=/opt/sdl3/lib/pkgconfig cmake -S src/Unix -B build -DCMAKE_CXX_COMPILER=g++-14 && cmake --build build -j2`. Add `-DENABLE_STANDALONE_GUI=ON` for the standalone GUI. Expect 0 errors and 0 warnings.
 - CMake writes `config.h` and the generated CPU sources (`cpudefs.cpp`, `cpuemu.cpp`, `cputbl.h`, `cpustbl.cpp`, `compemu.cpp`, `compstbl.cpp`, `comptbl.h`) into the build directory. A `config.h` left in `src/Unix` by an old autotools build stops configure with an error. Delete it.
 - Option probes (`src/Unix/cmake/tests/`) are run during configure and cached. Delete the build directory to rerun them.
@@ -75,12 +76,12 @@ These come from the user's instructions. Follow them in every session.
 - Run as `macemutest`. The SCHED_FIFO tick thread fails as root, and `chrt -f` is refused even as root in this sandbox.
 - Start Xvfb on `:99` before any run. A killed emulator makes the next boot print "may not have been shut down properly". That is expected.
 - Boot with audio off:
-  `runuser -u macemutest -- env DISPLAY=:99 HOME=/home/macemutest/bii-home XDG_RUNTIME_DIR=/tmp/runtime-macemutest /home/macemutest/bii-cmake/basilisk68k --config <prefs>`. Copy the build output there first. `macemutest` cannot read `/root`.
+  `runuser -u macemutest -- env DISPLAY=:99 HOME=/home/macemutest/bii-home XDG_RUNTIME_DIR=/tmp/runtime-macemutest /home/macemutest/<dir>/basilisk68k --config <prefs>`. Copy the build output into `<dir>` first. `macemutest` cannot read `/root`.
 - The prefs file must be readable by `macemutest`, so put it in `/tmp`. The System 7 test prefs: `rom /home/macemutest/roms/IICI.ROM`, `disk /home/macemutest/bii-hdd/system7-test.img`, `ramsize 67108864`, `cpu 4`, `fpu true`, `ignoresegv true`, `nogui true`, `nocdrom true`, `nosound true`. With `fpu false`, the IIci ROM prints "This ROM seems to require an FPU". The old binary does the same.
 - `--nogui` is headless on its own. An optional `true` or `false` after it is consumed (`src/Unix/main_unix.cpp:338-350`). Without `--nogui`, the settings window blocks a headless run.
 - TUN/TAP needs `CAP_NET_ADMIN`. Create `/dev/net/tun` (char 10:200, mode 666), then run with `setpriv --reuid=1001 --regid=1001 --clear-groups --inh-caps +net_admin --ambient-caps +net_admin -- <command>`. Without the capability, a blocking "Cannot attach to Ethernet card" dialog appears.
 - Screenshot: Xvfb `import -window root -display :99 <file>`. Headless sway: `grim -o HEADLESS-1 <file>`. `swaymsg seat seat0 cursor` does not give the seat a pointer (`swaymsg -t get_seats` shows `capabilities: 0`), so clicks need a `zwlr_virtual_pointer_v1` client. `wlrctl pointer` moves are relative, and its virtual pointer lasts only as long as its process.
-- ROMs are in `/home/macemutest/roms/`: `IICI.ROM`, `Q900.ROM`, `mac_oldworld_rom4mb.rom`, `newworld86.rom`. HDD images are in `/home/macemutest/bii-hdd/`.
+- ROMs are in `/home/macemutest/roms/`: `IICI.ROM`, `Q900.ROM`, `mac_oldworld_rom4mb.rom`, `newworld86.rom`. HDD images are in `/home/macemutest/bii-hdd/`. Boot from a copy of `system7-fresh.img`. A boot writes to the disk, and a booted image may stop booting.
 - The sandbox has no ALSA device. With `nosound false`, the emulator fails with "No audio device found". A black 640x480 Xvfb window also appears with an older binary, so it is a sandbox display issue.
 - Full GUI testing needs Xorg and Wayland (sway). PipeWire is the preferred sound system. Xvfb is used for boot tests. Headless sway works for Wayland runs: `WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman sway -c /dev/null`, with `XDG_RUNTIME_DIR` set. The socket is created root-only, so `chmod` it for `macemutest`. Xwayland is not installed here. Synthetic pointer input does not exercise pointer confinement reliably (see `completed.md`, Input).
 - Sandbox results are not the user's results. The user tests on another machine with their own build.

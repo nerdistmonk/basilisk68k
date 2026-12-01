@@ -27,6 +27,13 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
+- `a5e34237`: unused `PACKAGE_BUGREPORT` and the unused About strings (`STR_ABOUT_COPYRIGHT`, `STR_ABOUT_LICENSE`, `STR_ABOUT_COMMENTS`, `STR_ABOUT_WEBSITE_LABEL`) removed.
+- `58f36400`: version 2.0 and the About dialog text.
+- `e7d8c3d8`: man page `basilisk68k.1` removed.
+- `20f8b78d`: rebrand to Basilisk68k.
+- `a693147c`: odd-PC limit recorded in `unimplemented.md`.
+- `255e5a2b`: `build_release` and `build_debug` scripts added.
+- `9b6c63f3`: VHD disk image support removed.
 - `251e87bc`: unused x86 FPU core removed. `fpu_x86.cpp`, `fpu_x86.h`, `fpu_x86_asm.h` and the `FPU_X86` branches of the shared FPU code are deleted.
 - `9f9c3303`: autotools replaced by the CMake build (`src/Unix/CMakeLists.txt`, `src/Unix/cmake/`). `configure.ac`, `Makefile.in` and the other autotools files are removed.
 - `3f368095`: `dist/` packaging, the `APP_ID` make variable and the unused app-identity strings removed.
@@ -199,7 +206,7 @@ The product is now Basilisk68k. Upstream copyright lines, licence text, `credits
 The version is now 2.0 by the user's request. `VERSION_MAJOR` is 2 and `VERSION_MINOR` is 0 (`src/include/version.h`), and `project(basilisk68k VERSION 2.0)` is in `src/Unix/CMakeLists.txt`. The banner and About dialog show 2.0. The slot ROM board revision also reads "V2.0", which is the same length as before. `VERSION_STRING` said "V1.0" while the code said 1.1. It now matches.
 
 - **About dialog text.** It follows the user's draft. It shows "Basilisk68k - Version 2.0", the "© 2026 R.Shaklfrd and Claude Haiku" line, the addressing mode and SDL line, the "Based on Basilisk II" line with the upstream copyright, the website, and a pointer to `credits.md`. The authors list and the "Open source" line are removed. `authors[]` in `src/Unix/prefs_editor_imgui.cpp` is removed with them.
-- **Verified.** `./build_release` gives 0 warnings. `--help` prints "Basilisk68k V2.0". On Xvfb, Help > About shows the text above, with "Addressing mode: Direct" for this build. The emulator was not booted again after the version change.
+- **Verified.** `./build_release` gives 0 warnings. `--help` prints "Basilisk68k V2.0". On Xvfb, Help > About shows the text above, with "Addressing mode: Direct" for this build. Booted after the change, the release build (JIT on) and the debug build (JIT off) both reach the System 7 desktop under Xvfb. The guest-side board revision is not checked.
 
 ## Verification log (completed work)
 
@@ -318,6 +325,18 @@ The stub replaces cxmon (`f32f0127`). Details are in the GDB section of `unimple
 - Deleted `src/uae_cpu/fpu/fpu_x86.cpp`, `fpu_x86.h` and `fpu_x86_asm.h`, and every `FPU_X86` branch in the shared FPU code: `core.h`, `rounding.h`, `rounding.cpp`, `flags.h`, `flags.cpp`, `exceptions.h`, `exceptions.cpp`, `types.h`, `impl.h`, `fpu_ieee.cpp` and `compiler/compemu_fpp.cpp`. The `USE_X87_ASSEMBLY` branches of the IEEE core and the native-flags code of the UAE core stay, because those cores still use them.
 - Verification: `gcc -E -P` output of all 348 translation units is identical before and after, whitespace-normalized, in three configs: the default (JIT on, IEEE, standalone GUI on), JIT off with IEEE, and JIT off with UAE. The three builds with g++-14 are warning-free. No `FPU_X86` or `x86_control_word` tokens remain in the preprocessed output.
 - Left: two `FPU_USE_X86_ROUNDING_*` defines inside the `#if 0` block in `rounding.h`. The block is never compiled.
+
+### Tests after the rebrand (2026-12-01, `a5e34237`)
+
+Run as `macemutest` under Xvfb unless stated.
+
+- **Build.** `build_release`, incremental after the `config.h` edit: 0 warnings, 0 errors. `build_debug` (`-O0 -g`, clean): 0 warnings. `gcc:16.2.0` container on a copy of `src/` at `a5e34237`, standalone GUI on: `GNU 16.2.0`, 0 warnings, 0 errors.
+- **Boots.** Release build, JIT on: System 7 desktop. Debug build, JIT off: System 7 desktop. The word accessors (`005c681f`) run in both.
+- **`--config` XPRAM copy.** With a legacy `.basilisk_ii_xpram` beside the prefs file and no `.basilisk68k_xpram`, the copy is made and is byte-identical (`cmp`). With the new file already present, the legacy file does not replace it: contents and mtime are unchanged.
+- **Volume drag reorder.** With two volumes, dragging the second row onto the first swapped them. File > Save Settings wrote the `disk` lines in the new order. The first save failed with "Permission denied" because the test prefs file was root-owned. That was a test setup error, not a product bug.
+- **About dialog.** Checked at `58f36400`. The later string removal touches none of its code.
+- **Odd PC (`unimplemented.md`).** Reproduced with the gdb stub, JIT off, from reset with SR `0x2700`. `BRA.s *` (`60 FE`) at odd `0x11001` ran across three stop samples with PC `0x11001` and A7 `0x2000` unchanged. An even-address control at `0x11010` behaved the same way.
+- **Not checked.** The guest-side "V2.0" board revision, and the user's GCC 16.2.1.
 
 ## Closed by decision
 
