@@ -73,6 +73,8 @@ prefs_desc common_prefs_items[] = {
 	{"keyboardtype", TYPE_INT32, false, "hardware keyboard type"},
 	{"keycodes", TYPE_BOOLEAN, false, "use keycodes rather than keysyms to decode keyboard"},
 	{"keycodefile", TYPE_STRING, false, "path of keycode translation file"},
+	{"gamecontrollerdb", TYPE_STRING, false, "path of SDL game controller database file"},
+	{"gamepad", TYPE_STRING, true, "gamepad binding: <controller GUID> <control> <Mac keycode, -1 for none>"},
 	{"mousewheelmode", TYPE_INT32, false, "mouse wheel support (0=page up/down, 1=cursor up/down)"},
 	{"mousewheellines", TYPE_INT32, false, "number of lines to scroll in mouse wheel mode 1"},
 	{"scale_nearest",TYPE_BOOLEAN,false,"nearest neighbor scaling"},

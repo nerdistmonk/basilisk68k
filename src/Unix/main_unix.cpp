@@ -58,6 +58,7 @@ using std::string;
 #include "vm_alloc.h"
 #include "sigsegv.h"
 #include "rpc.h"
+#include "gamepad_unix.h"
 
 #if USE_JIT
 extern bool UseJIT;
@@ -395,7 +396,7 @@ int main(int argc, char **argv)
 	// Initialize SDL system
 	int sdl_flags = 0;
 #ifdef USE_SDL_VIDEO
-	sdl_flags |= SDL_INIT_VIDEO;
+	sdl_flags |= SDL_INIT_VIDEO | SDL_INIT_GAMEPAD;
 #endif
 	sdl_flags |= SDL_INIT_AUDIO;
 	assert(sdl_flags != 0);
@@ -406,6 +407,9 @@ int main(int argc, char **argv)
 		QuitEmulator();
 	}
 	atexit(SDL_Quit);
+#ifdef USE_SDL_VIDEO
+	gamepad_load_database();
+#endif
 
 	// SDL's handlers only post a quit event the emulator never services,
 	// so restore default handling.

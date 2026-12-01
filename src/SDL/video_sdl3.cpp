@@ -54,6 +54,7 @@
 #include "video_blit.h"
 #include "vm_alloc.h"
 #include "cdrom.h"
+#include "gamepad_sdl3.h"
 
 #define DEBUG 0
 #include "debug.h"
@@ -1056,6 +1057,9 @@ bool VideoInit(bool classic)
 	// Init keycode translation
 	keycode_init();
 
+	// Open gamepads already connected
+	gamepad_open_connected();
+
 	// Read prefs
 	frame_skip = PrefsFindInt32("frameskip");
 	mouse_wheel_mode = PrefsFindInt32("mousewheelmode");
@@ -1800,6 +1804,20 @@ static void handle_events(void)
 				break;
 			}
 			
+			// Gamepad hot-plug, buttons and sticks
+			case SDL_EVENT_GAMEPAD_ADDED:
+			case SDL_EVENT_GAMEPAD_REMOVED:
+			case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+			case SDL_EVENT_GAMEPAD_BUTTON_UP:
+			case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+				gamepad_handle_event(event);
+				break;
+
+			// SDL does not report gamepad releases while the window is in the background
+			case SDL_EVENT_WINDOW_FOCUS_LOST:
+				gamepad_release_all();
+				break;
+
 			case SDL_EVENT_WINDOW_EXPOSED:
 				// Hidden parts exposed, force complete refresh of window
 				force_complete_window_refresh();

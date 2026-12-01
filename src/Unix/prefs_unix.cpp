@@ -54,7 +54,7 @@ static const char LEGACY_XDG_CONFIG_SUBDIR[] = "/BasiliskII";
 // Prefs file name and path
 string UserPrefsPath;
 static string home_dir;
-static string xdg_config_dir;
+string xdg_config_dir;
 static string prefs_name;
 extern string xpram_name;
 

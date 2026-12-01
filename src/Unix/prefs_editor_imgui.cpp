@@ -26,6 +26,7 @@
 #include "xpram.h"
 #include "prefs.h"
 #include "prefs_editor.h"
+#include "gamepad_unix.h"
 
 #ifdef STANDALONE_GUI
 #include <errno.h>
@@ -85,7 +86,7 @@ struct editor_t {
 	bool display_full;
 	std::string screen_res;
 	std::string mag_rate;
-	std::string rom, extfs, keycodefile, redir_lan_addr;
+	std::string rom, extfs, keycodefile, gamecontrollerdb, redir_lan_addr;
 	std::string scsi[7];
 	std::string seriala, serialb, ether;
 	std::string ramsize, jitcachesize;
@@ -487,6 +488,135 @@ static void draw_video_pane(void)
 }
 
 /*
+ *  Gamepad remapping
+ */
+
+// Mac keys offered for controller bindings, as ADB keycodes
+static const struct {
+	int code;
+	const char *name;
+} mac_keys[] = {
+	{ 0, "A" }, { 11, "B" }, { 8, "C" }, { 2, "D" }, { 14, "E" }, { 3, "F" }, { 5, "G" }, { 4, "H" },
+	{ 34, "I" }, { 38, "J" }, { 40, "K" }, { 37, "L" }, { 46, "M" }, { 45, "N" }, { 31, "O" }, { 35, "P" },
+	{ 12, "Q" }, { 15, "R" }, { 1, "S" }, { 17, "T" }, { 32, "U" }, { 9, "V" }, { 13, "W" }, { 7, "X" },
+	{ 16, "Y" }, { 6, "Z" },
+	{ 29, "0" }, { 18, "1" }, { 19, "2" }, { 20, "3" }, { 21, "4" }, { 23, "5" }, { 22, "6" }, { 26, "7" },
+	{ 28, "8" }, { 25, "9" },
+	{ 50, "`" }, { 27, "-" }, { 24, "=" }, { 33, "[" }, { 30, "]" }, { 42, "\\" }, { 41, ";" }, { 39, "'" },
+	{ 43, "," }, { 47, "." }, { 44, "/" },
+	{ 36, "Return" }, { 48, "Tab" }, { 49, "Space" }, { 51, "Delete" }, { 53, "Escape" },
+	{ 117, "Forward Delete" }, { 114, "Help" }, { 115, "Home" }, { 116, "Page Up" }, { 119, "End" },
+	{ 121, "Page Down" },
+	{ 56, "Shift" }, { 57, "Caps Lock" }, { 54, "Control" }, { 58, "Option" }, { 55, "Command" },
+	{ 59, "Left Arrow" }, { 60, "Right Arrow" }, { 61, "Down Arrow" }, { 62, "Up Arrow" },
+	{ 122, "F1" }, { 120, "F2" }, { 99, "F3" }, { 118, "F4" }, { 96, "F5" }, { 97, "F6" }, { 98, "F7" },
+	{ 100, "F8" }, { 101, "F9" }, { 109, "F10" }, { 103, "F11" }, { 111, "F12" },
+	{ 82, "Keypad 0" }, { 83, "Keypad 1" }, { 84, "Keypad 2" }, { 85, "Keypad 3" }, { 86, "Keypad 4" },
+	{ 87, "Keypad 5" }, { 88, "Keypad 6" }, { 89, "Keypad 7" }, { 91, "Keypad 8" }, { 92, "Keypad 9" },
+	{ 65, "Keypad ." }, { 69, "Keypad +" }, { 78, "Keypad -" }, { 67, "Keypad *" }, { 75, "Keypad /" },
+	{ 76, "Keypad Enter" },
+};
+
+static std::string mac_key_name(int code)
+{
+	if (code == GAMEPAD_NO_KEY)
+		return "None";
+	for (const auto &key : mac_keys)
+		if (key.code == code)
+			return key.name;
+	return "Keycode " + std::to_string(code);
+}
+
+// Drop-down of Mac keys; returns true when the user picked a different one
+static bool key_combo(const char *id, int *code)
+{
+	bool changed = false;
+	if (ImGui::BeginCombo(id, mac_key_name(*code).c_str())) {
+		if (ImGui::Selectable("None", *code == GAMEPAD_NO_KEY)) {
+			*code = GAMEPAD_NO_KEY;
+			changed = true;
+		}
+		for (const auto &key : mac_keys) {
+			if (ImGui::Selectable(key.name, key.code == *code)) {
+				*code = key.code;
+				changed = true;
+			}
+		}
+		ImGui::EndCombo();
+	}
+	return changed;
+}
+
+static SDL_JoystickID remap_controller_id;
+
+static const char *controller_name(SDL_JoystickID id)
+{
+	const char *name = SDL_GetGamepadNameForID(id);
+	return name ? name : "Unknown controller";
+}
+
+static bool draw_remap_controller(void)
+{
+	int count = 0;
+	SDL_JoystickID *ids = SDL_GetGamepads(&count);
+	if (count == 0) {
+		ImGui::TextUnformatted("No controllers detected. Connect one, then reopen this window.");
+	} else {
+		int selected = 0;
+		for (int i = 0; i < count; i++)
+			if (ids[i] == remap_controller_id)
+				selected = i;
+		remap_controller_id = ids[selected];
+
+		ImGui::SetNextItemWidth(360);
+		if (ImGui::BeginCombo("Controller", controller_name(remap_controller_id))) {
+			for (int i = 0; i < count; i++)
+				if (ImGui::Selectable(controller_name(ids[i]), i == selected))
+					remap_controller_id = ids[i];
+			ImGui::EndCombo();
+		}
+
+		char guid[64];
+		SDL_GUIDToString(SDL_GetGamepadGUIDForID(remap_controller_id), guid, sizeof guid);
+		int codes[GAMEPAD_CONTROL_COUNT];
+		gamepad_get_bindings(guid, codes);
+
+		bool changed = false;
+		if (ImGui::BeginChild("bindings", ImVec2(560, 380), ImGuiChildFlags_Borders)) {
+			if (ImGui::BeginTable("controls", 2)) {
+				ImGui::TableSetupColumn("Control", ImGuiTableColumnFlags_WidthFixed, LABEL_WIDTH);
+				ImGui::TableSetupColumn("Mac key", ImGuiTableColumnFlags_WidthStretch);
+				for (int c = 0; c < GAMEPAD_CONTROL_COUNT; c++) {
+					ImGui::TableNextRow();
+					ImGui::TableSetColumnIndex(0);
+					ImGui::AlignTextToFramePadding();
+					ImGui::TextUnformatted(gamepad_controls[c].label);
+					ImGui::TableSetColumnIndex(1);
+					ImGui::PushID(c);
+					ImGui::SetNextItemWidth(200);
+					if (key_combo("##key", &codes[c]))
+						changed = true;
+					ImGui::PopID();
+				}
+				ImGui::EndTable();
+			}
+		}
+		ImGui::EndChild();
+		if (changed)
+			gamepad_set_bindings(guid, codes);
+	}
+	SDL_free(ids);
+
+	ImGui::Spacing();
+	return ImGui::Button("Close", ImVec2(120, 0));
+}
+
+static void open_remap_controller(void)
+{
+	imgui_modal_open("Remap Controller", []() { return draw_remap_controller(); });
+}
+
+/*
  *  Input
  */
 
@@ -525,6 +655,25 @@ static void draw_input_pane(void)
 	spin_pref("##mousewheellines", "mousewheellines", -99, 99, mode != 0);
 	ImGui::SameLine();
 	ImGui::TextUnformatted("lines");
+
+	ImGui::SeparatorText("Gamepad");
+	label("Controller database:");
+	if (edit_text("##gamecontrollerdb", ed.gamecontrollerdb, 380)) {
+		set_string_pref("gamecontrollerdb", ed.gamecontrollerdb);
+		gamepad_load_database();
+	}
+	ImGui::SameLine();
+	if (ImGui::Button("Browse...##gamecontrollerdb"))
+		imgui_browse_open(IMGUI_BROWSE_OPEN_FILE, GetString(STR_BROWSE_TITLE), ed.gamecontrollerdb.c_str(),
+		                  GetString(STR_SELECT_BUTTON), [](const std::string &p) {
+			ed.gamecontrollerdb = p;
+			set_string_pref("gamecontrollerdb", p);
+			gamepad_load_database();
+		});
+	ImGui::TextDisabled("Empty: use gamecontrollerdb.txt from the config directory, the executable's directory, or the install.");
+	ImGui::Spacing();
+	if (ImGui::Button("Remap Controller..."))
+		open_remap_controller();
 }
 
 /*
@@ -999,6 +1148,7 @@ static void load_editor_state(void)
 	ed.rom = str("rom");
 	ed.extfs = str("extfs");
 	ed.keycodefile = str("keycodefile");
+	ed.gamecontrollerdb = str("gamecontrollerdb");
 	ed.redir_lan_addr = str("redir_lan_addr");
 	for (int i = 0; i < 7; i++) {
 		char name[16];
@@ -1156,10 +1306,11 @@ int main(int argc, char *argv[])
 {
 	// Read preferences
 	PrefsInit(0, argc, argv);
-	if (!SDL_Init(SDL_INIT_VIDEO)) {
+	if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
 		printf("ERROR: SDL video init failed: %s\n", SDL_GetError());
 		return 1;
 	}
+	gamepad_load_database();
 	// Show preferences editor
 	bool start = PrefsEditor();
 

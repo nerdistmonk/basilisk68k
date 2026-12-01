@@ -469,8 +469,7 @@ set(BII_MAIN_SOURCES
   ../user_strings.cpp user_strings_unix.cpp sshpty.c strlcpy.c rpc_unix.cpp gdb_stub.cpp
   ../CrossPlatform/vm_alloc.cpp ../CrossPlatform/sigsegv.cpp ../CrossPlatform/video_blit.cpp
   ../SDL/video_sdl3.cpp extfs_unix.cpp serial_unix.cpp ether_unix.cpp Linux/scsi_linux.cpp
-  ../SDL/audio_sdl3.cpp
-  prefs_editor_imgui.cpp imgui_app.cpp
+  ../SDL/audio_sdl3.cpp ../SDL/gamepad_sdl3.cpp gamepad_unix.cpp prefs_editor_imgui.cpp imgui_app.cpp
   ../imgui/imgui.cpp ../imgui/imgui_draw.cpp ../imgui/imgui_tables.cpp ../imgui/imgui_widgets.cpp
   ../imgui/backends/imgui_impl_sdl3.cpp ../imgui/backends/imgui_impl_sdlrenderer3.cpp
   main_unix.cpp prefs_unix.cpp ../dummy/clip_dummy.cpp
@@ -488,7 +487,7 @@ if(WANT_JIT)
 endif()
 
 set(BII_GUI_SOURCES
-  ../prefs.cpp prefs_unix.cpp prefs_editor_imgui.cpp imgui_app.cpp
+  ../prefs.cpp prefs_unix.cpp prefs_editor_imgui.cpp imgui_app.cpp gamepad_unix.cpp
   ../imgui/imgui.cpp ../imgui/imgui_draw.cpp ../imgui/imgui_tables.cpp ../imgui/imgui_widgets.cpp
   ../imgui/backends/imgui_impl_sdl3.cpp ../imgui/backends/imgui_impl_sdlrenderer3.cpp
   ../prefs_items.cpp ../user_strings.cpp user_strings_unix.cpp xpram_unix.cpp sys_unix.cpp rpc_unix.cpp)
@@ -571,7 +570,9 @@ install(TARGETS basilisk68k RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 if(ENABLE_STANDALONE_GUI)
   install(TARGETS basilisk68kGUI RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 endif()
-install(FILES ../SDL/keycodes tunconfig DESTINATION ${CMAKE_INSTALL_DATADIR}/basilisk68k)
+install(FILES ../SDL/keycodes gamecontrollerdb.txt tunconfig DESTINATION ${CMAKE_INSTALL_DATADIR}/basilisk68k)
+# Copied beside the built executables, where gamepad_load_database() looks first
+configure_file("${CMAKE_CURRENT_SOURCE_DIR}/gamecontrollerdb.txt" "${CMAKE_CURRENT_BINARY_DIR}/gamecontrollerdb.txt" COPYONLY)
 
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/cmake/cmake_uninstall.cmake.in"
   "${CMAKE_CURRENT_BINARY_DIR}/cmake_uninstall.cmake" @ONLY)
