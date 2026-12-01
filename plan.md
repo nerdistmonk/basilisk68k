@@ -6,7 +6,7 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 
 ## Status
 
-- `origin/master` is at `c377bf9b`. Nothing is in progress. Finished work is in `completed.md`.
+- `origin/master` is at `10aecad5`. Nothing is in progress. Finished work is in `completed.md`.
 
 ## Resume
 
@@ -19,14 +19,44 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 
 ## Open decisions
 
-None.
+- Keyboard and gamepad share one Mac key state. A release from either source can end a key that the other source still holds. Fix it, or accept it as is? The design is in `completed.md` (Gamepad support).
 
 ## Open verification
+
+- Gamepad support was tested only with SDL's virtual gamepad under Xvfb. Test it with a real controller.
+- The controller database lookup order is verified only for the custom path (`gamecontrollerdb` prefs). The config directory, executable directory and `DATADIR` fallbacks were read in code but not run.
 
 - The standalone `basilisk68kGUI` ignores `--config`. Only `main_unix` sets `UserPrefsPath` (`src/Unix/prefs_unix.cpp:184`), so the standalone reads `$HOME/.basilisk68k_prefs`. This predates step 8.
 - Re-run `--enable-vosf` (`-DENABLE_VOSF=ON`). It was last booted before the VHD and x86 FPU removals and the rebrand.
 - Test with the user's GCC 16.2.1, which has not been tested. Only the `gcc:16.2.0` container (GCC 16.2.0) has been run.
 - Check the guest-side "V2.0" slot ROM board revision. Only the banner and `--help` are checked.
+
+## Inherited TODO items
+
+Moved from the old `TODO` file, inherited from Basilisk II. Items marked "verify" need a runtime test before any change.
+
+Bugs:
+- System 7.1 with the Quadra 900 ModelID (1MB ROM): 0x108 gets a strange value. Verify.
+- Apple Personal Diagnostics fails above 1023 MB. RAM is capped at 1023 MB as a workaround (`src/Unix/main_unix.cpp:447`), so the bug is not fixed.
+
+Features:
+- Add support for 2MB ROMs (Quadra 840AV). `src/Unix/main_unix.cpp:526` accepts only up to 1MB.
+- Add support for System 6.0.x. Not implemented and untested.
+- Sound in. Not implemented; only constants exist in `src/include/audio_defs.h`.
+- Video: multiple monitor support. Not implemented.
+- More accurate Time Manager. Verify what is inaccurate.
+- Serial driver: XOn/XOff handshaking. Not implemented; host `IXON` is cleared (`src/Unix/serial_unix.cpp:64`).
+- Classic ROM: mouse button and movement are broken with the ROM mouse handler. Verify. No Classic ROM is in the test set.
+- Classic ROM: sound output. Verify. No Classic ROM is in the test set.
+- Fix the video mode switch to cope with a different `mac_frame_base`. The `CrsrBase` override is no longer in the code, but direct-addressing builds still use the host buffer base (`src/SDL/video_sdl3.cpp:369`). Verify.
+
+Driver codes:
+- Sony: rdVerify and Tag Buffer. Not implemented; the Tag Buffer is only zeroed on read (`src/sony.cpp:353`).
+- Disk: rdVerify. The `rdVerify` constant (64, `src/include/macos_util.h:138`) is unused. If it is a command flag, a read-verify falls into the write branch (`src/disk.cpp:334`). Unconfirmed; verify before changing.
+- CD-ROM: track lists, positioning type 3, TOC type 5, ReadHeader, ReadMCN, ReadISRC, ReadAudio and ReadAllSubcodes. These return FATAL in `src/cdrom.cpp`.
+
+Unix:
+- `SysFormat()` is a stub that returns true without formatting (`src/Unix/sys_unix.cpp:664`).
 
 ## Next step
 
