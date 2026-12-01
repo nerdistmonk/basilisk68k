@@ -342,19 +342,6 @@ static void set_jitcachesize_combo_box(void)
 	g_free(id);
 }
 
-static void set_hotkey_buttons(void)
-{
-	GtkToggleButton *ctrl = GTK_TOGGLE_BUTTON(gtk_builder_get_object(builder, "ctrl-hotkey"));
-	GtkToggleButton *alt = GTK_TOGGLE_BUTTON(gtk_builder_get_object(builder, "alt-hotkey"));
-	GtkToggleButton *super = GTK_TOGGLE_BUTTON(gtk_builder_get_object(builder, "super-hotkey"));
-	int32_t hotkey = PrefsFindInt32("hotkey");
-	if (hotkey == 0)
-		hotkey = 1;
-	gtk_toggle_button_set_active(ctrl, hotkey & 1);
-	gtk_toggle_button_set_active(alt, hotkey & 2);
-	gtk_toggle_button_set_active(super, hotkey & 4);
-}
-
 static void set_cpu_combo_box (void)
 {
 	GtkComboBox *combo = GTK_COMBO_BOX(gtk_builder_get_object(builder, "cpu"));
@@ -573,7 +560,6 @@ bool PrefsEditor(void)
 	set_initial_prefs();
 	set_ramsize_combo_box();
 	set_jitcachesize_combo_box();
-	set_hotkey_buttons();
 	set_cpu_combo_box();
 	gtk_builder_connect_signals(builder, NULL);
 	if (use_headerbar)
@@ -1027,20 +1013,6 @@ enum {
 };
 
 extern "C" {
-
-// User changed the hotkey combination
-void cb_hotkey (GtkWidget *widget)
-{
-	GtkToggleButton *ctrl = GTK_TOGGLE_BUTTON(gtk_builder_get_object(builder, "ctrl-hotkey"));
-	GtkToggleButton *alt = GTK_TOGGLE_BUTTON(gtk_builder_get_object(builder, "alt-hotkey"));
-	GtkToggleButton *super = GTK_TOGGLE_BUTTON(gtk_builder_get_object(builder, "super-hotkey"));
-	int hotkey = gtk_toggle_button_get_active(ctrl) |
-	             gtk_toggle_button_get_active(alt) << 1 |
-	             gtk_toggle_button_get_active(super) << 2;
-	if (hotkey == 0)
-		return;
-	PrefsReplaceInt32("hotkey", hotkey);
-}
 
 // Adds the MB suffix to the value entered by the user
 void cb_format_ramsize (GtkWidget *widget)

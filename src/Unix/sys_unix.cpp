@@ -91,9 +91,6 @@ struct open_mac_file_handle {
 };
 static open_mac_file_handle *open_mac_file_handles = NULL;
 
-// File handle of first floppy drive (for SysMountFirstFloppy())
-static mac_file_handle *first_floppy = NULL;
-
 // Prototypes
 static void cdrom_close(mac_file_handle *fh);
 static bool cdrom_open(mac_file_handle *fh, const char *path = NULL);
@@ -211,17 +208,6 @@ void SysMediaRemoved(const char *path, int type)
 			break;
 		}
 	}
-}
-
-
-/*
- *  Mount first floppy disk
- */
-
-void SysMountFirstFloppy(void)
-{
-	if (first_floppy)
-		MountVolume(first_floppy);
 }
 
 
@@ -521,8 +507,6 @@ void *Sys_open(const char *name, bool read_only, bool is_cdrom)
 				}
 			}
 		}
-		if (fh->is_floppy && first_floppy == NULL)
-			first_floppy = fh;
 		sys_add_mac_file_handle(fh);
 		return fh;
 	} else {

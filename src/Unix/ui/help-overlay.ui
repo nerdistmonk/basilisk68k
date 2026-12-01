@@ -42,15 +42,8 @@
             <child>
               <object class="GtkShortcutsShortcut">
                 <property name="visible">1</property>
-                <property name="accelerator">&lt;ctrl&gt;F5</property>
-                <property name="title" translatable="yes">Toggle Mouse Grab</property>
-              </object>
-            </child>
-            <child>
-              <object class="GtkShortcutsShortcut">
-                <property name="visible">1</property>
-                <property name="accelerator">&lt;ctrl&gt;Escape</property>
-                <property name="title" translatable="yes">Force Quit</property>
+                <property name="title" translatable="yes">Grab Mouse</property>
+                <property name="subtitle" translatable="yes">Left-click the window. Middle-click to release.</property>
               </object>
             </child>
           </object>
@@ -70,14 +63,14 @@
               <object class="GtkShortcutsShortcut">
                 <property name="visible">1</property>
                 <property name="accelerator">&lt;alt&gt;</property>
-                <property name="title" translatable="yes">⌘ Command</property>
+                <property name="title" translatable="yes">⌥ Option</property>
               </object>
             </child>
             <child>
               <object class="GtkShortcutsShortcut">
                 <property name="visible">1</property>
                 <property name="accelerator">&lt;super&gt;</property>
-                <property name="title" translatable="yes">⌥ Option</property>
+                <property name="title" translatable="yes">⌘ Command</property>
               </object>
             </child>
           </object>

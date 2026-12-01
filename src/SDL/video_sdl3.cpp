@@ -20,14 +20,11 @@
 
 /*
  *  NOTES:
- *    The Ctrl key works like a qualifier for special actions:
- *      Ctrl-Esc = emergency quit
- *      Ctrl-F1 = mount floppy
- *      Ctrl-F5 = grab mouse (in windowed mode)
+ *    Left-click grabs the mouse and middle-click releases it.
+ *    Ctrl-Return toggles fullscreen; no other keys are hotkeys.
  *
  *  FIXMEs and TODOs:
  *  - Windows requires an extra mouse event to update the actual cursor image?
- *  - Ctrl-Fn doesn't generate SDL_KEYDOWN events (SDL bug?)
  *  - Mouse acceleration, there is no API in SDL yet for that
  *  - Gamma tables support is likely to be broken here
  *  - Events processing is bound to the general emulation thread as SDL requires
@@ -62,7 +59,6 @@
 #include "debug.h"
 
 #define CODE_INVALID -1
-#define CODE_HOTKEY  -2
 
 void make_window_transparent(SDL_Window *window);
 void set_mouse_ignore(SDL_Window *window, int flag);
@@ -108,13 +104,9 @@ static bool use_vosf = false;						// Flag: VOSF enabled
 static const bool use_vosf = false;					// VOSF not possible
 #endif
 
-static bool ctrl_down = false;						// Flag: Ctrl key pressed (for use with hotkeys)
 static uint8 ctrl_keys_down = 0;					// Bit 0: Left Ctrl, bit 1: Right Ctrl (see track_ctrl_key)
-static bool opt_down = false;						// Flag: Opt/Alt key pressed (for use with hotkeys)
-static bool cmd_down = false;						// Flag: Cmd/Super/Win key pressed (for use with hotkeys)
 static bool quit_full_screen = false;				// Flag: full-screen close requested from redraw thread
-static bool emerg_quit = false;						// Flag: Ctrl-Esc pressed, emergency quit requested from MacOS thread
-static bool esc_hotkey_latched = false;				// Flag: last Esc key-down was consumed as a hotkey (its key-up must match)
+static bool fullscreen_key_latched = false;			// Flag: last Return key-down was Ctrl-Return, so its key-up toggles fullscreen
 
 static bool classic_mode = false;					// Flag: Classic Mac video mode
 
@@ -137,6 +129,7 @@ static bool toggle_fullscreen = false;
 static bool did_add_event_watch = false;
 
 static bool mouse_grabbed = false;
+static uint8 grab_clicks_consumed = 0;				// Bit (1 << SDL button) set when a press was used to grab/release, so its release is dropped
 
 // Mutex to protect SDL events
 static SDL_Mutex *sdl_events_lock = NULL;
@@ -168,9 +161,6 @@ static int redraw_func(void *arg);
 static int present_sdl_video();
 static bool SDLCALL on_sdl_event_generated(void *userdata, SDL_Event *event);
 static bool is_fullscreen(SDL_Window *);
-
-// From sys_unix.cpp
-extern void SysMountFirstFloppy(void);
 
 
 /*
@@ -385,16 +375,8 @@ static void set_window_name() {
 	if (!sdl_window) return;
 	const char *title = PrefsFindString("title");
 	std::string s = title ? title : GetString(STR_WINDOW_TITLE);
-    if (mouse_grabbed)
-    {
-        s += GetString(STR_WINDOW_TITLE_GRABBED_PRE);
-		int hotkey = PrefsFindInt32("hotkey");
-		hotkey = hotkey ? hotkey : 1;
-		if (hotkey & 1) s += GetString(STR_WINDOW_TITLE_GRABBED1);
-        if (hotkey & 2) s += GetString(STR_WINDOW_TITLE_GRABBED2);
-        if (hotkey & 4) s += GetString(STR_WINDOW_TITLE_GRABBED4);
-        s += GetString(STR_WINDOW_TITLE_GRABBED_POST);
-	}
+	if (mouse_grabbed)
+		s += GetString(STR_WINDOW_TITLE_GRABBED);
 	SDL_SetWindowTitle(sdl_window, s.c_str());
 }
 
@@ -413,7 +395,6 @@ public:
 	void adapt_to_video_mode();
 
 	void update_palette(void);
-	void toggle_mouse_grab(void);
 	void mouse_moved(int x, int y) { ADBMouseMoved(x, y); }
 
 	void disable_mouse_accel(void);
@@ -944,15 +925,6 @@ void driver_base::restore_mouse_accel(void)
 {
 }
 
-// Toggle mouse grab
-void driver_base::toggle_mouse_grab(void)
-{
-	if (mouse_grabbed)
-		ungrab_mouse();
-	else
-		grab_mouse();
-}
-
 static void update_mouse_grab()
 {
 	SDL_SetWindowRelativeMouseMode(sdl_window, mouse_grabbed);
@@ -1378,10 +1350,6 @@ void VideoInterrupt(void)
 	// We must fill in the events queue in the same thread that did call SDL_SetVideoMode()
 	SDL_PumpEvents();
 
-	// Emergency quit requested? Then quit
-	if (emerg_quit)
-		QuitEmulator();
-
 #ifdef VIDEO_CHROMAKEY
 	if (display_type == DISPLAY_CHROMAKEY)
 		make_window_transparent(sdl_window);
@@ -1508,15 +1476,6 @@ void SDL_monitor_desc::switch_to_current_mode(void)
  *  Keyboard-related utilify functions
  */
 
-static bool is_hotkey_down(SDL_KeyboardEvent const &key)
-{
-	int hotkey = PrefsFindInt32("hotkey");
-	if (!hotkey) hotkey = 1;
-	return (ctrl_down || (key.mod & SDL_KMOD_CTRL) || !(hotkey & 1)) &&
-			(opt_down || (key.mod & SDL_KMOD_ALT) || !(hotkey & 2)) &&
-			(cmd_down || (key.mod & SDL_KMOD_GUI) || !(hotkey & 4));
-}
-
 // Left and right Ctrl both map to Mac keycode 0x36. SDL's X11 backend also reports
 // Left Ctrl when Right Ctrl is pressed, so only the first Ctrl key down and the
 // last Ctrl key up reach the Mac. Returns true if this event should be sent.
@@ -1550,10 +1509,9 @@ static int modify_opt_cmd(int code) {
 
 /*
  *  Translate key event to Mac keycode, returns CODE_INVALID if no keycode was found
- *  and CODE_HOTKEY if the key was recognized as a hotkey
  */
 
-static int event2keycode(SDL_KeyboardEvent const &key, bool key_down)
+static int event2keycode(SDL_KeyboardEvent const &key)
 {
 	switch (key.key) {
 	case SDLK_A: return 0x00;
@@ -1607,7 +1565,7 @@ static int event2keycode(SDL_KeyboardEvent const &key, bool key_down)
 	case SDLK_SLASH: case SDLK_QUESTION: return 0x2c;
 
 	case SDLK_TAB: return 0x30;
-	case SDLK_RETURN: if (is_hotkey_down(key)) {if (!key_down) toggle_fullscreen = true; return CODE_HOTKEY;} else return 0x24;
+	case SDLK_RETURN: return 0x24;
 	case SDLK_SPACE: return 0x31;
 	case SDLK_BACKSPACE: return 0x33;
 
@@ -1633,15 +1591,9 @@ static int event2keycode(SDL_KeyboardEvent const &key, bool key_down)
 	case SDLK_LEFT: return 0x3b;
 	case SDLK_RIGHT: return 0x3c;
 
-	case SDLK_ESCAPE:
-		// Decide at key-down so the key-up matches it, even if Ctrl was released first
-		if (key_down) {
-			esc_hotkey_latched = is_hotkey_down(key);
-			if (esc_hotkey_latched) { quit_full_screen = true; emerg_quit = true; }
-		}
-		return esc_hotkey_latched ? CODE_HOTKEY : 0x35;
+	case SDLK_ESCAPE: return 0x35;
 
-	case SDLK_F1: if (is_hotkey_down(key)) {if (!key_down) SysMountFirstFloppy(); return CODE_HOTKEY;} else return 0x7a;
+	case SDLK_F1: return 0x7a;
 	case SDLK_F2: return 0x78;
 	case SDLK_F3: return 0x63;
 	case SDLK_F4: return 0x76;
@@ -1717,18 +1669,6 @@ enum {
 static bool SDLCALL on_sdl_event_generated(void *userdata, SDL_Event *event)
 {
 	switch (event->type) {
-		case SDL_EVENT_KEY_UP: {
-			SDL_KeyboardEvent const &key = event->key;
-			switch (key.key) {
-				case SDLK_F5: {
-					if (is_hotkey_down(key) && !PrefsFindBool("hardcursor")) {
-						drv->toggle_mouse_grab();
-						return EVENT_DROP_FROM_QUEUE;
-					}
-				} break;
-			}
-		} break;
-
 		case SDL_EVENT_DROP_FILE:
 			CDROMDrop(event->drop.data);
 			return EVENT_DROP_FROM_QUEUE;
@@ -1754,6 +1694,17 @@ static void handle_events(void)
 			// Mouse button
 			case SDL_EVENT_MOUSE_BUTTON_DOWN: {
 				unsigned int button = event.button.button;
+				// Left-click grabs and middle-click releases; these presses are not sent to the guest
+				if (button == SDL_BUTTON_LEFT && !mouse_grabbed && !PrefsFindBool("hardcursor")) {
+					grab_clicks_consumed |= 1 << button;
+					drv->grab_mouse();
+					break;
+				}
+				if (button == SDL_BUTTON_MIDDLE && mouse_grabbed) {
+					grab_clicks_consumed |= 1 << button;
+					drv->ungrab_mouse();
+					break;
+				}
 				if (button == SDL_BUTTON_LEFT)
 					ADBMouseDown(0);
 				else if (button == SDL_BUTTON_RIGHT)
@@ -1764,6 +1715,10 @@ static void handle_events(void)
 			}
 			case SDL_EVENT_MOUSE_BUTTON_UP: {
 				unsigned int button = event.button.button;
+				if (grab_clicks_consumed & (1 << button)) {
+					grab_clicks_consumed &= ~(1 << button);
+					break;
+				}
 				if (button == SDL_BUTTON_LEFT)
 					ADBMouseUp(0);
 				else if (button == SDL_BUTTON_RIGHT)
@@ -1814,42 +1769,41 @@ static void handle_events(void)
 			case SDL_EVENT_KEY_DOWN: {
 				if (event.key.repeat)
 					break;
+				// Ctrl-Return toggles fullscreen on key-up, so neither key is sent to the guest
+				if (event.key.key == SDLK_RETURN) {
+					fullscreen_key_latched = (event.key.mod & SDL_KMOD_CTRL) != 0;
+					if (fullscreen_key_latched)
+						break;
+				}
 				int code = CODE_INVALID;
-				if (use_keycodes && event2keycode(event.key, true) != CODE_HOTKEY && event.key.scancode < 256)
+				if (use_keycodes && event.key.scancode < 256)
 					code = keycode_table[event.key.scancode];
 				if (code == CODE_INVALID)
-					code = event2keycode(event.key, true);
+					code = event2keycode(event.key);
 				if (code >= 0) {
 					code = modify_opt_cmd(code);
 					if (code != 0x39 && (code != 0x36 || track_ctrl_key(event.key.scancode, true)))
 						ADBKeyDown(code);
-					if (code == 0x36)
-						ctrl_down = true;
-					if (code == 0x3a)
-						opt_down = true;
-					if (code == 0x37)
-						cmd_down = true;
 				}
 				break;
 			}
 			case SDL_EVENT_KEY_UP: {
+				if (event.key.key == SDLK_RETURN && fullscreen_key_latched) {
+					fullscreen_key_latched = false;
+					toggle_fullscreen = true;
+					break;
+				}
 				int code = CODE_INVALID;
-				if (use_keycodes && event2keycode(event.key, false) != CODE_HOTKEY && event.key.scancode < 256)
+				if (use_keycodes && event.key.scancode < 256)
 					code = keycode_table[event.key.scancode];
 				if (code == CODE_INVALID)
-					code = event2keycode(event.key, false);
+					code = event2keycode(event.key);
 				if (code >= 0) {
 					code = modify_opt_cmd(code);
 					if (code == 0x39)
 						(SDL_GetModState() & SDL_KMOD_CAPS ? ADBKeyDown : ADBKeyUp)(code);
 					else if (code != 0x36 || track_ctrl_key(event.key.scancode, false))
 						ADBKeyUp(code);
-					if (code == 0x36)
-						ctrl_down = ctrl_keys_down != 0;
-					if (code == 0x3a)
-						opt_down = false;
-					if (code == 0x37)
-						cmd_down = false;
 				}
 				break;
 			}

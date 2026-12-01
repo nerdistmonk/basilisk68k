@@ -241,11 +241,7 @@ user_string_def common_strings[] = {
 	{STR_JIT_FOLLOW_CONST_JUMPS, "Translate through constant jumps (inline blocks)"},
 
 	{STR_WINDOW_TITLE, "Basilisk II"},
-	{STR_WINDOW_TITLE_GRABBED_PRE, " (mouse grabbed, press "},
-	{STR_WINDOW_TITLE_GRABBED1, "Ctrl+"},
-	{STR_WINDOW_TITLE_GRABBED2, "Alt+"},
-	{STR_WINDOW_TITLE_GRABBED4, "Super+"},
-    {STR_WINDOW_TITLE_GRABBED_POST, "F5 to release)"},
+	{STR_WINDOW_TITLE_GRABBED, " (mouse grabbed, middle-click to release)"},
 	{STR_WINDOW_MENU, "Basilisk II"},
 	{STR_WINDOW_ITEM_ABOUT, "About Basilisk II" ELLIPSIS},
 	{STR_WINDOW_ITEM_REFRESH, "Refresh Rate"},
