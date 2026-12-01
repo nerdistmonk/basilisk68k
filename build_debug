@@ -1,0 +1,11 @@
+#!/bin/sh
+set -e
+
+ROOT=$(cd "$(dirname "$0")" && pwd)
+BUILD_DIR="$ROOT/build/debug"
+
+# Start from a clean configure so the CMake probes run again.
+rm -rf "$BUILD_DIR"
+# Replaces the project's default -g -O2 so the build is unoptimised; CMake's Debug type adds -g.
+cmake -S "$ROOT/src/Unix" -B "$BUILD_DIR" -DCMAKE_BUILD_TYPE=Debug -DCMAKE_C_FLAGS=-O0 -DCMAKE_CXX_FLAGS=-O0
+cmake --build "$BUILD_DIR" -j"$(nproc)"

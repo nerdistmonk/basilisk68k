@@ -19,6 +19,8 @@
 
 ## Build Instructions
 - From the repository root, run `cmake -S src/Unix -B build` and then `cmake --build build -j$(nproc)`. The emulator is `build/BasiliskII`.
+- `./build_release` does a clean Release build in `build/release/`, with the emulator at `build/release/BasiliskII`.
+- `./build_debug` does a clean unoptimised debug build (`-O0 -g`) in `build/debug/`, with the emulator at `build/debug/BasiliskII`.
 - Options are set with `-D`, for example `-DENABLE_STANDALONE_GUI=ON`:
   - `ENABLE_STANDALONE_GUI` (OFF): also build `BasiliskIIGUI`, the settings window on its own.
   - `ENABLE_JIT_COMPILER` (ON), `ENABLE_VOSF` (OFF), `WITH_BINCUE` (OFF).
