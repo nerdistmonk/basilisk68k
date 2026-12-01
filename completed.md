@@ -208,6 +208,21 @@ The version is now 2.0 by the user's request. `VERSION_MAJOR` is 2 and `VERSION_
 - **About dialog text.** It follows the user's draft. It shows "Basilisk68k - Version 2.0", the "© 2026 R.Shaklfrd and Claude Haiku" line, the addressing mode and SDL line, the "Based on Basilisk II" line with the upstream copyright, the website, and a pointer to `credits.md`. The authors list and the "Open source" line are removed. `authors[]` in `src/Unix/prefs_editor_imgui.cpp` is removed with them.
 - **Verified.** `./build_release` gives 0 warnings. `--help` prints "Basilisk68k V2.0". On Xvfb, Help > About shows the text above, with "Addressing mode: Direct" for this build. Booted after the change, the release build (JIT on) and the debug build (JIT off) both reach the System 7 desktop under Xvfb. The guest-side board revision is not checked.
 
+### Gamepad support (`d3d603fe`)
+
+The user chose the options below. The A/B/X/Y order and the 50% stick threshold were my assumptions, and the user did not object to them.
+
+- **Target.** Mac keys only, sent through the same `ADBKeyDown`/`ADBKeyUp` path as the keyboard. Mouse is not a target. Guest software that reads a real ADB joystick does not see one.
+- **Sticks and triggers.** A direction past half travel holds its bound key, and each direction binds separately. The keyboard has no analog input, so there is no other mapping.
+- **Bindings.** Per controller, keyed by the SDL GUID, because each controller has its own layout. Stored as `gamepad <guid> <control> <keycode>` prefs entries, one per control. A controller with any saved entry uses exactly those entries, and unlisted controls are unbound.
+- **Default layout.** Applies to a controller with no saved bindings. The D-pad sends the arrow keys. A, B, X and Y send Space, Return, Z and X, in that order.
+- **Database.** `gamecontrollerdb.txt` from SDL_GameControllerDB (zlib). Lookup order: the `gamecontrollerdb` prefs path, then `$XDG_CONFIG_HOME/basilisk68k/`, the executable's directory, then `DATADIR`. A custom path that cannot be read prints a warning and the search continues.
+- **Timing.** Remap changes apply on the next emulator start. The GUI-to-emulator RPC carries no prefs updates, so a live update would need a new method.
+- **Focus loss.** SDL does not report gamepad releases while the window is in the background, so all held gamepad keys are released on `SDL_EVENT_WINDOW_FOCUS_LOST`.
+- **Mac key overlap.** Keys held by a gamepad and by the keyboard share one Mac key state. A gamepad release can end a key still held on the keyboard. This is not fixed.
+- **Verified at runtime.** Under Xvfb, with an SDL virtual gamepad driven from a FIFO in a scratch copy of the source (the harness is not in the repository). The Key Caps desk accessory confirmed each default binding, each saved binding, the axis threshold at 16000 (no key) and 17000 (key), a shared Space key held until both sources release, a held key released on hot-unplug, and a reattached pad working again. Focus loss released a held key. Remap > Save Settings wrote the changed entry and kept 36 entries. A missing custom database path printed the warning, and an existing one loaded silently.
+- **Not verified.** A real controller. The lookup order beyond the custom path was not observed at runtime, only read in the code. The GUI-saved binding was not tested end to end in the emulator.
+
 ## Verification log (completed work)
 
 "Runtime" means run under Xvfb as `macemutest`. "Build" means compile-only.

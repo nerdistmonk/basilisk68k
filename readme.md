@@ -29,3 +29,9 @@
   - `FPE` (auto): `auto`, `ieee` or `uae`. The JIT always uses `ieee`.
   - `ADDRESSING` (fastest): `fastest`, `real`, `direct` or `banks`. The JIT needs direct addressing.
 - Install with `cmake --install build`. The default prefix is `/usr/local`.
+
+## Gamepads
+- In the Input tab, **Remap Controller** assigns each button, D-pad direction, stick direction and trigger to a Mac key. Bindings are saved per controller, and a change takes effect the next time the emulator starts.
+- A controller with no saved bindings uses the default layout: the D-pad sends the arrow keys, and A, B, X and Y send Space, Return, Z and X.
+- A stick or trigger holds its key while it is pushed past half its travel.
+- Controllers are read through SDL's controller database, `gamecontrollerdb.txt`. It is looked up in this order: the **Controller database** path in the Input tab, `$XDG_CONFIG_HOME/basilisk68k/`, the executable's directory, then the installed data directory. The build copies it beside the executables.

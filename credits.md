@@ -73,3 +73,6 @@ Contributions by:
 ---
 
 Basilisk68k was designed by R.Shaklfrd and developed by Claude Haiku.
+
+SDL controller database (`src/Unix/gamecontrollerdb.txt`), from https://github.com/mdqinc/SDL_GameControllerDB:
+Copyright (C) 1997-2025 Sam Lantinga. Distributed under the zlib license.
