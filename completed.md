@@ -164,7 +164,7 @@ These are the user's decisions. Do not reverse them without asking.
 - **32-bit JIT pointer** (`0e28a4bb`, by the user's choice). The 64-bit JIT conversion was never done. The JIT keeps its 32-bit assumption, and it is now checked. `alloc_code()` already asserts that code buffers are below 4 GB (`src/uae_cpu/compiler/compemu_support.cpp:5554`). The assert at `:5076` checks that the PC pointer passed to `set_const(PC_P, ...)` (`:5077`) fits in 32 bits. A search of `src/` found no other host pointer cast to 32 bits (the one `(int)(intptr_t)` in `src/Unix/gdb_stub.cpp:563` is a file descriptor).
 - **Accessor speed** (`03212c2a`). The apparent 4% gap came from measurement order. A microbenchmark (GCC 13.3, `-O2 -fwrapv`) shows 0 mismatches over 2M random put/get cases, including misaligned offsets. The old and new loops have the same 25 instructions. About 1.93–1.97 ns/iter for both when the order is swapped. No whole-emulator timing was taken. The user closed this item.
 - **Word accessors** (`005c681f`, by the user's choice). `do_get_mem_word` and `do_get_mem_word_unswapped` read through `memcpy` (`src/Unix/sysdeps.h:253-257`). Earlier UBSan misaligned-access findings were fixed in `9f4f4f88`.
-- **Guest TCP ISN limit** (`8f70cedb`, left as vendored by the user's choice). The limit is listed under Recorded limits in `plan.md`.
+- **Guest TCP ISN limit** (`8f70cedb`, left as vendored by the user's choice). The limit is listed in `unimplemented.md`.
 
 ### Autoconf (committed in `59170b6c`)
 

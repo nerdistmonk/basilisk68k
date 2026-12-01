@@ -6,9 +6,7 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 
 ## Status
 
-- `origin/master` is at `a5e34237`, which removes the unused `PACKAGE_BUGREPORT` and About strings. Before it: `58f36400` (version 2.0, About dialog), `e7d8c3d8` (man page removed), `20f8b78d` (rebrand to Basilisk68k), `a693147c` and `255e5a2b` (odd-PC note, build scripts), `9b6c63f3` (VHD removed), `251e87bc` (x86 FPU removed).
-- In progress: none. Step 8 is done: GTK3 is removed, and the settings window is Dear ImGui on SDL3. Step 3 is done and committed as `9f9c3303`: CMake replaces autotools, and autotools is removed. Not started: step 9.
-- Done and committed as `251e87bc`: the unused x86 FPU core and its `FPU_X86` branches are removed (`src/uae_cpu/fpu/`). It is verified by preprocessing, see `completed.md`.
+- `origin/master` is at `c377bf9b`. Nothing is in progress. Finished work is in `completed.md`.
 
 ## Resume
 
@@ -26,29 +24,17 @@ None.
 ## Open verification
 
 - The standalone `basilisk68kGUI` ignores `--config`. Only `main_unix` sets `UserPrefsPath` (`src/Unix/prefs_unix.cpp:184`), so the standalone reads `$HOME/.basilisk68k_prefs`. This predates step 8.
-- `--enable-vosf` (`-DENABLE_VOSF=ON` in CMake) was last booted before the VHD and x86 FPU removals and the rebrand. It booted System 7 to the desktop with no fallback message then. It stays an opt-in.
-- Word accessors (`005c681f`) were checked with 4M equivalence cases, a host clean rebuild, the `gcc:16.2.0` container build, and the boots in `completed.md`, under "Tests after the rebrand".
-- The `gcc:16.2.0` container build passes on `a5e34237` (0 warnings, 0 errors, standalone GUI on), so it includes the x86 FPU and VHD removals. The user's GCC 16.2.1 has not been tested.
-- Checked at runtime on `a5e34237` (Xvfb, as `macemutest`): release boot with JIT on, debug boot with JIT off, the `--config` XPRAM copy, and volume drag reorder saved by Save Settings. The About dialog was checked at `58f36400`. Details are in `completed.md`, under "Tests after the rebrand".
-- Not checked: the guest-side "V2.0" slot ROM board revision.
+- Re-run `--enable-vosf` (`-DENABLE_VOSF=ON`). It was last booted before the VHD and x86 FPU removals and the rebrand.
+- Test with the user's GCC 16.2.1, which has not been tested. Only the `gcc:16.2.0` container (GCC 16.2.0) has been run.
+- Check the guest-side "V2.0" slot ROM board revision. Only the banner and `--help` are checked.
 
-## Recorded limits
+## Next step
 
-These were left as they are, by the user's choice. Details are in `unimplemented.md`.
-
-- Guest TCP ISNs are predictable. libslirp uses a counter (`src/libslirp/src/tcp_subr.c:50`, marked `/* wrong */`), not an RNG, and the shim has no RNG. Recorded in `8f70cedb`.
-- Sony and Disk warnings `SonyStatus(43)`, `SonyControl(100)` and `DiskControl(100)`. The codes are unknown (`src/sony.cpp:471-472,537-538`, `src/disk.cpp:434-435`).
-- gdb: Z2–Z4 watchpoints are not implemented. STOP blocks until an interrupt, and the window is not pumped while halted. The SIGSEGV path calls `gdb_stub_shutdown` from a signal handler. This is an accepted risk, and a lock-window self-deadlock is not ruled out.
-
-## Steps
-
-Phase 1 is steps 1–7, Phase 2 is step 8, and Phase 3 is step 9. Steps 1, 2, 4, 5, 6 and 7 are finished or moot. Their details are in `completed.md`.
+Known limits left by the user's choice are in `unimplemented.md`.
 
 | # | Step | Status | Notes |
 |---|---|---|---|
-| 3 | Port BasiliskII to CMake, GCC only | Done, committed as `9f9c3303`. `src/Unix/CMakeLists.txt` replaces `configure.ac` and `Makefile.in`, and the autotools files are removed. | Full parity was checked: the config macros, the generated CPU sources (byte-identical), the compile flags and defines per file, the object set, and boots (JIT on and off, VOSF, standalone GUI). Details are in `completed.md`. `readme.md` is updated in this step, at the user's request. |
-| 8 | Port the config GUI from GTK3 to SDL3 | Done. Dear ImGui v1.93.1 (`src/imgui`, unmodified) on SDL3 is the only settings window. GTK3 and its dependencies are removed. Details are in `completed.md`. | The user chose the port over a cut-down vendored GTK3, and dropped the step 5 test gate. |
-| 9 | AU/X MMU support | Not started. | Depends only on Phase 1. |
+| 9 | AU/X MMU support | Not started. | Steps 1–8 are finished, moot or dropped. Details are in `completed.md`. |
 
 ## Working rules
 
@@ -94,4 +80,3 @@ These come from the user's instructions. Follow them in every session.
 - CMake tracks header dependencies, so header edits rebuild the objects that use them.
 - The standalone GUI sources are compiled with `STANDALONE_GUI` for `basilisk68kGUI` (`BII_GUI_SOURCES` in `src/Unix/CMakeLists.txt`).
 - Line endings: `src/Unix/tinyxml2.cpp` is CRLF. `src/Unix/tinyxml2.h` is ASCII.
-- Lesson: an `#ifdef SHEEPSHAVER` block can sit next to a 68k definition. Removing the block removed the `VIDEO_DEPTH_*` enum in `src/CrossPlatform/video_blit.h`, and it was restored. Check each removed block against `git show <commit>:<file>`.
