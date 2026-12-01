@@ -6,6 +6,7 @@
 - Uses SDL3 Audio, OSS/ESD cleanly sunsetted.
 - Uses libslirp with original slirp sunsetted, libslirp is vendored in the codebase just as slirp was.
 - Several old-world bugs fixed in codebase.
+- Modern build system, ported fully to cmake.
 - Support for mapping gamepads to the MacOS keyboard layout.
 
 ## Yet to be implemented features
