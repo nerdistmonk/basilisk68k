@@ -40,18 +40,13 @@ extern int open_default_rom(void);	// from prefs_unix.cpp
 #define LABEL_WIDTH 240.0f
 #define HELP_URL "https://github.com/kanjitalk755/macemu"
 
-static const char *authors[] = {
-	"Christian Bauer", "Orlando Bassotto", "Gwenolé Beauchesne", "Marc Chabanas", "Marc Hellwig",
-	"Bill Huey", "Brian J. Johnson", "Jürgen Lachmann", "Samuel Lander", "David Lawrence",
-	"Lauri Pesonen", "Bernd Schmidt", "and others", NULL };
-
 #if REAL_ADDRESSING
 #define ABOUT_MODE "Addressing mode: Real"
 #else
 #define ABOUT_MODE "Addressing mode: Direct"
 #endif
 #define ABOUT_COPYRIGHT "© 1997-2008 Christian Bauer et al."
-static const char *sysinfo = ABOUT_MODE "\nBuilt with SDL 3 video and audio\n" ABOUT_COPYRIGHT;
+static const char *sysinfo = ABOUT_MODE "\nBuilt with SDL 3 video and audio";
 
 struct int_item_t {
 	int value;
@@ -702,17 +697,17 @@ static void open_about(void)
 {
 	std::string version = std::to_string(VERSION_MAJOR) + "." + std::to_string(VERSION_MINOR);
 	imgui_modal_open("About Basilisk68k", [version]() {
-		ImGui::Text("Version %s", version.c_str());
+		ImGui::Text("Basilisk68k - Version %s", version.c_str());
+		ImGui::TextUnformatted("© 2026 R.Shaklfrd and Claude Haiku");
 		ImGui::Spacing();
 		ImGui::TextUnformatted(sysinfo);
 		ImGui::Spacing();
-		ImGui::TextWrapped("%s", GetString(STR_ABOUT_COMMENTS));
-		ImGui::Spacing();
-		ImGui::TextUnformatted("Authors:");
-		for (int i = 0; authors[i]; i++)
-			ImGui::BulletText("%s", authors[i]);
+		ImGui::TextUnformatted("Based on Basilisk II, Developed by Christian Bauer.");
+		ImGui::TextUnformatted(ABOUT_COPYRIGHT);
 		ImGui::Spacing();
 		ImGui::TextUnformatted(GetString(STR_ABOUT_WEBSITE));
+		ImGui::Spacing();
+		ImGui::TextUnformatted("See 'credits.md' for full list of development credits, 1997 to present.");
 		ImGui::Spacing();
 		bool close = ImGui::Button("Close", ImVec2(120, 0));
 		return close;

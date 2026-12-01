@@ -194,6 +194,13 @@ The product is now Basilisk68k. Upstream copyright lines, licence text, `credits
 - **About website.** `https://github.com/nerdistmonk/basilisk68k`.
 - **Verified.** `./build_release` and a `-DENABLE_STANDALONE_GUI=ON` build both give 0 warnings. As `macemutest` under Xvfb, `basilisk68k` boots System 7 to the desktop (screenshot checked). Legacy `.basilisk_ii_*` and `BasiliskII/` files are copied to the new names and left unchanged. A second start uses the new files without copying. A fresh HOME creates `~/.config/basilisk68k/prefs`. `basilisk68kGUI` opens "Basilisk68k Settings", and Start spawns `basilisk68k --gui-connection /org/basilisk68k/GUI/<pid>`, which connects. `DESTDIR` install puts `bin/basilisk68k`, `bin/basilisk68kGUI`, `man1/basilisk68k.1`, `share/basilisk68k/keycodes` and `tunconfig` in place.
 
+### Version 2.0
+
+The version is now 2.0 by the user's request. `VERSION_MAJOR` is 2 and `VERSION_MINOR` is 0 (`src/include/version.h`), and `project(basilisk68k VERSION 2.0)` is in `src/Unix/CMakeLists.txt`. The banner and About dialog show 2.0. The slot ROM board revision also reads "V2.0", which is the same length as before. `VERSION_STRING` said "V1.0" while the code said 1.1. It now matches.
+
+- **About dialog text.** It follows the user's draft. It shows "Basilisk68k - Version 2.0", the "© 2026 R.Shaklfrd and Claude Haiku" line, the addressing mode and SDL line, the "Based on Basilisk II" line with the upstream copyright, the website, and a pointer to `credits.md`. The authors list and the "Open source" line are removed. `authors[]` in `src/Unix/prefs_editor_imgui.cpp` is removed with them.
+- **Verified.** `./build_release` gives 0 warnings. `--help` prints "Basilisk68k V2.0". On Xvfb, Help > About shows the text above, with "Addressing mode: Direct" for this build. The emulator was not booted again after the version change.
+
 ## Verification log (completed work)
 
 "Runtime" means run under Xvfb as `macemutest`. "Build" means compile-only.
