@@ -58,7 +58,6 @@
 #cmakedefine HAVE_DEV_PTS_AND_PTC 1
 #cmakedefine HAVE_LIBM 1
 #cmakedefine HAVE_LIBPOSIX4 1
-#cmakedefine HAVE_LIBVHD 1
 
 #cmakedefine HAVE_ACOSHL 1
 #cmakedefine HAVE_ACOSL 1

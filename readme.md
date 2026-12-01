@@ -22,7 +22,6 @@
 - Options are set with `-D`, for example `-DENABLE_STANDALONE_GUI=ON`:
   - `ENABLE_STANDALONE_GUI` (OFF): also build `BasiliskIIGUI`, the settings window on its own.
   - `ENABLE_JIT_COMPILER` (ON), `ENABLE_VOSF` (OFF), `WITH_BINCUE` (OFF).
-  - `WITH_LIBVHD` (OFF): VHD disk images. Needs libvhd installed.
   - `FPE` (auto): `auto`, `ieee` or `uae`. The JIT always uses `ieee`.
   - `ADDRESSING` (fastest): `fastest`, `real`, `direct` or `banks`. The JIT needs direct addressing.
 - Install with `cmake --install build`. The default prefix is `/usr/local`.

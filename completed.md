@@ -27,6 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
+- `251e87bc`: unused x86 FPU core removed. `fpu_x86.cpp`, `fpu_x86.h`, `fpu_x86_asm.h` and the `FPU_X86` branches of the shared FPU code are deleted.
 - `9f9c3303`: autotools replaced by the CMake build (`src/Unix/CMakeLists.txt`, `src/Unix/cmake/`). `configure.ac`, `Makefile.in` and the other autotools files are removed.
 - `3f368095`: `dist/` packaging, the `APP_ID` make variable and the unused app-identity strings removed.
 - `59170b6c`: deprecated autoconf macros replaced.
@@ -170,7 +171,7 @@ These are the user's decisions. Do not reverse them without asking.
 ### CMake port (step 3)
 
 - The build is `src/Unix/CMakeLists.txt`, with `cmake/config.h.cmake`, `cmake/cmake_uninstall.cmake.in` and the probe programs in `cmake/tests/`. It replaces `configure.ac` and `Makefile.in`. Deleted: `configure.ac`, `Makefile.in`, `autogen.sh`, `config.guess`, `config.sub`, `install-sh`, `mkinstalldirs`, `m4/egrep.m4` and `m4/gettext.m4`. `tunconfig` and `BasiliskII.1` stay. `src/Unix/.gitignore` keeps only `patches/*` and `.pc*`. `readme.md` describes the CMake build.
-- Options keep the autotools names, by the user's choice: `ENABLE_STANDALONE_GUI`, `ENABLE_VOSF`, `ENABLE_JIT_COMPILER`, `WITH_BINCUE`, `WITH_LIBVHD`, `FPE` (`auto`, `ieee`, `uae`) and `ADDRESSING` (`fastest`, `real`, `direct`, `banks`). The defaults match configure. Without CFLAGS or CXXFLAGS, the build uses `-g -O2`, as configure does.
+- Options keep the autotools names, by the user's choice: `ENABLE_STANDALONE_GUI`, `ENABLE_VOSF`, `ENABLE_JIT_COMPILER`, `WITH_BINCUE`, `FPE` (`auto`, `ieee`, `uae`) and `ADDRESSING` (`fastest`, `real`, `direct`, `banks`). The defaults match configure. Without CFLAGS or CXXFLAGS, the build uses `-g -O2`, as configure does.
 - `--enable-fpe=x86` is removed, by the user's choice (see Closed by decision). The x86 FPU core files and their `FPU_X86` branches were deleted in the x86 FPU removal below.
 - The `BII_CROSS_*` variables are dropped, by the user's choice. Only native Linux builds are supported.
 - Not carried over: `--enable-sdl-static` (configure never used it), the ICC check (GCC only), the BSD TUN/TAP branch (Linux only), `AC_SYS_LARGEFILE` (no effect on x86-64) and the `--with-sdl1` error guard (CMake has no such option). A host without IEEE 754 floats now stops with an error. The readline header checks are kept for parity, though no code reads them.
@@ -290,12 +291,12 @@ The stub replaces cxmon (`f32f0127`). Details are in the GDB section of `unimple
 - Compile commands: in the default build, all 122 match the autotools `make -n` commands per file on defines, `-I` directories, `-g -O2`, `-fwrapv`, `-fno-merge-constants`, `-fno-gcse-sm` and `-fno-strict-aliasing`. In the GUI build, all 16 `-DSTANDALONE_GUI` commands match.
 - Object set: the `BasiliskII` link has the same object files as autotools, including the 24 `PART_N` and `NOFLAGS` variants and the 31 libslirp objects. The `-no-pie` link option and the SDL3 link flags match.
 - Build: 0 errors and 0 warnings for the default build, `ENABLE_STANDALONE_GUI=ON`, `ENABLE_JIT_COMPILER=OFF` with `FPE=uae`, `ENABLE_VOSF=ON`, and the build from the repo root. The `gcc:16.2.0` container build with the standalone GUI on gives 0 warnings and 0 errors.
-- Options: `FPE=x86` stops with "FPE must be auto, ieee or uae". `ADDRESSING=banks` disables the JIT with the autotools message. `FPE=uae` with the JIT forces IEEE, as autotools does. `ENABLE_VOSF=ON` defines `ENABLE_VOSF`. `WITH_LIBVHD=ON` stops with a find_library error, because libvhd is not installed in the sandbox.
+- Options: `FPE=x86` stops with "FPE must be auto, ieee or uae". `ADDRESSING=banks` disables the JIT with the autotools message. `FPE=uae` with the JIT forces IEEE, as autotools does. `ENABLE_VOSF=ON` defines `ENABLE_VOSF`. `WITH_LIBVHD=ON` stopped with a find_library error, because libvhd is not installed in the sandbox. The option is removed since (see Closed by decision).
 - Runtime, as `macemutest` under Xvfb: System 7 boots to the desktop with the CMake binary with JIT on (the screenshot matches the autotools binary), with JIT off, and with VOSF on (no fallback message). `BasiliskIIGUI` opens the settings window on the Volumes tab.
 - Install: a `DESTDIR` install puts `BasiliskII`, `BasiliskIIGUI`, `BasiliskII.1`, `keycodes` and `tunconfig` at the autotools paths. `uninstall` removes all five.
 - Bug found and fixed during the port: the GAS probe put a real newline in its asm string, because CMake re-processes `\n` in macro arguments. `HAVE_GAS` came out empty, the JIT was silently off, and `newcpu.cpp` got 5 format warnings. The probe now uses a single `.p2align` directive.
 
-### x86 FPU core removal (uncommitted)
+### x86 FPU core removal (`251e87bc`)
 
 - Deleted `src/uae_cpu/fpu/fpu_x86.cpp`, `fpu_x86.h` and `fpu_x86_asm.h`, and every `FPU_X86` branch in the shared FPU code: `core.h`, `rounding.h`, `rounding.cpp`, `flags.h`, `flags.cpp`, `exceptions.h`, `exceptions.cpp`, `types.h`, `impl.h`, `fpu_ieee.cpp` and `compiler/compemu_fpp.cpp`. The `USE_X87_ASSEMBLY` branches of the IEEE core and the native-flags code of the UAE core stay, because those cores still use them.
 - Verification: `gcc -E -P` output of all 348 translation units is identical before and after, whitespace-normalized, in three configs: the default (JIT on, IEEE, standalone GUI on), JIT off with IEEE, and JIT off with UAE. The three builds with g++-14 are warning-free. No `FPU_X86` or `x86_control_word` tokens remain in the preprocessed output.
@@ -307,6 +308,7 @@ These are accepted, and no further work is planned. The user made each decision.
 
 - **`--enable-fpe=x86` removed in the CMake port.** The user chose "Remove the x86 option" after the history was checked. The `configure.ac` guard required `HAVE_I386`, which x86-64 builds set to no, so the option failed on x86-64 before `0e28a4bb` as well. `src/uae_cpu/fpu/fpu_x86.cpp` also fails to compile on x86-64 with 44 errors, in both the pre-removal and the current tree. The earlier note here, that it was "valid on the only supported platform", was wrong. The user then chose to delete the unused sources. They are deleted in the x86 FPU removal below.
 
+- **VHD disk images removed.** The user chose "let's carefully remove it" after the VHD support was reviewed. `src/Unix/vhd_unix.cpp` was glue for the external libvhd library (the blktap project). It was added in `76652527` (2010, Geoffrey Brown) and generalised in `17aabc4c` (2013). It contains no qemu code. Removed with it: the `WITH_LIBVHD` option, its `HAVE_LIBVHD` config line, the `disk_vhd_factory` registration and declaration, the libuuid link, and the readme entry. libvhd was not vendored, was not in the repo, and was not installed in the sandbox. The CMake port only checked for the library, never for `libvhd.h`. Verified: the default build's preprocessed output (126 translation units) matches the baseline except for one removed line, `extern disk_factory disk_vhd_factory;`, in `sys_unix.cpp` and `disk_sparsebundle.cpp`. The default and standalone GUI builds are warning-free.
 - **GTK3 removed.** The user said "let's remove gtk3 now" after the ImGui editor was verified. No GTK or GLib library is linked.
 - **`dist/` removed.** The user asked "do we even need the dist folder?" and chose "Remove dist/ and its install lines (Recommended)". The package metadata was for desktop integration only, and its screenshots pointed at an upstream CDN path that this flattened repo no longer has.
 - **Dark-only settings window.** The user chose "Dark only, drop theme following" over adding a light theme. The GTK editor followed the desktop's dark/light setting over D-Bus, and that is dropped.
