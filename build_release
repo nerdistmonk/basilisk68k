@@ -9,10 +9,11 @@ rm -rf "$BUILD_DIR"
 cmake -S "$ROOT/src/Unix" -B "$BUILD_DIR" -DCMAKE_BUILD_TYPE=Release
 cmake --build "$BUILD_DIR" -j"$(nproc)"
 
-# Keep only the executable and the gamepad database it loads from its own directory.
+# Keep only the executable, the gamepad database it loads from its own directory, and the docs.
 KEEP=$(mktemp -d)
 mv "$BUILD_DIR/basilisk68k" "$BUILD_DIR/gamecontrollerdb.txt" "$KEEP/"
 rm -rf "$BUILD_DIR"
 mkdir "$BUILD_DIR"
 mv "$KEEP/basilisk68k" "$KEEP/gamecontrollerdb.txt" "$BUILD_DIR/"
 rmdir "$KEEP"
+cp "$ROOT/readme.md" "$ROOT/COPYING" "$ROOT/credits.md" "$BUILD_DIR/"
