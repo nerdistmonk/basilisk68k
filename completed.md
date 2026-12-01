@@ -12,6 +12,7 @@ Finished work, moved out of `plan.md`. Open items stay in `plan.md`. Commit hash
 | 5 | GTK3 config parity with GTK2 | Done. The user accepted parity. No parity tests exist. The SCSI tab is merged into Ports, by the user's choice. See the User report in the Verification log. | |
 | 6 | Finish the SDL3 backend | Done, by the user's decision (`--enable-vosf` and Wayland tests). Keyboard, fullscreen and audio were confirmed on the user's machine, and so was click-to-grab for `02bc9299`. On sway, that grab's relative motion made the guest cursor jump, and `6748389b` did not fix it. `6c460448` replaces relative mode with pointer confinement, which the user confirmed on sway. The VOSF build boots System 7 under Xvfb with no fallback message. | `02bc9299`, `6748389b`, `6c460448` |
 | 7 | Remove GTK2 and SDL2 code | Done, at the user's direction. It went ahead before steps 5 and 6. | `7f5b16f5` |
+| 8 | Port the config GUI from GTK3 to SDL3, then remove GTK3 | Done. The settings window is Dear ImGui v1.93.1 on SDL3, and GTK3 is removed. The GTK removal is not committed yet. | `de9b164c` (port); GTK removal uncommitted |
 
 ### Step 2 notes
 
@@ -90,6 +91,15 @@ These are the user's decisions. Do not reverse them without asking.
 - **Keycodes.** `src/SDL/keycodes` is one SDL scancode to Mac keycode table, used by every SDL driver (`9c586a4d`). It was keyed by X11 codes before, so keys were mistranslated (f, F10 and Escape were wrong).
 - **sshpty.** `openpty` is now required. The `_getpty`, `/dev/ptc`, `_CRAY` and `HAVE_NEWS4` arms are removed. Build only.
 - **Version string.** "Basilisk II V1.0 SDL3" (`src/include/version.h:27`).
+
+### Settings window (step 8)
+
+- **Dear ImGui replaces GTK3.** The user chose a port over a cut-down vendored GTK3, then said "let's remove gtk3 now". Dear ImGui v1.93.1 is vendored unmodified in `src/imgui/`, with its `LICENSE` and `imconfig.h`, which ImGui needs to build. It includes the SDL3 platform backend and the SDL_Renderer backend. The editor is `src/Unix/prefs_editor_imgui.cpp`, and the window host is `src/Unix/imgui_app.cpp`.
+- **Removed.** `prefs_editor_gtk3.cpp`, `color_scheme.{cpp,h}`, `src/Unix/ui/`, `src/include/g_resource.h`, `src/dummy/prefs_editor_dummy.cpp` (the no-GUI stub, now unused), `src/Unix/m4/gtk.m4`, the `STR_*_GTK` menu label strings (no users), and the `--with-gtk` and `--enable-imgui-gui` configure options. The GTK3 pkg-config check and `glib-compile-resources` are gone too.
+- **Always built.** The settings window is compiled into `BasiliskII`. `--nogui` still runs headless, and `--enable-standalone-gui` still builds `BasiliskIIGUI`.
+- **`--display` removed.** It was passed to `gtk_init()` and documented only for GTK windows. Passing it now prints `Unrecognized option` and exits 1. The man page entry is removed.
+- **Dark only.** The GTK editor followed the desktop's dark/light setting over D-Bus. The ImGui editor is dark-only. See Closed by decision.
+- **Alerts.** `ErrorAlert` and `WarningAlert` use the same window. Headless warnings open it too, as the GTK build did. If the window cannot be created, the text is printed.
 
 ### ROM lookup, command line and errors
 
@@ -243,9 +253,23 @@ The stub replaces cxmon (`f32f0127`). Details are in the GDB section of `unimple
 - `bincue.cpp` and `prefs_editor_gtk3.cpp` (`04595a5a`): see the Build section above.
 - `gencpu.c` and `gencomp.c` include `sysdeps.h`, but the removals were disabled blocks only. Generator output was not compared again for `04595a5a`.
 
+### Settings window and GTK removal
+
+- Build, after GTK removal: `autogen.sh`, then `configure --enable-standalone-gui --with-gtk=3`. The old flag prints `WARNING: unrecognized options: --with-gtk` and configure continues. A clean `make -k -j2` gives 0 errors and 0 warnings. `ldd` on `BasiliskII` and `BasiliskIIGUI` lists no GTK, GDK, GLib, GIO, GObject, Pango or Cairo library.
+- Runtime, under headless sway (Wayland), as `macemutest`, with the IIci ROM and a fresh copy of the System 7 disk:
+  - `--nogui true`: boots to the System 7 desktop.
+  - `--nogui` with a missing ROM: prints `ERROR: Cannot open ROM file: /tmp/no-such-dir/MISSING.ROM` and exits 1.
+  - Embedded settings window: the Volumes pane shows the configured disk. Start boots the desktop.
+  - Embedded settings window with a 100-byte ROM: Start passes the ROM check, then the error window shows "Invalid ROM file size. Basilisk II requires a 512K or 1MB MacII ROM." with a Quit button. Quit exits the process.
+  - Standalone `BasiliskIIGUI`: Start spawns `BasiliskII --gui-connection`, which boots the desktop. The GUI exits when the child exits.
+- Not run: the volume drag reorder, the About dialog, and the `gcc:16.2.0` container build of this tree.
+
 ## Closed by decision
 
 These are accepted, and no further work is planned. The user made each decision.
+
+- **GTK3 removed.** The user said "let's remove gtk3 now" after the ImGui editor was verified. No GTK or GLib library is linked.
+- **Dark-only settings window.** The user chose "Dark only, drop theme following" over adding a light theme. The GTK editor followed the desktop's dark/light setting over D-Bus, and that is dropped.
 
 - **`ad53edfc` and `59170b6c` kept on master**. Both were pushed without a recorded push instruction. The user chose to keep them. The `autoupdate` mishap during the autoconf change was disclosed, and the result was verified.
 - **`BII_CROSS_SOCKLEN_T` removed from `src/Unix/configure.ac`**. It was an `AC_ARG_VAR` default that nothing read. The old cross branch it fed was dead code. Verified: `autogen.sh` 0 warnings, `configure` exit 0, `./configure --help` no longer lists it, and a clean in-tree `make` gives 0 warnings and 0 errors.

@@ -18,8 +18,6 @@ ulimit -c 0
 
 AC_ARG_ENABLE(standalone-gui,[  --enable-standalone-gui enable a standalone GUI prefs editor [default=no]], [WANT_STANDALONE_GUI=$enableval], [WANT_STANDALONE_GUI=no])
 
-AC_ARG_ENABLE(imgui-gui,[  --enable-imgui-gui      use the Dear ImGui settings window on SDL3 instead of GTK [default=no]], [WANT_IMGUI_GUI=$enableval], [WANT_IMGUI_GUI=no])
-
 dnl Video options.
 AC_ARG_ENABLE(vosf,          [  --enable-vosf           enable video on SEGV signals [default=no]], [WANT_VOSF=$enableval], [WANT_VOSF=no])
 
@@ -61,15 +59,6 @@ AC_ARG_ENABLE(addressing,
 ])
 
 dnl External packages.
-AC_ARG_WITH(gtk,            [  --with-gtk              use GTK 2 or 3 for user interface [default=any]],
-  [case "$withval" in
-   yes|true|any) WANT_GTK="any";;
-   *3)	   	 WANT_GTK="GTK3";;
-   *2)	   	 AC_MSG_ERROR([GTK 2 support was removed; use --with-gtk=3]);;
-   *)      	 WANT_GTK="no";;
-   esac],
-  [WANT_GTK="any"])
-
 AC_ARG_WITH(bincue,   
   AS_HELP_STRING([--with-bincue], [Allow cdrom image files in bin/cue mode]))
 
@@ -231,51 +220,13 @@ m4_ifndef([PKG_PROG_PKG_CONFIG], [m4_fatal(
 )])
 PKG_PROG_PKG_CONFIG
 
-dnl The Dear ImGui settings window replaces GTK when requested.
-if [[ "$WANT_IMGUI_GUI" = "yes" ]]; then
-  WANT_GTK=no
-fi
-
-dnl We use GTK+ if possible.
-UISRCS=../dummy/prefs_editor_dummy.cpp
-GUI_PREFS_SRCS="prefs_editor_gtk3.cpp g_resource.cpp"
-if [[ "$WANT_GTK" = "any" -o "$WANT_GTK" = "GTK3" ]]; then
-  PKG_CHECK_MODULES([GTK3], [gtk+-3.0 >= 3.14.5], [
-    WANT_GTK=GTK3
-    GUI_CFLAGS="$GTK3_CFLAGS"
-    GUI_LIBS="$GTK3_LIBS"
-    LDFLAGS="$LDFLAGS -Wl,--export-dynamic"
-    AC_CHECK_PROG([ac_cv_gcr], [glib-compile-resources], [yes])
-    if [[ "$ac_cv_gcr" = "yes" ]]; then
-      GCR="glib-compile-resources"
-    else
-      AC_MSG_ERROR([glib-compile-resources not found.])
-    fi
-  ], [
-    AC_MSG_WARN([Could not find GTK3 (version >= 3.14.5), disabling user interface.])
-    WANT_GTK=no
-  ])
-fi
-if [[ "x$WANT_GTK" != "xno" -a "x$WANT_STANDALONE_GUI" = "xno" ]]; then
-  AC_DEFINE(ENABLE_GTK, 1, [Define if using GTK.])
-  UISRCS="prefs_editor_gtk3.cpp g_resource.cpp color_scheme.cpp"
-fi
-if [[ "$WANT_IMGUI_GUI" = "yes" ]]; then
-  AC_DEFINE(ENABLE_IMGUI_GUI, 1, [Define if using the Dear ImGui settings window.])
-  IMGUI_SRCS="../imgui/imgui.cpp ../imgui/imgui_draw.cpp ../imgui/imgui_tables.cpp ../imgui/imgui_widgets.cpp ../imgui/backends/imgui_impl_sdl3.cpp ../imgui/backends/imgui_impl_sdlrenderer3.cpp"
-  UISRCS="prefs_editor_imgui.cpp imgui_app.cpp $IMGUI_SRCS"
-  GUI_PREFS_SRCS="prefs_editor_imgui.cpp imgui_app.cpp $IMGUI_SRCS"
-fi
-AC_SUBST(GUI_CFLAGS)
-AC_SUBST(GUI_LIBS)
-AC_SUBST(GCR)
+dnl The Dear ImGui settings window (vendored in ../imgui) runs on SDL3.
+GUI_PREFS_SRCS="prefs_editor_imgui.cpp imgui_app.cpp ../imgui/imgui.cpp ../imgui/imgui_draw.cpp ../imgui/imgui_tables.cpp ../imgui/imgui_widgets.cpp ../imgui/backends/imgui_impl_sdl3.cpp ../imgui/backends/imgui_impl_sdlrenderer3.cpp"
+UISRCS="$GUI_PREFS_SRCS"
 AC_SUBST(GUI_PREFS_SRCS)
 
 dnl Build external GUI if requested.
 if [[ "$WANT_STANDALONE_GUI" != "yes" ]]; then
-  WANT_STANDALONE_GUI=no
-fi
-if [[ "$WANT_GTK" = "no" -a "$WANT_IMGUI_GUI" != "yes" ]]; then
   WANT_STANDALONE_GUI=no
 fi
 AC_SUBST(STANDALONE_GUI, [$WANT_STANDALONE_GUI])
@@ -1140,7 +1091,7 @@ echo SDL support ............................ : $SDL_SUPPORT
 echo BINCUE support ......................... : $have_bincue
 echo LIBVHD support ......................... : $have_libvhd
 echo Enable video on SEGV signals ........... : $WANT_VOSF
-echo GTK user interface ..................... : $WANT_GTK
+echo "Settings window ............................ : Dear ImGui (SDL3)"
 echo Use JIT compiler ....................... : $WANT_JIT
 echo Floating-Point emulation core .......... : $FPE_CORE
 echo Assembly optimizations ................. : $ASM_OPTIMIZATIONS

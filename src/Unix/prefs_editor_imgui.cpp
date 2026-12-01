@@ -1,9 +1,9 @@
 /*
  *  prefs_editor_imgui.cpp - Preferences editor on Dear ImGui and SDL3
  *
- *  Replaces prefs_editor_gtk3.cpp. The panes, preference keys and Start/Quit
- *  behaviour follow the GTK3 editor. PrefsEditor() returns true only when the
- *  user clicked Start.
+ *  The panes, preference keys and Start/Quit behaviour match the settings
+ *  window the emulator has always shown. PrefsEditor() returns true only
+ *  when the user clicked Start.
  */
 
 #include "sysdeps.h"
@@ -108,7 +108,7 @@ editor_t ed;
  *  Preference helpers
  */
 
-// Writes a string pref, or removes it when empty (same as the GTK entries)
+// Writes a string pref, or removes it when empty
 static void set_string_pref(const char *name, const std::string &value)
 {
 	if (value.empty())
@@ -165,7 +165,7 @@ static void combo_int_pref(const char *id, const char *pref, const int_item_t *i
 	ImGui::EndDisabled();
 }
 
-// Text entry with a drop-down of presets, like a GtkComboBoxText with an entry.
+// Text entry with a drop-down of presets.
 static bool edit_combo(const char *id, std::string &text, const std::vector<preset_t> &presets, float width, bool enabled = true)
 {
 	bool changed = false;

@@ -2,12 +2,12 @@
 
 This file lists open items only. Finished work is in `completed.md`.
 
-BasiliskII (68k) is the only emulator in this repo. It is Linux x86_64 only, built with GCC, and uses SDL3 and GTK3.
+BasiliskII (68k) is the only emulator in this repo. It is Linux x86_64 only, built with GCC, and uses SDL3 and Dear ImGui (vendored in `src/imgui`).
 
 ## Status
 
 - `origin/master` is at `6c460448`.
-- In progress: step 8 (config GUI on Dear ImGui and SDL3), opt-in with `--enable-imgui-gui`. GTK3 is still the default. Not started: steps 3 and 9. Step 3 scope is set to full parity.
+- In progress: none. Step 8 is done: GTK3 is removed, and the settings window is Dear ImGui on SDL3. Not started: steps 3 and 9. Step 3 scope is set to full parity.
 
 ## Resume
 
@@ -24,11 +24,12 @@ None. The decisions so far are recorded in `completed.md` under Closed by decisi
 
 ## Open verification
 
-- The standalone `BasiliskIIGUI` ignores `--config`. Only `main_unix` sets `UserPrefsPath` (`src/Unix/prefs_unix.cpp:144`), so the standalone reads `$HOME/.basilisk_ii_prefs`. The GTK standalone has the same code, so this predates step 8.
+- The standalone `BasiliskIIGUI` ignores `--config`. Only `main_unix` sets `UserPrefsPath` (`src/Unix/prefs_unix.cpp:144`), so the standalone reads `$HOME/.basilisk_ii_prefs`. This predates step 8.
 - `--enable-vosf` builds (0 errors, 0 undefined references) but has not been run. It stays an unverified opt-in.
 - Word accessors (`005c681f`) have no runtime boot check. They were checked with 4M equivalence cases, a host clean rebuild, the `gcc:16.2.0` container build and a headless `--nogui` run.
 - Open question: whether an odd guest PC can reach `GET_OPCODE` (`src/uae_cpu/newcpu.h:113`), which calls `do_get_mem_word_unswapped`.
-- The `gcc:16.2.0` container build has not been rerun since the autoconf changes (`59170b6c`, and the `BII_CROSS_SOCKLEN_T` removal) or the pointer confinement change (`6c460448`). The user's GCC 16.2.1 has not been tested.
+- The `gcc:16.2.0` container build has not been rerun since the autoconf changes (`59170b6c`, and the `BII_CROSS_SOCKLEN_T` removal), the pointer confinement change (`6c460448`) or the GTK removal. The user's GCC 16.2.1 has not been tested.
+- The settings window's volume drag reorder and About dialog have not been checked at runtime.
 
 ## Recorded limits
 
@@ -44,8 +45,8 @@ Phase 1 is steps 1–7, Phase 2 is step 8, and Phase 3 is step 9. Steps 1, 2, 4,
 
 | # | Step | Status | Notes |
 |---|---|---|---|
-| 3 | Port BasiliskII to CMake, GCC only | Not started. Scope: full parity, covering SDL3, the GTK3 UI, bincue and the generator chain. | Autotools is removed once CMake reaches parity (user decision). Generator chains become custom commands: `build68k` → `cpudefs.cpp`, `gencpu` → `cpuemu.cpp`, `gencomp` → `compemu.cpp`. The step text was written before the merge, so re-check it against the full-parity scope before starting. No CMake files exist yet. |
-| 8 | Port the config GUI from GTK3 to SDL3 | In progress, opt-in with `--enable-imgui-gui`. Vendored Dear ImGui v1.93.1 in `src/imgui/`, chosen over a cut-down GTK3. The GUI is `src/Unix/prefs_editor_imgui.cpp` and `src/Unix/imgui_app.cpp`. Runtime checked on headless sway: panes, file browser, volume create, Start to emulator, and standalone RPC. Not yet checked: volume drag reorder, About dialog, and the standalone `--config` gap (see Open verification). Follow-ups to decide: removing GTK3, and the GTK dark-theme follow in `color_scheme.cpp`. | Start after the step 5 parity tests exist. The test gate was dropped by the user, since step 5 parity was accepted. |
+| 3 | Port BasiliskII to CMake, GCC only | Not started. Scope: full parity, covering SDL3, the settings window (Dear ImGui), bincue and the generator chain. | Autotools is removed once CMake reaches parity (user decision). Generator chains become custom commands: `build68k` → `cpudefs.cpp`, `gencpu` → `cpuemu.cpp`, `gencomp` → `compemu.cpp`. The step text was written before the merge, so re-check it against the full-parity scope before starting. No CMake files exist yet. |
+| 8 | Port the config GUI from GTK3 to SDL3 | Done. Dear ImGui v1.93.1 (`src/imgui`, unmodified) on SDL3 is the only settings window. GTK3 and its dependencies are removed. Details are in `completed.md`. | The user chose the port over a cut-down vendored GTK3, and dropped the step 5 test gate. |
 | 9 | AU/X MMU support | Not started. | Depends only on Phase 1. |
 
 ## Working rules
@@ -67,7 +68,7 @@ These come from the user's instructions. Follow them in every session.
 
 - Compiler: GCC 16.2.0 is the reference for verification. Source: the Docker Hub image `gcc:16.2.0` (`docker pull gcc:16.2.0`), because the GNU tarball mirror was unreachable from the sandbox. The host's `g++-14` (GCC 14.2.0) builds locally (`CXX=g++-14`, `-std=gnu++20`). The default `g++` is GCC 13.3.0.
 - SDL3 3.4.20 is at `/opt/sdl3`. Every configure run needs `PKG_CONFIG_PATH=/opt/sdl3/lib/pkgconfig`. Without it, configure fails with `SDL 3.0 or newer is required`.
-- Build: `cd src/Unix && NO_CONFIGURE=1 ./autogen.sh && CXX=g++-14 PKG_CONFIG_PATH=/opt/sdl3/lib/pkgconfig ./configure && make clean && make -k -j8`. Add `--enable-standalone-gui` for the standalone GUI. Add `--enable-imgui-gui` for the Dear ImGui settings window, which needs no GTK. Expect 0 errors, 0 warnings and 0 undefined references (`e3699cea`).
+- Build: `cd src/Unix && NO_CONFIGURE=1 ./autogen.sh && CXX=g++-14 PKG_CONFIG_PATH=/opt/sdl3/lib/pkgconfig ./configure && make clean && make -k -j8`. Add `--enable-standalone-gui` for the standalone GUI. Expect 0 errors, 0 warnings and 0 undefined references (`e3699cea`).
 - `configure` and `Makefile` are gitignored and generated. After any `configure.ac` edit, regenerate with `autogen.sh` and reconfigure before trusting a build. A stale `configure` kept linking `-lrt` until it was regenerated.
 - `autoupdate FILE` rewrites FILE in place. Run it only on a scratch copy.
 - GCC 16 check (container), on a scratch copy so build output stays out of the repo: `rm -rf /tmp/gcc16 && cp -a /root/basilisk68k/src /tmp/gcc16`, then `docker run --rm -v /tmp/gcc16:/src -v /opt/sdl3:/opt/sdl3 -w /src/Unix gcc:16.2.0 bash -c 'ln -sf "$(command -v g++)" /usr/local/bin/g++-14; make clean; make -k -j2'`. The symlink is needed because this tree was configured with `CXX=g++-14`. Start the Docker daemon first if `docker info` fails.
@@ -76,7 +77,7 @@ These come from the user's instructions. Follow them in every session.
 - Boot with audio off:
   `runuser -u macemutest -- env DISPLAY=:99 HOME=/home/macemutest/bii-home XDG_RUNTIME_DIR=/tmp/runtime-macemutest /root/basilisk68k/src/Unix/BasiliskII --config <prefs>`
 - The prefs file must be readable by `macemutest`, so put it in `/tmp`. The System 7 test prefs: `rom /home/macemutest/roms/IICI.ROM`, `disk /home/macemutest/bii-hdd/system7-test.img`, `ramsize 67108864`, `cpu 4`, `fpu true`, `ignoresegv true`, `nogui true`, `nocdrom true`, `nosound true`. With `fpu false`, the IIci ROM prints "This ROM seems to require an FPU". The old binary does the same.
-- `--nogui` is headless on its own. An optional `true` or `false` after it is consumed (`src/Unix/main_unix.cpp:382-397`). Without `--nogui`, the GTK prefs window blocks a headless run.
+- `--nogui` is headless on its own. An optional `true` or `false` after it is consumed (`src/Unix/main_unix.cpp:382-397`). Without `--nogui`, the settings window blocks a headless run.
 - TUN/TAP needs `CAP_NET_ADMIN`. Create `/dev/net/tun` (char 10:200, mode 666), then run with `setpriv --reuid=1001 --regid=1001 --clear-groups --inh-caps +net_admin --ambient-caps +net_admin -- <command>`. Without the capability, a blocking "Cannot attach to Ethernet card" dialog appears.
 - Screenshot: `import -window root -display :99 <file>`.
 - ROMs are in `/home/macemutest/roms/`: `IICI.ROM`, `Q900.ROM`, `mac_oldworld_rom4mb.rom`, `newworld86.rom`. HDD images are in `/home/macemutest/bii-hdd/`.
@@ -88,7 +89,7 @@ These come from the user's instructions. Follow them in every session.
 
 - `origin` is `nerdistmonk/basilisk68k`. basilisk68k is a separate project from `kanjitalk755/macemu`, and there is no upstream sync.
 - Use `git log --all` without a path filter. Path-filtered logs miss the history from before the flatten (`f53a9e6a`).
-- `g_resource.cpp` is generated by a rule in `src/Unix/Makefile.in:256`. It is not tracked. Do not edit it.
+- `src/imgui/` is vendored Dear ImGui v1.93.1, unmodified apart from the added `imconfig.h` and `LICENSE`. Do not edit it. Replace it by re-vendoring a release.
 - The Makefiles do not track header dependencies. Run `make clean` after header edits.
 - The standalone GUI uses the `.guio` pattern rule (`src/Unix/Makefile.in:172`) over `GUI_SRCS` (`src/Unix/Makefile.in:45`).
 - Line endings: `src/Unix/tinyxml2.cpp` is CRLF. `src/Unix/tinyxml2.h` is ASCII.

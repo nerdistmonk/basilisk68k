@@ -39,18 +39,6 @@
 # include <sys/mman.h>
 #endif
 
-#ifdef ENABLE_GTK
-# include <gtk/gtk.h>
-# include <gdk/gdk.h>
-# if GTK_CHECK_VERSION(3, 14, 0)
-#  define ENABLE_GTK3
-# endif
-# if GTK_CHECK_VERSION(3, 22, 0)
-#  define ENABLE_GTK_3_22
-#  include "color_scheme.h"
-# endif
-#endif
-
 #include <string>
 using std::string;
 
@@ -304,40 +292,8 @@ static void usage(const char *prg_name, int status)
 	exit(status);
 }
 
-#ifdef ENABLE_GTK
-GtkWindow *win;
-
-static void gui_startup (void)
-{
-#ifdef ENABLE_GTK_3_22
-	color_scheme_set(APP_PREFERS_LIGHT);
-#endif
-	if (use_gui && !PrefsEditor())
-		QuitEmulator();
-#ifdef ENABLE_GTK_3_22
-	else
-		color_scheme_disconnect();
-#endif
-}
-
-#ifdef ENABLE_GTK3
-static void gui_activate (GtkApplication *app)
-{
-	g_assert (GTK_IS_APPLICATION (app));
-	win = gtk_application_get_active_window (app);
-	/* Ask the window manager/compositor to present the window. */
-	if (win != NULL)
-		gtk_window_present (win);
-}
-#endif
-#endif
-
 int main(int argc, char **argv)
 {
-#ifdef ENABLE_GTK3
-	GtkApplication *app = NULL;
-	int ret;
-#endif
 	const char *vmdir = NULL;
 	char str[256];
 
@@ -461,29 +417,8 @@ int main(int argc, char **argv)
 	// Init system routines
 	SysInit();
 
-#ifdef ENABLE_GTK3
-	if (!gui_connection) {
-		// Init GTK
-		app = gtk_application_new (GetString(STR_APP_ID), G_APPLICATION_DEFAULT_FLAGS);
-		g_set_prgname (GetString(STR_APP_DISPLAY_NAME));
-		g_signal_connect (app, "activate", G_CALLBACK (gui_activate), NULL);
-		g_signal_connect (app, "startup", G_CALLBACK (gui_startup), NULL);
-		g_application_register (G_APPLICATION (app), NULL, NULL);
-		ret = g_application_run (G_APPLICATION (app), argc, argv);
-	}
-#elif defined(ENABLE_GTK)
-	if (!gui_connection) {
-		// Init GTK
-		gtk_set_locale();
-		gtk_init(&argc, &argv);
-		gui_startup();
-	}
-#endif
-
-#ifdef ENABLE_IMGUI_GUI
 	if (!gui_connection && use_gui && !PrefsEditor())
 		QuitEmulator();
-#endif
 
 	// Install the handler for SIGSEGV
 	if (!sigsegv_install_handler(sigsegv_handler)) {
@@ -926,35 +861,6 @@ static void *tick_func(void *arg)
 #endif
 
 /*
- *  Display alert
- */
-
-#ifdef ENABLE_GTK
-static GCallback dl_destroyed(GtkWidget *dialog)
-{
-	gtk_widget_destroy(dialog);
-	gtk_main_quit();
-	return NULL;
-}
-
-void display_alert(int title_id, int prefix_id, int button_id, const char *text)
-{
-	GtkWidget *dialog = gtk_message_dialog_new(NULL,
-	                                           GTK_DIALOG_MODAL,
-	                                           GTK_MESSAGE_WARNING,
-	                                           GTK_BUTTONS_NONE,
-	                                           GetString(title_id), NULL);
-	gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog), "%s", text);
-	gtk_dialog_add_button(GTK_DIALOG(dialog), GetString(button_id), GTK_RESPONSE_CLOSE);
-	g_signal_connect(dialog, "response", G_CALLBACK(dl_destroyed), NULL);
-	gtk_widget_show(dialog);
-
-	gtk_main();
-}
-#endif
-
-
-/*
  *  Display error alert
  */
 
@@ -965,13 +871,11 @@ void ErrorAlert(const char *text)
 			rpc_method_wait_for_reply(gui_connection, RPC_TYPE_INVALID) == RPC_ERROR_NO_ERROR)
 			return;
 	}
-#if defined(ENABLE_GTK) || defined(ENABLE_IMGUI_GUI)
 	if (use_gui) {
 		VideoQuitFullScreen();
 		display_alert(STR_ERROR_ALERT_TITLE, STR_GUI_ERROR_PREFIX, STR_QUIT_BUTTON, text);
 		return;
 	}
-#endif
 	printf(GetString(STR_SHELL_ERROR_PREFIX), text);
 }
 
@@ -987,11 +891,7 @@ void WarningAlert(const char *text)
 			rpc_method_wait_for_reply(gui_connection, RPC_TYPE_INVALID) == RPC_ERROR_NO_ERROR)
 			return;
 	}
-#if defined(ENABLE_GTK) || defined(ENABLE_IMGUI_GUI)
 	display_alert(STR_WARNING_ALERT_TITLE, STR_GUI_WARNING_PREFIX, STR_OK_BUTTON, text);
-#else
-	printf(GetString(STR_SHELL_WARNING_PREFIX), text);
-#endif
 }
 
 

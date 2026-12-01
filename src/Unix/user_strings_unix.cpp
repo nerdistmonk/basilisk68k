@@ -51,15 +51,6 @@ user_string_def platform_strings[] = {
 	{STR_AUDIO_FORMAT_WARN, "Audio hardware doesn't seem to support necessary format. Audio output will be disabled."},
 	{STR_KEYCODE_FILE_WARN, "Cannot open keycode translation file %s (%s)."},
 
-	{STR_PREFS_MENU_FILE_GTK, "/_File"},
-	{STR_PREFS_ITEM_START_GTK, "/File/_Start Basilisk II"},
-	{STR_PREFS_ITEM_SAVE_GTK, "/File/Save _Preferences"},
-	{STR_PREFS_ITEM_ZAP_PRAM_GTK, "/File/_Zap PRAM File"},
-	{STR_PREFS_ITEM_SEPL_GTK, "/File/sepl"},
-	{STR_PREFS_ITEM_QUIT_GTK, "/File/_Quit Basilisk II"},
-	{STR_HELP_MENU_GTK, "/_Help"},
-	{STR_HELP_ITEM_ABOUT_GTK, "/Help/_About Basilisk II"},
-
 	{STR_DSPDEVICE_FILE_CTRL, "Audio Output Device"},
 	{STR_MIXERDEVICE_FILE_CTRL, "Audio Mixer Device"},
 
