@@ -40,11 +40,16 @@ prefs_desc platform_prefs_items[] = {
 
 
 // Standard file names and paths
-static const char PREFS_FILE_NAME[] = "/.basilisk_ii_prefs";
+static const char PREFS_FILE_NAME[] = "/.basilisk68k_prefs";
 static const char XDG_PREFS_FILE_NAME[] = "/prefs";
-static const char XPRAM_FILE_NAME[] = "/.basilisk_ii_xpram";
+static const char XPRAM_FILE_NAME[] = "/.basilisk68k_xpram";
 static const char XDG_XPRAM_FILE_NAME[] = "/xpram";
-static const char XDG_CONFIG_SUBDIR[] = "/BasiliskII";
+static const char XDG_CONFIG_SUBDIR[] = "/basilisk68k";
+
+// Names used before the rename to basilisk68k
+static const char LEGACY_PREFS_FILE_NAME[] = "/.basilisk_ii_prefs";
+static const char LEGACY_XPRAM_FILE_NAME[] = "/.basilisk_ii_xpram";
+static const char LEGACY_XDG_CONFIG_SUBDIR[] = "/BasiliskII";
 
 // Prefs file name and path
 string UserPrefsPath;
@@ -53,13 +58,13 @@ static string xdg_config_dir;
 static string prefs_name;
 extern string xpram_name;
 
-static string get_xdg_config_dir(void)
+static string get_xdg_config_dir(const char *subdir)
 {
 	char *env;
 	if (env = getenv("XDG_CONFIG_HOME"))
-		return string(env) + XDG_CONFIG_SUBDIR;
+		return string(env) + subdir;
 	if (env = getenv("HOME"))
-		return string(env) + "/.config" + XDG_CONFIG_SUBDIR;
+		return string(env) + "/.config" + subdir;
 	return "";
 }
 
@@ -79,6 +84,37 @@ static string get_dir(string *path)
 	if (pos == std::string::npos)
 		return "."; // file is in current folder
 	return path->substr(0, pos);
+}
+
+/*
+ *  Copy a file written by an earlier version to its new name, if the new file
+ *  does not exist yet. The old file is left in place.
+ */
+static void copy_legacy_file(const string& legacy_path, const string& path)
+{
+	struct stat info;
+	if (stat(path.c_str(), &info) == 0 || stat(legacy_path.c_str(), &info) != 0)
+		return;
+	FILE *in = fopen(legacy_path.c_str(), "rb");
+	if (in == NULL)
+		return;
+	string dir = path;
+	mkdir(get_dir(&dir).c_str(), 0700); // The new directory may not exist yet
+	FILE *out = fopen(path.c_str(), "wb");
+	if (out == NULL)
+	{
+		fprintf(stderr, "WARNING: Unable to copy %s to %s (%s)\n",
+		        legacy_path.c_str(), path.c_str(), strerror(errno));
+		fclose(in);
+		return;
+	}
+	char buf[4096];
+	size_t n;
+	while ((n = fread(buf, 1, sizeof buf, in)) > 0)
+		fwrite(buf, 1, n, out);
+	fclose(out);
+	fclose(in);
+	printf("Copied %s to %s\n", legacy_path.c_str(), path.c_str());
 }
 
 static void exit_if_dir(const string& path)
@@ -116,20 +152,24 @@ static bool load_prefs_file(const string& path, bool exit_on_failure)
 
 /*
  *  Look for prefs file in the following locations (in order of priority):
- *  1. From vmdir/.basilisk_ii_prefs if a vmdir has been specified
+ *  1. From vmdir/prefs if a vmdir has been specified
  *  2. From path specified with --config command line
- *  3. From $HOME/.basilisk_ii_prefs if it exists
- *  4. From $XDG_CONFIG_HOME/BasiliskII/prefs if it exists
- *  5. Create a new prefs file at $XDG_CONFIG_HOME/BasiliskII/prefs
+ *  3. From $HOME/.basilisk68k_prefs if it exists
+ *  4. From $XDG_CONFIG_HOME/basilisk68k/prefs if it exists
+ *  5. Create a new prefs file at $XDG_CONFIG_HOME/basilisk68k/prefs
  *  If $XDG_CONFIG_HOME doesn't exist, $HOME/.config is used instead,
  *  in accordance with XDG Base Directory Specification:
  *  https://specifications.freedesktop.org/basedir-spec/basedir-spec-latest.html
+ *  For options 2, 3 and 4, a missing new file is first copied from the file
+ *  of the same kind that earlier versions used (.basilisk_ii_prefs,
+ *  .basilisk_ii_xpram, $XDG_CONFIG_HOME/BasiliskII/).
  */
 
 void LoadPrefs(const char* vmdir)
 {
 	home_dir = get_home_dir();
-	xdg_config_dir = get_xdg_config_dir();
+	xdg_config_dir = get_xdg_config_dir(XDG_CONFIG_SUBDIR);
+	string legacy_xdg_config_dir = get_xdg_config_dir(LEGACY_XDG_CONFIG_SUBDIR);
 
 	// vmdir was specified on the command line
 	if (vmdir)
@@ -145,15 +185,18 @@ void LoadPrefs(const char* vmdir)
 	{
 		prefs_name = UserPrefsPath;
 		xpram_name = get_dir(&prefs_name) + XPRAM_FILE_NAME;
+		copy_legacy_file(get_dir(&prefs_name) + LEGACY_XPRAM_FILE_NAME, xpram_name);
 		if (load_prefs_file(prefs_name, true))
 			return;
 	}
 
-	// Load .basilisk_ii_prefs from $HOME if it exists
+	// Load .basilisk68k_prefs from $HOME if it exists, copying the old .basilisk_ii_* files first
 	if (!home_dir.empty())
 	{
 		prefs_name = home_dir + PREFS_FILE_NAME;
 		xpram_name = home_dir + XPRAM_FILE_NAME;
+		copy_legacy_file(home_dir + LEGACY_PREFS_FILE_NAME, prefs_name);
+		copy_legacy_file(home_dir + LEGACY_XPRAM_FILE_NAME, xpram_name);
 		if (load_prefs_file(prefs_name, false))
 			return;
 	}
@@ -163,6 +206,8 @@ void LoadPrefs(const char* vmdir)
 	{
 		prefs_name = xdg_config_dir + XDG_PREFS_FILE_NAME;
 		xpram_name = xdg_config_dir + XDG_XPRAM_FILE_NAME;
+		copy_legacy_file(legacy_xdg_config_dir + XDG_PREFS_FILE_NAME, prefs_name);
+		copy_legacy_file(legacy_xdg_config_dir + XDG_XPRAM_FILE_NAME, xpram_name);
 		if (load_prefs_file(prefs_name, false))
 			return;
 	}

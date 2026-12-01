@@ -2,7 +2,7 @@
 
 This file lists open items only. Finished work is in `completed.md`.
 
-BasiliskII (68k) is the only emulator in this repo. It is Linux x86_64 only, built with GCC and CMake, and uses SDL3 and Dear ImGui (vendored in `src/imgui`).
+Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, built with GCC and CMake, and uses SDL3 and Dear ImGui (vendored in `src/imgui`).
 
 ## Status
 
@@ -25,7 +25,7 @@ None.
 
 ## Open verification
 
-- The standalone `BasiliskIIGUI` ignores `--config`. Only `main_unix` sets `UserPrefsPath` (`src/Unix/prefs_unix.cpp:144`), so the standalone reads `$HOME/.basilisk_ii_prefs`. This predates step 8.
+- The standalone `basilisk68kGUI` ignores `--config`. Only `main_unix` sets `UserPrefsPath` (`src/Unix/prefs_unix.cpp:184`), so the standalone reads `$HOME/.basilisk68k_prefs`. This predates step 8.
 - `--enable-vosf` (`-DENABLE_VOSF=ON` in CMake) has been run only with the CMake build. It compiles with 0 warnings and boots System 7 to the desktop under Xvfb with no fallback message. The autotools build is removed, so there is no comparison left. It stays an opt-in.
 - Word accessors (`005c681f`) have no runtime boot check. They were checked with 4M equivalence cases, a host clean rebuild, the `gcc:16.2.0` container build and a headless `--nogui` run.
 - The `gcc:16.2.0` container build passes with the CMake build (0 warnings, 0 errors, standalone GUI on). It predates the x86 FPU removal (`251e87bc`), which was built with g++-14 only. The user's GCC 16.2.1 has not been tested.
@@ -61,7 +61,7 @@ These come from the user's instructions. Follow them in every session.
 - Confirm each bug at runtime (ASan/UBSan or gdb) before changing code.
 - Commit and push only on explicit instruction. Use `git -c user.name=nerdistmonk -c user.email=5949983+nerdistmonk@users.noreply.github.com`. Add the trailer `Co-authored-by: copilot-swe-agent[bot] <198982749+Copilot@users.noreply.github.com>`.
 - Close background processes cleanly. Stop emulators by literal PID. Do not use `pkill`, `killall` or `kill $VAR`.
-- Run BasiliskII as `macemutest`, not root.
+- Run basilisk68k as `macemutest`, not root.
 - The decisions recorded in `completed.md` are the user's. Do not reverse them without asking.
 
 ## Environment
@@ -75,7 +75,7 @@ These come from the user's instructions. Follow them in every session.
 - Run as `macemutest`. The SCHED_FIFO tick thread fails as root, and `chrt -f` is refused even as root in this sandbox.
 - Start Xvfb on `:99` before any run. A killed emulator makes the next boot print "may not have been shut down properly". That is expected.
 - Boot with audio off:
-  `runuser -u macemutest -- env DISPLAY=:99 HOME=/home/macemutest/bii-home XDG_RUNTIME_DIR=/tmp/runtime-macemutest /home/macemutest/bii-cmake/BasiliskII --config <prefs>`. Copy the build output there first. `macemutest` cannot read `/root`.
+  `runuser -u macemutest -- env DISPLAY=:99 HOME=/home/macemutest/bii-home XDG_RUNTIME_DIR=/tmp/runtime-macemutest /home/macemutest/bii-cmake/basilisk68k --config <prefs>`. Copy the build output there first. `macemutest` cannot read `/root`.
 - The prefs file must be readable by `macemutest`, so put it in `/tmp`. The System 7 test prefs: `rom /home/macemutest/roms/IICI.ROM`, `disk /home/macemutest/bii-hdd/system7-test.img`, `ramsize 67108864`, `cpu 4`, `fpu true`, `ignoresegv true`, `nogui true`, `nocdrom true`, `nosound true`. With `fpu false`, the IIci ROM prints "This ROM seems to require an FPU". The old binary does the same.
 - `--nogui` is headless on its own. An optional `true` or `false` after it is consumed (`src/Unix/main_unix.cpp:338-350`). Without `--nogui`, the settings window blocks a headless run.
 - TUN/TAP needs `CAP_NET_ADMIN`. Create `/dev/net/tun` (char 10:200, mode 666), then run with `setpriv --reuid=1001 --regid=1001 --clear-groups --inh-caps +net_admin --ambient-caps +net_admin -- <command>`. Without the capability, a blocking "Cannot attach to Ethernet card" dialog appears.
@@ -91,6 +91,6 @@ These come from the user's instructions. Follow them in every session.
 - Use `git log --all` without a path filter. Path-filtered logs miss the history from before the flatten (`f53a9e6a`).
 - `src/imgui/` is vendored Dear ImGui v1.93.1, unmodified apart from the added `imconfig.h` and `LICENSE`. Do not edit it. Replace it by re-vendoring a release.
 - CMake tracks header dependencies, so header edits rebuild the objects that use them.
-- The standalone GUI sources are compiled with `STANDALONE_GUI` for `BasiliskIIGUI` (`BII_GUI_SOURCES` in `src/Unix/CMakeLists.txt`).
+- The standalone GUI sources are compiled with `STANDALONE_GUI` for `basilisk68kGUI` (`BII_GUI_SOURCES` in `src/Unix/CMakeLists.txt`).
 - Line endings: `src/Unix/tinyxml2.cpp` is CRLF. `src/Unix/tinyxml2.h` is ASCII.
 - Lesson: an `#ifdef SHEEPSHAVER` block can sit next to a 68k definition. Removing the block removed the `VIDEO_DEPTH_*` enum in `src/CrossPlatform/video_blit.h`, and it was restored. Check each removed block against `git show <commit>:<file>`.

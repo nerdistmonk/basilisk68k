@@ -18,11 +18,11 @@
 - SDL3 3.0 or newer, found through pkg-config. Set `PKG_CONFIG_PATH` if SDL3 is installed outside the default paths.
 
 ## Build Instructions
-- From the repository root, run `cmake -S src/Unix -B build` and then `cmake --build build -j$(nproc)`. The emulator is `build/BasiliskII`.
-- `./build_release` does a clean Release build in `build/release/`, with the emulator at `build/release/BasiliskII`.
-- `./build_debug` does a clean unoptimised debug build (`-O0 -g`) in `build/debug/`, with the emulator at `build/debug/BasiliskII`.
+- From the repository root, run `cmake -S src/Unix -B build` and then `cmake --build build -j$(nproc)`. The emulator is `build/basilisk68k`.
+- `./build_release` does a clean Release build in `build/release/`, with the emulator at `build/release/basilisk68k`.
+- `./build_debug` does a clean unoptimised debug build (`-O0 -g`) in `build/debug/`, with the emulator at `build/debug/basilisk68k`.
 - Options are set with `-D`, for example `-DENABLE_STANDALONE_GUI=ON`:
-  - `ENABLE_STANDALONE_GUI` (OFF): also build `BasiliskIIGUI`, the settings window on its own.
+  - `ENABLE_STANDALONE_GUI` (OFF): also build `basilisk68kGUI`, the settings window on its own.
   - `ENABLE_JIT_COMPILER` (ON), `ENABLE_VOSF` (OFF), `WITH_BINCUE` (OFF).
   - `FPE` (auto): `auto`, `ieee` or `uae`. The JIT always uses `ieee`.
   - `ADDRESSING` (fastest): `fastest`, `real`, `direct` or `banks`. The JIT needs direct addressing.

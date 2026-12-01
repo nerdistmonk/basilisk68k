@@ -77,7 +77,7 @@ static int display_type = DISPLAY_WINDOW;			// See enum above
 
 // Constants
 const char KEYCODE_FILE_NAME[] = DATADIR "/keycodes";
-const char KEYCODE_FILE_NAME2[] = DATADIR "/BasiliskII_keycodes";
+const char KEYCODE_FILE_NAME2[] = DATADIR "/basilisk68k_keycodes";
 
 
 // Global variables

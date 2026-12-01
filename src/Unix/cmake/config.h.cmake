@@ -1,12 +1,12 @@
 /* config.h for the CMake build. Generated from cmake/config.h.cmake by src/Unix/CMakeLists.txt. */
 
-#define PACKAGE_NAME "Basilisk II"
-#define PACKAGE_TARNAME "BasiliskII"
+#define PACKAGE_NAME "Basilisk68k"
+#define PACKAGE_TARNAME "basilisk68k"
 #define PACKAGE_VERSION "@PROJECT_VERSION@"
-#define PACKAGE_STRING "Basilisk II @PROJECT_VERSION@"
+#define PACKAGE_STRING "Basilisk68k @PROJECT_VERSION@"
 #define PACKAGE_BUGREPORT "Christian.Bauer@uni-mainz.de"
 #define PACKAGE_URL ""
-#define PACKAGE "Basilisk II"
+#define PACKAGE "Basilisk68k"
 #define VERSION "@PROJECT_VERSION@"
 
 #define USE_SDL 1

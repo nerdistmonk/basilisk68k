@@ -11,10 +11,10 @@
  * called by a name other than "ssh" or "Secure Shell".
  */
 
-#if 0 /* not in BasiliskII */
+#if 0 /* not in basilisk68k */
 #include "includes.h"
 RCSID("$OpenBSD: sshpty.c,v 1.4 2001/12/19 07:18:56 deraadt Exp $");
-#else /* not in BasiliskII */
+#else /* not in basilisk68k */
 /* Selections from openssh's "includes.h" */
 #include "config.h"
 
@@ -58,21 +58,21 @@ RCSID("$OpenBSD: sshpty.c,v 1.4 2001/12/19 07:18:56 deraadt Exp $");
 
 #define debug(x) ;
 
-#endif /* not in BasiliskII */
+#endif /* not in basilisk68k */
 
 #ifdef HAVE_UTIL_H
 # include <util.h>
 #endif /* HAVE_UTIL_H */
 
 #include "sshpty.h"
-#if 0 /* not in BasiliskII */
+#if 0 /* not in basilisk68k */
 #include "log.h"
 #include "misc.h"
-#else /* stubs for BasiliskII */
+#else /* stubs for basilisk68k */
 #define log printf
 #define error printf
 #define fatal(x) do { printf("Fatal error: %s", x); return 0; } while(0)
-#endif /* not in BasiliskII */
+#endif /* not in basilisk68k */
 
 #define mysignal signal
 #include <signal.h>
@@ -184,7 +184,7 @@ pty_make_controlling_tty(int *ttyfd, const char *ttyname)
 	}
 }
 
-#if 0 /* not in BasiliskII */
+#if 0 /* not in basilisk68k */
 /* Changes the window size associated with the pty. */
 
 void
@@ -252,4 +252,4 @@ pty_setowner(struct passwd *pw, const char *ttyname)
 		}
 	}
 }
-#endif /* not in BasiliskII */
+#endif /* not in basilisk68k */

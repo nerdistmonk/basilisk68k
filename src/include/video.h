@@ -29,7 +29,7 @@ using std::vector;
 
 
 /*
-   Some of the terminology here is completely frelled. In Basilisk II, a
+   Some of the terminology here is completely frelled. In Basilisk68k, a
    "video mode" refers to a combination of resolution and color depth, and
    this information is stored in a video_mode structure. In Apple
    documentation, a "mode" historically refers to the color depth only
@@ -40,7 +40,7 @@ using std::vector;
    numbers starting from 0x80 but refrerring to the resolution and/or video
    timing of the display (it's possible to have two modes with the same
    dimension but different refresh rates). We call this a "resolution ID". 
-   The combination of "Apple mode" and "ID" corresponds to a Basilisk II
+   The combination of "Apple mode" and "ID" corresponds to a Basilisk68k
    "video mode". To make the confusion worse, the video driver control call
    that sets the color depth is called "SetMode" while the one that sets
    both depth and resolution is "SwitchMode"...

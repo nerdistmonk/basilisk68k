@@ -701,7 +701,7 @@ static void draw_jit_pane(void)
 static void open_about(void)
 {
 	std::string version = std::to_string(VERSION_MAJOR) + "." + std::to_string(VERSION_MINOR);
-	imgui_modal_open("About Basilisk II", [version]() {
+	imgui_modal_open("About Basilisk68k", [version]() {
 		ImGui::Text("Version %s", version.c_str());
 		ImGui::Spacing();
 		ImGui::TextUnformatted(sysinfo);
@@ -774,7 +774,7 @@ static void draw_menu_bar(void)
 {
 	if (ImGui::BeginMenuBar()) {
 		if (ImGui::BeginMenu("File")) {
-			if (ImGui::MenuItem("Start Basilisk II", "Ctrl+S"))
+			if (ImGui::MenuItem("Start Basilisk68k", "Ctrl+S"))
 				start_emulator();
 			if (ImGui::MenuItem("Save Settings")) {
 				save_volumes();
@@ -792,7 +792,7 @@ static void draw_menu_bar(void)
 				open_shortcuts();
 			if (ImGui::MenuItem("Help"))
 				SDL_OpenURL(HELP_URL);
-			if (ImGui::MenuItem("About Basilisk II"))
+			if (ImGui::MenuItem("About Basilisk68k"))
 				open_about();
 			ImGui::EndMenu();
 		}
@@ -1185,22 +1185,22 @@ int main(int argc, char *argv[])
 			return 1;
 		}
 
-		// Run the BasiliskII executable from the same directory as the GUI
+		// Run the basilisk68k executable from the same directory as the GUI
 		char *p;
 		strcpy(g_app_path, argv[0]);
 		p = strrchr(g_app_path, '/');
 		p = p ? p + 1 : g_app_path;
-		strcpy(p, "BasiliskII");
+		strcpy(p, "basilisk68k");
 
 		char gui_connection_path[256];
-		snprintf(gui_connection_path, sizeof gui_connection_path, "/org/BasiliskII/GUI/%d", getpid());
+		snprintf(gui_connection_path, sizeof gui_connection_path, "/org/basilisk68k/GUI/%d", getpid());
 		int pid = fork();
 		if (pid == 0) {
 			execlp(g_app_path, g_app_path, "--gui-connection", gui_connection_path, (char *)NULL);
 			_exit(-errno);
 		}
 
-		// Establish a connection to Basilisk II
+		// Establish a connection to Basilisk68k
 		if ((g_gui_connection = rpc_init_server(gui_connection_path)) == NULL) {
 			printf("ERROR: failed to initialize GUI-side RPC server connection\n");
 			return 1;

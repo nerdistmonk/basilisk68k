@@ -1,9 +1,9 @@
 #!/bin/bash
 ###########################################################################
-# Configuration of the tunN devices for usage with Basilisk II.
+# Configuration of the tunN devices for usage with Basilisk68k.
 # (derived MOL tunconfig script)
 #
-# This script should be named /usr/share/BasiliskII/tunconfig (unless
+# This script should be named /usr/share/basilisk68k/tunconfig (unless
 # the default name has been changed with the 'etherconfig' keyword).
 #
 #       Usage:          tunconfig iface up|down

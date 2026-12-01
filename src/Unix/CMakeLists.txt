@@ -1,4 +1,4 @@
-# Basilisk II (68k) build for Linux with GCC and SDL3.
+# basilisk68k (68k Macintosh emulator) build for Linux with GCC and SDL3.
 #
 # Replaces configure.ac and Makefile.in. It keeps the autotools options
 # (ENABLE_*, WITH_*, FPE, ADDRESSING), the same runtime probes and the same
@@ -7,7 +7,7 @@
 # Set PKG_CONFIG_PATH if SDL3 is not in the default pkg-config path.
 
 cmake_minimum_required(VERSION 3.16)
-project(BasiliskII VERSION 1.0 LANGUAGES C CXX)
+project(basilisk68k VERSION 1.0 LANGUAGES C CXX)
 
 if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
   message(FATAL_ERROR "Linux is the only supported platform (CMAKE_SYSTEM_NAME is ${CMAKE_SYSTEM_NAME}).")
@@ -24,7 +24,7 @@ foreach(lang C CXX)
   endif()
 endforeach()
 
-option(ENABLE_STANDALONE_GUI "Build BasiliskIIGUI, a standalone settings window" OFF)
+option(ENABLE_STANDALONE_GUI "Build basilisk68kGUI, a standalone settings window" OFF)
 option(ENABLE_VOSF "Enable video on SEGV signals" OFF)
 option(ENABLE_JIT_COMPILER "Enable the JIT compiler" ON)
 option(WITH_BINCUE "Allow CD-ROM images in bin/cue mode" OFF)
@@ -54,7 +54,7 @@ pkg_check_modules(SDL3 REQUIRED IMPORTED_TARGET sdl3>=3.0)
 find_package(Threads REQUIRED)
 
 get_filename_component(BII_SRC "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
-set(BII_DATADIR "${CMAKE_INSTALL_FULL_DATADIR}/BasiliskII")
+set(BII_DATADIR "${CMAKE_INSTALL_FULL_DATADIR}/basilisk68k")
 
 # Maps a name such as sys/mman.h or sqrtl to its config macro (HAVE_SYS_MMAN_H, HAVE_SQRTL).
 function(bii_have_macro name out)
@@ -554,25 +554,25 @@ if(WANT_JIT)
   list(APPEND BII_CPU_OBJECT_LIBS bii_cpustbl_nf)
 endif()
 
-add_executable(BasiliskII ${BII_MAIN_SOURCES})
-target_link_libraries(BasiliskII PRIVATE ${BII_CPU_OBJECT_LIBS} ${BII_LINK_LIBS})
+add_executable(basilisk68k ${BII_MAIN_SOURCES})
+target_link_libraries(basilisk68k PRIVATE ${BII_CPU_OBJECT_LIBS} ${BII_LINK_LIBS})
 if(CAN_SLIRP)
-  target_link_libraries(BasiliskII PRIVATE bii_slirp)
+  target_link_libraries(basilisk68k PRIVATE bii_slirp)
 endif()
 
 if(ENABLE_STANDALONE_GUI)
-  add_executable(BasiliskIIGUI ${BII_GUI_SOURCES})
-  target_compile_definitions(BasiliskIIGUI PRIVATE STANDALONE_GUI)
-  target_link_libraries(BasiliskIIGUI PRIVATE ${BII_LINK_LIBS})
+  add_executable(basilisk68kGUI ${BII_GUI_SOURCES})
+  target_compile_definitions(basilisk68kGUI PRIVATE STANDALONE_GUI)
+  target_link_libraries(basilisk68kGUI PRIVATE ${BII_LINK_LIBS})
 endif()
 
 # Install and uninstall (make install and make uninstall in configure's Makefile).
-install(TARGETS BasiliskII RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(TARGETS basilisk68k RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 if(ENABLE_STANDALONE_GUI)
-  install(TARGETS BasiliskIIGUI RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+  install(TARGETS basilisk68kGUI RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 endif()
-install(FILES BasiliskII.1 DESTINATION ${CMAKE_INSTALL_MANDIR}/man1)
-install(FILES ../SDL/keycodes tunconfig DESTINATION ${CMAKE_INSTALL_DATADIR}/BasiliskII)
+install(FILES basilisk68k.1 DESTINATION ${CMAKE_INSTALL_MANDIR}/man1)
+install(FILES ../SDL/keycodes tunconfig DESTINATION ${CMAKE_INSTALL_DATADIR}/basilisk68k)
 
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/cmake/cmake_uninstall.cmake.in"
   "${CMAKE_CURRENT_BINARY_DIR}/cmake_uninstall.cmake" @ONLY)

@@ -184,6 +184,16 @@ These are the user's decisions. Do not reverse them without asking.
 - `61865f96`: `README` prefs lookup order, tunconfig path, ROM read from the current directory, and frameskip default 6. `INSTALL` gets the `./autogen.sh` note and the `PKG_CONFIG_PATH` note. The man page gets `--config`, `--gdb-port`, the ethernet line and the FILES entries. The CMake port replaces the `autogen.sh` steps in `readme.md`.
 
 
+### Rebrand to basilisk68k
+
+The product is now Basilisk68k. Upstream copyright lines, licence text, `credits.md`, the man page's upstream homepage and author, and the `rom_patches.cpp` provenance comment are unchanged. The unbuilt `src/SDL/` and `src/dummy/` prefs and XPRAM files are unchanged too. The user chose each of these options:
+
+- **Binary names.** `basilisk68k` and `basilisk68kGUI` (`ENABLE_STANDALONE_GUI`). The install paths follow: `/usr/share/basilisk68k/` and `basilisk68k.1`. The GUI execs `basilisk68k` and connects on `/org/basilisk68k/GUI/<pid>`.
+- **Settings and PRAM.** New names are `~/.basilisk68k_prefs`, `~/.basilisk68k_xpram` and `$XDG_CONFIG_HOME/basilisk68k/`. The user chose "read the old one if the new file is missing". `LoadPrefs` copies each old file to its new name, one file at a time, and leaves the old file as it was. The alternatives were a rename with no fallback, which drops settings and PRAM, and keeping the old names.
+- **Guest-visible names.** Only display text changed: "Basilisk68k Slot ROM" and "Basilisk68k Ethernet Network Driver", which are the same byte length. Device identifiers are unchanged (`Network_Ethernet_Apple_BasiliskII`, `.Display_Video_Apple_Basilisk`, part number "BasiliskII"), so the guest's device names stay the same.
+- **About website.** `https://github.com/nerdistmonk/basilisk68k`.
+- **Verified (not committed).** `./build_release` and a `-DENABLE_STANDALONE_GUI=ON` build both give 0 warnings. As `macemutest` under Xvfb, `basilisk68k` boots System 7 to the desktop (screenshot checked). Legacy `.basilisk_ii_*` and `BasiliskII/` files are copied to the new names and left unchanged. A second start uses the new files without copying. A fresh HOME creates `~/.config/basilisk68k/prefs`. `basilisk68kGUI` opens "Basilisk68k Settings", and Start spawns `basilisk68k --gui-connection /org/basilisk68k/GUI/<pid>`, which connects. `DESTDIR` install puts `bin/basilisk68k`, `bin/basilisk68kGUI`, `man1/basilisk68k.1`, `share/basilisk68k/keycodes` and `tunconfig` in place.
+
 ## Verification log (completed work)
 
 "Runtime" means run under Xvfb as `macemutest`. "Build" means compile-only.

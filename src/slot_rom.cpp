@@ -251,7 +251,7 @@ bool InstallSlotROM(void)
 	boardType = p;						// Literals
 	Word(1); Word(0); Word(0); Word(0);	// Board sResource
 	boardName = p;
-	String("Basilisk II Slot ROM");
+	String("Basilisk68k Slot ROM");
 	vendorID = p;
 	String("Christian Bauer");
 	revLevel = p;
@@ -390,7 +390,7 @@ bool InstallSlotROM(void)
 	Word(0x0111); Word(0x8000);			// Driver version
 	Word(0);
 	PString("1.1.1  ");
-	PString("Basilisk II Ethernet Network Driver");
+	PString("Basilisk68k Ethernet Network Driver");
 	Word(M68K_EMUL_OP_ETHER_OPEN);		// Open()
 	Word(0x4e75);
 	Word(0x70ef);						// Prime()/Status()

@@ -1,5 +1,5 @@
 /*
- *  basilisk_glue.cpp - Glue UAE CPU to Basilisk II CPU engine interface
+ *  basilisk_glue.cpp - Glue UAE CPU to Basilisk68k CPU engine interface
  *
  *  Basilisk II (C) 1997-2008 Christian Bauer
  *

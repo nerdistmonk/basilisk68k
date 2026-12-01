@@ -1,8 +1,8 @@
-.TH BasiliskII 1 "November, 2026"
+.TH basilisk68k 1 "November, 2026"
 .SH NAME
-BasiliskII \- a 68k Macintosh emulator
+basilisk68k \- a 68k Macintosh emulator
 .SH SYNOPSIS
-.B BasiliskII
+.B basilisk68k
 [\-\-config
 .IR file ]
 [\-\-gdb\-port
@@ -11,14 +11,14 @@ BasiliskII \- a 68k Macintosh emulator
 .IR offset ]
 [\-\-rominfo]
 .SH DESCRIPTION
-.B Basilisk II
+.B Basilisk68k
 
 is an Open Source 68k Macintosh emulator. That is, it enables you to
 run 68k MacOS software on you computer, even if you are using a
 different operating system. However, you still need a copy of MacOS
-and a Macintosh ROM image to use Basilisk II.
+and a Macintosh ROM image to use Basilisk68k.
 
-.B Basilisk II
+.B Basilisk68k
 :
 .TP
 - Emulates either a Mac Classic (which runs MacOS 0.x thru 7.5) or a Mac II series machine (which runs MacOS 7.x, 8.0 and 8.1), depending on the ROM being used
@@ -58,28 +58,32 @@ starts a GDB remote stub on 127.0.0.1 at TCP port PORT, for debugging.
 specifies a ROM offset where a breakpoint will be placed (for debugging)
 .TP
 .B \-\-rominfo
-causes Basilisk II to print some information about the ROM being used on
+causes Basilisk68k to print some information about the ROM being used on
 startup (for debugging)
 .TP
 .B \-\-help
 shows a complete list of options
 .SH FILES
 .TP
-.I /usr/share/BasiliskII/keycodes
+.I /usr/share/basilisk68k/keycodes
 SDL scancode to Mac keycode translation table.
 .TP
-.I ~/.basilisk_ii_prefs
+.I ~/.basilisk68k_prefs
 User-specific configuration file, used if it exists.
 .TP
-.I $XDG_CONFIG_HOME/BasiliskII/prefs
-User-specific configuration file, used when ~/.basilisk_ii_prefs does not
+.I $XDG_CONFIG_HOME/basilisk68k/prefs
+User-specific configuration file, used when ~/.basilisk68k_prefs does not
 exist. Created on first run. $XDG_CONFIG_HOME defaults to ~/.config.
 .TP
-.I ~/.basilisk_ii_xpram
-Contents of Mac non-volatile RAM, kept next to ~/.basilisk_ii_prefs.
+.I ~/.basilisk68k_xpram
+Contents of Mac non-volatile RAM, kept next to ~/.basilisk68k_prefs.
 .TP
-.I $XDG_CONFIG_HOME/BasiliskII/xpram
+.I $XDG_CONFIG_HOME/basilisk68k/xpram
 Contents of Mac non-volatile RAM, kept next to the XDG prefs file.
+.TP
+.I ~/.basilisk_ii_prefs, ~/.basilisk_ii_xpram, $XDG_CONFIG_HOME/BasiliskII/
+Files from earlier versions. When a new file above is missing, the old file
+is copied to its new name at startup. The old files are not changed.
 .SH BUGS
 Several. See the included "TODO" file.
 .SH SEE ALSO

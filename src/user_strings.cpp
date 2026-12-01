@@ -22,7 +22,7 @@
  *  NOTES:
  *
  *  This should only be used for user-interface related messages that must be
- *  translated or transcibed for localized versions of Basilisk.
+ *  translated or transcibed for localized versions of Basilisk68k.
  *  It should NOT be used for:
  *   - file names
  *   - names of threads, areas, ports, semaphores, drivers, views and other "invisible" names
@@ -38,17 +38,17 @@
 
 // Common string definitions
 user_string_def common_strings[] = {
-	{STR_ABOUT_TEXT1, "Basilisk II V%d.%d"},
+	{STR_ABOUT_TEXT1, "Basilisk68k V%d.%d"},
 	{STR_ABOUT_TEXT2, "by Christian Bauer et al."},
 	{STR_READING_ROM_FILE, "Reading ROM file...\n"},
 	{STR_SHELL_ERROR_PREFIX, "ERROR: %s\n"},
-	{STR_GUI_ERROR_PREFIX, "Basilisk II error:\n%s"},
-	{STR_ERROR_ALERT_TITLE, "Basilisk II Error"},
+	{STR_GUI_ERROR_PREFIX, "Basilisk68k error:\n%s"},
+	{STR_ERROR_ALERT_TITLE, "Basilisk68k Error"},
 	{STR_SHELL_WARNING_PREFIX, "WARNING: %s\n"},
-	{STR_GUI_WARNING_PREFIX, "Basilisk II warning:\n%s"},
-	{STR_WARNING_ALERT_TITLE, "Basilisk II Warning"},
-	{STR_NOTICE_ALERT_TITLE, "Basilisk II Notice"},
-	{STR_ABOUT_TITLE, "About Basilisk II"},
+	{STR_GUI_WARNING_PREFIX, "Basilisk68k warning:\n%s"},
+	{STR_WARNING_ALERT_TITLE, "Basilisk68k Warning"},
+	{STR_NOTICE_ALERT_TITLE, "Basilisk68k Notice"},
+	{STR_ABOUT_TITLE, "About Basilisk68k"},
 	{STR_OK_BUTTON, "OK"},
 	{STR_START_BUTTON, "Start"},
 	{STR_QUIT_BUTTON, "Quit"},
@@ -58,12 +58,12 @@ user_string_def common_strings[] = {
 	{STR_CREATE_BUTTON, "Create"},
 
 	{STR_NO_MEM_ERR, "Not enough free memory."},
-	{STR_NOT_ENOUGH_MEMORY_ERR, "Your computer does not have enough memory to run Basilisk II."},
+	{STR_NOT_ENOUGH_MEMORY_ERR, "Your computer does not have enough memory to run Basilisk68k."},
 	{STR_NO_RAM_AREA_ERR, "Not enough memory to create RAM area."},
 	{STR_NO_ROM_AREA_ERR, "Not enough memory to create ROM area."},
 	{STR_NO_ROM_FILE_ERR, "Cannot open ROM file: %s"},
 	{STR_ROM_FILE_READ_ERR, "Cannot read ROM file."},
-	{STR_ROM_SIZE_ERR, "Invalid ROM file size. Basilisk II requires a 512K or 1MB MacII ROM."},
+	{STR_ROM_SIZE_ERR, "Invalid ROM file size. Basilisk68k requires a 512K or 1MB MacII ROM."},
 	{STR_UNSUPPORTED_ROM_TYPE_ERR, "Unsupported ROM type."},
 	{STR_OPEN_WINDOW_ERR, "Cannot open Mac window."},
 	{STR_OPEN_SCREEN_ERR, "Cannot open Mac screen."},
@@ -72,15 +72,15 @@ user_string_def common_strings[] = {
 
 	{STR_SMALL_RAM_WARN, "Selected less than 1MB Mac RAM, using 1MB."},
 	{STR_CREATE_VOLUME_WARN, "Cannot create hardfile (%s)."},
-	{STR_VOLUME_IS_MOUNTED_WARN, "The volume '%s' is mounted. Basilisk II will try to unmount it."},
-	{STR_CANNOT_UNMOUNT_WARN, "The volume '%s' could not be unmounted. Basilisk II will not use it."},
+	{STR_VOLUME_IS_MOUNTED_WARN, "The volume '%s' is mounted. Basilisk68k will try to unmount it."},
+	{STR_CANNOT_UNMOUNT_WARN, "The volume '%s' could not be unmounted. Basilisk68k will not use it."},
 
-	{STR_PREFS_TITLE, "Basilisk II Settings"},
+	{STR_PREFS_TITLE, "Basilisk68k Settings"},
 	{STR_PREFS_MENU, "Settings"},
-	{STR_PREFS_ITEM_ABOUT, "About Basilisk II" ELLIPSIS},
-	{STR_PREFS_ITEM_START, "Start Basilisk II"},
+	{STR_PREFS_ITEM_ABOUT, "About Basilisk68k" ELLIPSIS},
+	{STR_PREFS_ITEM_START, "Start Basilisk68k"},
 	{STR_PREFS_ITEM_ZAP_PRAM, "Zap PRAM File"},
-	{STR_PREFS_ITEM_QUIT, "Quit Basilisk II"},
+	{STR_PREFS_ITEM_QUIT, "Quit Basilisk68k"},
 
 	{STR_NONE_LAB, "<none>"},
 
@@ -237,10 +237,10 @@ user_string_def common_strings[] = {
 	{STR_JIT_LAZY_CINV_CTRL, "Enable lazy invalidation of translation cache"},
 	{STR_JIT_FOLLOW_CONST_JUMPS, "Translate through constant jumps (inline blocks)"},
 
-	{STR_WINDOW_TITLE, "Basilisk II"},
+	{STR_WINDOW_TITLE, "Basilisk68k"},
 	{STR_WINDOW_TITLE_GRABBED, " (mouse grabbed, middle-click to release)"},
-	{STR_WINDOW_MENU, "Basilisk II"},
-	{STR_WINDOW_ITEM_ABOUT, "About Basilisk II" ELLIPSIS},
+	{STR_WINDOW_MENU, "Basilisk68k"},
+	{STR_WINDOW_ITEM_ABOUT, "About Basilisk68k" ELLIPSIS},
 	{STR_WINDOW_ITEM_REFRESH, "Refresh Rate"},
 	{STR_WINDOW_ITEM_MOUNT, "Mount"},
 

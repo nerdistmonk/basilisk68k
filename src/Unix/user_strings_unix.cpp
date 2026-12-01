@@ -25,7 +25,7 @@
 // Platform-specific string definitions
 user_string_def platform_strings[] = {
 	// Common strings that have a platform-specific variant
-	{STR_VOLUME_IS_MOUNTED_WARN, "The volume '%s' is mounted under Unix. Basilisk II will try to unmount it."},
+	{STR_VOLUME_IS_MOUNTED_WARN, "The volume '%s' is mounted under Unix. Basilisk68k will try to unmount it."},
 	{STR_EXTFS_CTRL, "Unix Root"},
 	{STR_EXTFS_NAME, "Unix Directory Tree"},
 	{STR_EXTFS_VOLUME_NAME, "Unix"},
@@ -82,7 +82,7 @@ You should have received a copy of the GNU General Public License \
 along with this program; if not, write to the Free Software \
 Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA 02111-1307 USA"},
 	{STR_ABOUT_COMMENTS, "Open source 68k Mac emulator"},
-	{STR_ABOUT_WEBSITE, "http://basilisk.cebix.net"},
+	{STR_ABOUT_WEBSITE, "https://github.com/nerdistmonk/basilisk68k"},
 	{STR_ABOUT_WEBSITE_LABEL, "Website"},
 
 	{-1, NULL}	// End marker
