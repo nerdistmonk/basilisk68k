@@ -37,7 +37,7 @@
 extern int open_default_rom(void);	// from prefs_unix.cpp
 
 #define VOLUME_SIZE_DEFAULT 64
-#define LABEL_WIDTH 190.0f
+#define LABEL_WIDTH 240.0f
 #define HELP_URL "https://github.com/kanjitalk755/macemu"
 
 static const char *authors[] = {
@@ -359,7 +359,12 @@ static void draw_volume_table(void)
 			ImGui::TableNextRow();
 			ImGui::TableSetColumnIndex(0);
 			std::string row = v.path + "##volume" + std::to_string(i);
-			if (ImGui::Selectable(row.c_str(), ed.selected_volume == i, ImGuiSelectableFlags_SpanAllColumns))
+			// Selectable pads half the item spacing above and below, so a frame-height size fills the row beside the checkbox.
+			ImGui::PushStyleVar(ImGuiStyleVar_SelectableTextAlign, ImVec2(0.0f, 0.5f));
+			bool row_clicked = ImGui::Selectable(row.c_str(), ed.selected_volume == i, ImGuiSelectableFlags_SpanAllColumns,
+			                                     ImVec2(0, ImGui::GetFrameHeight()));
+			ImGui::PopStyleVar();
+			if (row_clicked)
 				ed.selected_volume = i;
 			if (ImGui::BeginDragDropSource()) {
 				ImGui::SetDragDropPayload("VOLUME_ROW", &i, sizeof i);
@@ -459,7 +464,7 @@ static void draw_video_pane(void)
 	}
 	ImGui::EndGroup();
 
-	label("Resolution:");
+	label("Resolution (0x0 = Desktop Res):");
 	std::vector<preset_t> res_presets;
 	for (int i = 0; screen_res_values[i]; i++) {
 		preset_t p;

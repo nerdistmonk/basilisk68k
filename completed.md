@@ -99,6 +99,8 @@ These are the user's decisions. Do not reverse them without asking.
 - **Always built.** The settings window is compiled into `BasiliskII`. `--nogui` still runs headless, and `--enable-standalone-gui` still builds `BasiliskIIGUI`.
 - **`--display` removed.** It was passed to `gtk_init()` and documented only for GTK windows. Passing it now prints `Unrecognized option` and exits 1. The man page entry is removed.
 - **Dark only.** The GTK editor followed the desktop's dark/light setting over D-Bus. The ImGui editor is dark-only. See Closed by decision.
+- **Resolution label.** The user asked for `Resolution (0x0 = Desktop Res):`. The stored value is unchanged: `0 x 0` still means the full display size (`src/SDL/video_sdl3.cpp`, where a width or height of 0 takes the display size). `load_screen_settings()` stores 0 when the saved size matches the desktop, so the field shows `0 x 0` for those configs. The label column is 240 px (`LABEL_WIDTH`, was 190), since the longer label overlapped the field.
+- **Volumes row highlight.** `Selectable` is given a frame-height size with centred text. ImGui pads it by half the item spacing above and below, so it fills the row beside the checkbox (it was 17 px in a 23 px row).
 - **Alerts.** `ErrorAlert` and `WarningAlert` use the same window. Headless warnings open it too, as the GTK build did. If the window cannot be created, the text is printed.
 
 ### ROM lookup, command line and errors
@@ -264,6 +266,7 @@ The stub replaces cxmon (`f32f0127`). Details are in the GDB section of `unimple
   - Embedded settings window with a 100-byte ROM: Start passes the ROM check, then the error window shows "Invalid ROM file size. Basilisk II requires a 512K or 1MB MacII ROM." with a Quit button. Quit exits the process.
   - Standalone `BasiliskIIGUI`: Start spawns `BasiliskII --gui-connection`, which boots the desktop. The GUI exits when the child exits.
 - `dist/` removal (uncommitted): `autogen.sh`, then `configure --enable-standalone-gui`, `make clean`, and `make -k -j2` give 0 errors and 0 warnings with g++-14. `make install DESTDIR=...` installs `BasiliskII`, `BasiliskIIGUI`, the man page, `keycodes` and `tunconfig` with exit 0. `make -n uninstall` has no desktop or icon lines. `git grep` finds no `dist/`, `APP_ID` or `STR_APP_*` references.
+- Cosmetic fixes (uncommitted), verified under headless sway (1920x1080 output) with a virtual pointer and screenshots: the selected Volumes row is filled from y=165 to y=187, with the old 17 px bar measured in the 23 px row. The "Resolution (0x0 = Desktop Res):" label ends before the field, and the fields in the pane sit at x=250. A `screen win/1920/1080` config shows `0 x 0`.
 - Not run: the volume drag reorder, the About dialog, and the `gcc:16.2.0` container build of this tree.
 
 ## Closed by decision
