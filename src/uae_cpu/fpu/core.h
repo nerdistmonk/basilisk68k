@@ -154,8 +154,7 @@ struct fpu_t {
 	/* --- Extra FPE-dependant defines                                    --- */
 	/* ---------------------------------------------------------------------- */
 	
-	#if			defined(FPU_X86) \
-			||	(defined(FPU_UAE) && defined(USE_X87_ASSEMBLY)) \
+	#if			(defined(FPU_UAE) && defined(USE_X87_ASSEMBLY)) \
 			||	(defined(FPU_IEEE) && defined(USE_X87_ASSEMBLY))
 	
 	#define		CW_RESET				0x0040	// initial CW value after RESET
@@ -203,10 +202,7 @@ struct fpu_t {
 	#define		SW_DE					0x0002	// denormalized operand exception flag
 	#define		SW_IE					0x0001	// invalid operation exception flag
 	
-	#define		X86_ROUNDING_MODE		0x0C00
-	#define		X86_ROUNDING_PRECISION	0x0300
-	
-	#endif		/* FPU_X86 */
+	#endif
 	
 };
 

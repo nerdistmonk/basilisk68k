@@ -8,7 +8,7 @@ Finished work, moved out of `plan.md`. Open items stay in `plan.md`. Commit hash
 |---|---|---|---|
 | 1 | Drop non-Linux platforms | Done | `25aca163` |
 | 2 | Merge SheepShaver into BasiliskII | Dropped. The user cancelled it. | See Step 2 notes |
-| 3 | Port BasiliskII to CMake, GCC only | Done in the working tree, not committed. Autotools is removed. See the CMake port section. | |
+| 3 | Port BasiliskII to CMake, GCC only | Done. Autotools is removed. See the CMake port section. | `9f9c3303` |
 | 4 | Direct addressing as the SheepShaver default | Moot. `85901388` touched only SheepShaver, which `7f5b16f5` removed. | |
 | 5 | GTK3 config parity with GTK2 | Done. The user accepted parity. No parity tests exist. The SCSI tab is merged into Ports, by the user's choice. See the User report in the Verification log. | |
 | 6 | Finish the SDL3 backend | Done, by the user's decision (`--enable-vosf` and Wayland tests). Keyboard, fullscreen and audio were confirmed on the user's machine, and so was click-to-grab for `02bc9299`. On sway, that grab's relative motion made the guest cursor jump, and `6748389b` did not fix it. `6c460448` replaces relative mode with pointer confinement, which the user confirmed on sway. The VOSF build boots System 7 under Xvfb with no fallback message. | `02bc9299`, `6748389b`, `6c460448` |
@@ -27,6 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
+- `9f9c3303`: autotools replaced by the CMake build (`src/Unix/CMakeLists.txt`, `src/Unix/cmake/`). `configure.ac`, `Makefile.in` and the other autotools files are removed.
 - `3f368095`: `dist/` packaging, the `APP_ID` make variable and the unused app-identity strings removed.
 - `59170b6c`: deprecated autoconf macros replaced.
 - `ad53edfc`: `plan.md` revised to the current state.
@@ -170,7 +171,7 @@ These are the user's decisions. Do not reverse them without asking.
 
 - The build is `src/Unix/CMakeLists.txt`, with `cmake/config.h.cmake`, `cmake/cmake_uninstall.cmake.in` and the probe programs in `cmake/tests/`. It replaces `configure.ac` and `Makefile.in`. Deleted: `configure.ac`, `Makefile.in`, `autogen.sh`, `config.guess`, `config.sub`, `install-sh`, `mkinstalldirs`, `m4/egrep.m4` and `m4/gettext.m4`. `tunconfig` and `BasiliskII.1` stay. `src/Unix/.gitignore` keeps only `patches/*` and `.pc*`. `readme.md` describes the CMake build.
 - Options keep the autotools names, by the user's choice: `ENABLE_STANDALONE_GUI`, `ENABLE_VOSF`, `ENABLE_JIT_COMPILER`, `WITH_BINCUE`, `WITH_LIBVHD`, `FPE` (`auto`, `ieee`, `uae`) and `ADDRESSING` (`fastest`, `real`, `direct`, `banks`). The defaults match configure. Without CFLAGS or CXXFLAGS, the build uses `-g -O2`, as configure does.
-- `--enable-fpe=x86` is removed, by the user's choice (see Closed by decision).
+- `--enable-fpe=x86` is removed, by the user's choice (see Closed by decision). The x86 FPU core files and their `FPU_X86` branches were deleted in the x86 FPU removal below.
 - The `BII_CROSS_*` variables are dropped, by the user's choice. Only native Linux builds are supported.
 - Not carried over: `--enable-sdl-static` (configure never used it), the ICC check (GCC only), the BSD TUN/TAP branch (Linux only), `AC_SYS_LARGEFILE` (no effect on x86-64) and the `--with-sdl1` error guard (CMake has no such option). A host without IEEE 754 floats now stops with an error. The readline header checks are kept for parity, though no code reads them.
 - Install and uninstall: `cmake --install` puts the same five files at the same paths as `make install`. The `uninstall` target removes them.
@@ -294,11 +295,17 @@ The stub replaces cxmon (`f32f0127`). Details are in the GDB section of `unimple
 - Install: a `DESTDIR` install puts `BasiliskII`, `BasiliskIIGUI`, `BasiliskII.1`, `keycodes` and `tunconfig` at the autotools paths. `uninstall` removes all five.
 - Bug found and fixed during the port: the GAS probe put a real newline in its asm string, because CMake re-processes `\n` in macro arguments. `HAVE_GAS` came out empty, the JIT was silently off, and `newcpu.cpp` got 5 format warnings. The probe now uses a single `.p2align` directive.
 
+### x86 FPU core removal (uncommitted)
+
+- Deleted `src/uae_cpu/fpu/fpu_x86.cpp`, `fpu_x86.h` and `fpu_x86_asm.h`, and every `FPU_X86` branch in the shared FPU code: `core.h`, `rounding.h`, `rounding.cpp`, `flags.h`, `flags.cpp`, `exceptions.h`, `exceptions.cpp`, `types.h`, `impl.h`, `fpu_ieee.cpp` and `compiler/compemu_fpp.cpp`. The `USE_X87_ASSEMBLY` branches of the IEEE core and the native-flags code of the UAE core stay, because those cores still use them.
+- Verification: `gcc -E -P` output of all 348 translation units is identical before and after, whitespace-normalized, in three configs: the default (JIT on, IEEE, standalone GUI on), JIT off with IEEE, and JIT off with UAE. The three builds with g++-14 are warning-free. No `FPU_X86` or `x86_control_word` tokens remain in the preprocessed output.
+- Left: two `FPU_USE_X86_ROUNDING_*` defines inside the `#if 0` block in `rounding.h`. The block is never compiled.
+
 ## Closed by decision
 
 These are accepted, and no further work is planned. The user made each decision.
 
-- **`--enable-fpe=x86` removed in the CMake port.** The user chose "Remove the x86 option" after the history was checked. The `configure.ac` guard required `HAVE_I386`, which x86-64 builds set to no, so the option failed on x86-64 before `0e28a4bb` as well. `src/uae_cpu/fpu/fpu_x86.cpp` also fails to compile on x86-64 with 44 errors, in both the pre-removal and the current tree. The earlier note here, that it was "valid on the only supported platform", was wrong. Whether to delete the unused sources is an open decision in `plan.md`.
+- **`--enable-fpe=x86` removed in the CMake port.** The user chose "Remove the x86 option" after the history was checked. The `configure.ac` guard required `HAVE_I386`, which x86-64 builds set to no, so the option failed on x86-64 before `0e28a4bb` as well. `src/uae_cpu/fpu/fpu_x86.cpp` also fails to compile on x86-64 with 44 errors, in both the pre-removal and the current tree. The earlier note here, that it was "valid on the only supported platform", was wrong. The user then chose to delete the unused sources. They are deleted in the x86 FPU removal below.
 
 - **GTK3 removed.** The user said "let's remove gtk3 now" after the ImGui editor was verified. No GTK or GLib library is linked.
 - **`dist/` removed.** The user asked "do we even need the dist folder?" and chose "Remove dist/ and its install lines (Recommended)". The package metadata was for desktop integration only, and its screenshots pointed at an upstream CDN path that this flattened repo no longer has.

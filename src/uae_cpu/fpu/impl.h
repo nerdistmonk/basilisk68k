@@ -42,36 +42,8 @@
 #define	FPU		fpu.
 
 /* -------------------------------------------------------------------------- */
-/* --- X86 assembly fpu specific methods                                  --- */
-/* -------------------------------------------------------------------------- */
-
-#ifdef FPU_X86
-
-/* Return the floating-point status register in m68k format */
-static inline uae_u32 FFPU get_fpsr(void)
-{
-	return	to_m68k_fpcond[(x86_status_word & 0x4700) >> 8]
-		|	FPU fpsr.quotient
-		|	exception_host2mac[x86_status_word & (SW_FAKE_BSUN|SW_PE|SW_UE|SW_OE|SW_ZE|SW_DE|SW_IE)]
-		|	accrued_exception_host2mac[x86_status_word_accrued & (SW_PE|SW_UE|SW_OE|SW_ZE|SW_DE|SW_IE)]
-		;
-}
-
-/* Set the floating-point status register from an m68k format */
-static inline void FFPU set_fpsr(uae_u32 new_fpsr)
-{
-	x86_status_word = to_host_fpcond[(new_fpsr & FPSR_CCB) >> 24 ]
-		| exception_mac2host[(new_fpsr & FPSR_EXCEPTION_STATUS) >> 8];
-	x86_status_word_accrued	= accrued_exception_mac2host[(new_fpsr & FPSR_ACCRUED_EXCEPTION) >> 3];
-}
-
-#endif
-
-/* -------------------------------------------------------------------------- */
 /* --- Original UAE and IEEE FPU core methods                             --- */
 /* -------------------------------------------------------------------------- */
-
-#ifndef FPU_X86
 
 /* Return the floating-point status register in m68k format */
 static inline uae_u32 FFPU get_fpsr(void)
@@ -92,8 +64,6 @@ static inline void FFPU set_fpsr(uae_u32 new_fpsr)
 	FPU fpsr.quotient			= new_fpsr & FPSR_QUOTIENT;
 }
 
-#endif
-
 /* -------------------------------------------------------------------------- */
 /* --- Common routines for control word                                   --- */
 /* -------------------------------------------------------------------------- */
@@ -113,22 +83,6 @@ static inline void FFPU set_fpcr(uae_u32 new_fpcr)
 	set_rounding_mode			( new_fpcr & FPCR_ROUNDING_MODE		);
 	set_host_control_word();
 }
-
-/* -------------------------------------------------------------------------- */
-/* --- Specific part to X86 assembly FPU                                  --- */
-/* -------------------------------------------------------------------------- */
-
-#ifdef FPU_X86
-
-/* Retrieve a floating-point register value and convert it to double precision */
-static inline double FFPU fpu_get_register(int r)
-{
-	double f;
-	__asm__ __volatile__("fldt %1\n\tfstpl %0" : "=m" (f) : "m" (FPU registers[r]));
-	return f;
-}
-
-#endif
 
 /* -------------------------------------------------------------------------- */
 /* --- Specific to original UAE or new IEEE-based FPU core                --- */

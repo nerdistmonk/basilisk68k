@@ -6,8 +6,9 @@ BasiliskII (68k) is the only emulator in this repo. It is Linux x86_64 only, bui
 
 ## Status
 
-- `origin/master` is at `59cf4cd3`.
-- In progress: none. Step 8 is done: GTK3 is removed, and the settings window is Dear ImGui on SDL3. Step 3 is done in the working tree and not committed: CMake replaces autotools, and autotools is removed. Not started: step 9.
+- `origin/master` is at `9f9c3303`, the CMake port.
+- In progress: none. Step 8 is done: GTK3 is removed, and the settings window is Dear ImGui on SDL3. Step 3 is done and committed as `9f9c3303`: CMake replaces autotools, and autotools is removed. Not started: step 9.
+- Uncommitted: the unused x86 FPU core is deleted, with its `FPU_X86` branches (`src/uae_cpu/fpu/`). It is verified by preprocessing, see `completed.md`. Waiting for a commit instruction.
 
 ## Resume
 
@@ -20,7 +21,7 @@ BasiliskII (68k) is the only emulator in this repo. It is Linux x86_64 only, bui
 
 ## Open decisions
 
-- Delete the unused x86 FPU core? `--enable-fpe=x86` is removed. `src/uae_cpu/fpu/fpu_x86.cpp`, `fpu_x86.h`, `fpu_x86_asm.h` and their `FPU_X86` branches remain. They never compiled on x86-64 (see `completed.md`, CMake port).
+None.
 
 ## Open verification
 
@@ -28,7 +29,7 @@ BasiliskII (68k) is the only emulator in this repo. It is Linux x86_64 only, bui
 - `--enable-vosf` (`-DENABLE_VOSF=ON` in CMake) has been run only with the CMake build. It compiles with 0 warnings and boots System 7 to the desktop under Xvfb with no fallback message. The autotools build is removed, so there is no comparison left. It stays an opt-in.
 - Word accessors (`005c681f`) have no runtime boot check. They were checked with 4M equivalence cases, a host clean rebuild, the `gcc:16.2.0` container build and a headless `--nogui` run.
 - Open question: whether an odd guest PC can reach `GET_OPCODE` (`src/uae_cpu/newcpu.h:113`), which calls `do_get_mem_word_unswapped`.
-- The `gcc:16.2.0` container build passes with the CMake build (0 warnings, 0 errors, standalone GUI on). The user's GCC 16.2.1 has not been tested.
+- The `gcc:16.2.0` container build passes with the CMake build (0 warnings, 0 errors, standalone GUI on). It predates the uncommitted x86 FPU removal, which is built with g++-14 only. The user's GCC 16.2.1 has not been tested.
 - `WITH_LIBVHD` has not been built. libvhd is not installed in the sandbox, so configure stops with a clear find_library error.
 - The settings window's volume drag reorder and About dialog have not been checked at runtime.
 
@@ -46,7 +47,7 @@ Phase 1 is steps 1–7, Phase 2 is step 8, and Phase 3 is step 9. Steps 1, 2, 4,
 
 | # | Step | Status | Notes |
 |---|---|---|---|
-| 3 | Port BasiliskII to CMake, GCC only | Done in the working tree, not committed. `src/Unix/CMakeLists.txt` replaces `configure.ac` and `Makefile.in`, and the autotools files are removed. | Full parity was checked: the config macros, the generated CPU sources (byte-identical), the compile flags and defines per file, the object set, and boots (JIT on and off, VOSF, standalone GUI). Details are in `completed.md`. `readme.md` is updated in this step, at the user's request. |
+| 3 | Port BasiliskII to CMake, GCC only | Done, committed as `9f9c3303`. `src/Unix/CMakeLists.txt` replaces `configure.ac` and `Makefile.in`, and the autotools files are removed. | Full parity was checked: the config macros, the generated CPU sources (byte-identical), the compile flags and defines per file, the object set, and boots (JIT on and off, VOSF, standalone GUI). Details are in `completed.md`. `readme.md` is updated in this step, at the user's request. |
 | 8 | Port the config GUI from GTK3 to SDL3 | Done. Dear ImGui v1.93.1 (`src/imgui`, unmodified) on SDL3 is the only settings window. GTK3 and its dependencies are removed. Details are in `completed.md`. | The user chose the port over a cut-down vendored GTK3, and dropped the step 5 test gate. |
 | 9 | AU/X MMU support | Not started. | Depends only on Phase 1. |
 

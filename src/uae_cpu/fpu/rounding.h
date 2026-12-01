@@ -49,18 +49,6 @@
 /* --- Selection of floating-point rounding mode and precision            --- */
 /* -------------------------------------------------------------------------- */
 
-/* Optimized i386 fpu core must use native rounding mode */
-#if defined(FPU_X86) && defined(USE_X87_ASSEMBLY)
-# undef FPU_USE_GENERIC_ROUNDING_MODE
-# define FPU_USE_X86_ROUNDING_MODE
-#endif
-
-/* Optimized i386 fpu core must use native rounding precision */
-#if defined(FPU_X86) && defined(USE_X87_ASSEMBLY)
-# undef FPU_USE_GENERIC_ROUNDING_PRECISION
-# define FPU_USE_X86_ROUNDING_PRECISION
-#endif
-
 #if 0 // gb-- FIXME: that doesn't work
 /* IEEE-based fpu core can have native rounding mode on i386 */
 #if defined(FPU_IEEE) && defined(USE_X87_ASSEMBLY)
@@ -79,40 +67,6 @@
 /* --- Sanity checks                                                      --- */
 /* -------------------------------------------------------------------------- */
 
-/* X86 rounding mode and precision work together */
-#if defined(FPU_USE_X86_ROUNDING_MODE) && defined(FPU_USE_X86_ROUNDING_PRECISION)
-# define FPU_USE_X86_ROUNDING
-# define CW_INITIAL (CW_RESET|CW_X|CW_PC_EXTENDED|CW_RC_NEAR|CW_PM|CW_UM|CW_OM|CW_ZM|CW_DM|CW_IM)
-  PRIVATE uae_u32 x86_control_word;
-#endif
-
-/* Control word -- rounding mode */
-#ifdef FPU_USE_X86_ROUNDING_MODE
-PUBLIC const uae_u32 x86_control_word_rm_mac2host[];
-#endif
-
-/* Control word -- rounding precision */
-#ifdef FPU_USE_X86_ROUNDING_PRECISION
-PUBLIC const uae_u32 x86_control_word_rp_mac2host[];
-#endif
-
-#if defined(FPU_USE_X86_ROUNDING_MODE) && defined(FPU_USE_X86_ROUNDING_PRECISION)
-/* Set host control word for rounding mode and rounding precision */
-PRIVATE inline void set_host_control_word(void)
-{
-	/*
-		Exception enable byte is ignored, but the same value is returned
-		that was previously set.
-	*/
-	x86_control_word
-		= (x86_control_word & ~(X86_ROUNDING_MODE|X86_ROUNDING_PRECISION))
-		| x86_control_word_rm_mac2host[(FPU fpcr.rounding_mode & FPCR_ROUNDING_MODE) >> 4]
-		| x86_control_word_rp_mac2host[(FPU fpcr.rounding_precision & FPCR_ROUNDING_PRECISION) >> 6]
-		;
-	__asm__ __volatile__("fldcw %0" : : "m" (x86_control_word));
-}
-#endif
-
 /* -------------------------------------------------------------------------- */
 /* --- Generic rounding mode and precision                                --- */
 /* -------------------------------------------------------------------------- */
@@ -127,7 +81,7 @@ PRIVATE inline void set_host_control_word(void)
 /* --- Common rounding mode and precision                                 --- */
 /* -------------------------------------------------------------------------- */
 
-#if defined(FPU_USE_GENERIC_ROUNDING_MODE) || defined(FPU_USE_X86_ROUNDING_MODE)
+#if defined(FPU_USE_GENERIC_ROUNDING_MODE)
 
 /* Return the current rounding mode in m68k format */
 static inline uae_u32 FFPU get_rounding_mode(void)
@@ -139,7 +93,7 @@ static inline void FFPU set_rounding_mode(uae_u32 new_rounding_mode)
 
 #endif
 
-#if defined(FPU_USE_GENERIC_ROUNDING_PRECISION) || defined(FPU_USE_X86_ROUNDING_PRECISION)
+#if defined(FPU_USE_GENERIC_ROUNDING_PRECISION)
 
 /* Return the current rounding precision in m68k format */
 static inline uae_u32 FFPU get_rounding_precision(void)

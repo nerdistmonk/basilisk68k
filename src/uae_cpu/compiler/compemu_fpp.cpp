@@ -65,11 +65,6 @@
 # define CAN_HANDLE_FPCR
 #endif
 
-// - X86 rounding mode and precision modes are *not* supported but might work (?!)
-#if defined(FPU_USE_X86_ROUNDING_MODE) && defined(FPU_USE_X86_ROUNDING_PRECISION)
-# define CAN_HANDLE_FPCR
-#endif
-
 #if HANDLE_FPCR && !defined(CAN_HANDLE_FPCR)
 # warning "Can't handle FPCR, will FAIL(1) at runtime"
 # undef HANDLE_FPCR
@@ -1158,10 +1153,6 @@ void comp_fpp_opp (uae_u32 opcode, uae_u16 extra)
 		}
 		if (extra & 0x1000) {
 #if HANDLE_FPCR
-#if defined(FPU_USE_X86_ROUNDING_MODE) && defined(FPU_USE_X86_ROUNDING_PRECISION)
-			FAIL(1);
-			return;
-#endif
 			mov_l_rr(S1,opcode & 15);
 			mov_l_rr(S2,opcode & 15);
 			and_l_ri(S1,FPCR_ROUNDING_PRECISION);
@@ -1190,10 +1181,6 @@ void comp_fpp_opp (uae_u32 opcode, uae_u16 extra)
 		if (extra & 0x1000) {
 		    uae_u32 val=comp_get_ilong((m68k_pc_offset+=4)-4);
 #if HANDLE_FPCR
-#if defined(FPU_USE_X86_ROUNDING_MODE) && defined(FPU_USE_X86_ROUNDING_PRECISION)
-			FAIL(1);
-			return;
-#endif
 //		    mov_l_mi((uintptr)&regs.fpcr,val);
 			mov_l_ri(S1,val);
 			mov_l_ri(S2,val);

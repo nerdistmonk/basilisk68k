@@ -47,7 +47,6 @@
 /* Initialization */
 void FFPU fpu_init_native_fflags(void)
 {
-	// Adapted from fpu_x86.cpp
 	#define SW_Z_I_NAN_MASK			(SW_C0|SW_C2|SW_C3)
 	#define SW_Z					(SW_C3)
 	#define SW_I					(SW_C0|SW_C2)

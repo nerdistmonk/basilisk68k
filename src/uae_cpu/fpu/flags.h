@@ -48,12 +48,6 @@
 /* --- Selection of floating-point flags handling mode                    --- */
 /* -------------------------------------------------------------------------- */
 
-/* Optimized i386 fpu core must use native flags */
-#if defined(FPU_X86) && defined(USE_X87_ASSEMBLY)
-# undef FPU_USE_GENERIC_FLAGS
-# define FPU_USE_X86_FLAGS
-#endif
-
 /* Old UAE FPU core can use native flags */
 #if defined(FPU_UAE) && defined(USE_X87_ASSEMBLY)
 # undef FPU_USE_GENERIC_FLAGS
@@ -77,8 +71,6 @@
 /* -------------------------------------------------------------------------- */
 /* --- Native X86 Floating-Point Flags                                    --- */
 /* -------------------------------------------------------------------------- */
-
-/* FPU_X86 has its own set of lookup functions */
 
 #ifdef FPU_USE_X86_FLAGS
 
@@ -129,7 +121,7 @@ PRIVATE inline bool FFPU fpcctrue(int condition)
 static inline uae_u8 * const FFPU address_of_fpcond_truth_table(void)
 	{ return ((uae_u8*)&fpcond_truth_table[0][0]); }
 
-#endif /* FPU_X86_USE_NATIVE_FLAGS */
+#endif /* FPU_USE_X86_FLAGS */
 
 /* -------------------------------------------------------------------------- */
 /* --- Use Original M68K FPU Mappings                                     --- */

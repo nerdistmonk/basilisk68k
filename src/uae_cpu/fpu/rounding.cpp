@@ -37,28 +37,3 @@
 #undef	FPU
 #define	FPU		fpu.
 
-/* -------------------------------------------------------------------------- */
-/* --- Native X86 Rounding Mode                                           --- */
-/* -------------------------------------------------------------------------- */
-
-#ifdef FPU_USE_X86_ROUNDING_MODE
-const uae_u32 FFPU x86_control_word_rm_mac2host[] = {
-	CW_RC_NEAR,
-	CW_RC_ZERO,
-	CW_RC_DOWN,
-	CW_RC_UP
-};
-#endif
-
-/* -------------------------------------------------------------------------- */
-/* --- Native X86 Rounding Precision                                      --- */
-/* -------------------------------------------------------------------------- */
-
-#ifdef FPU_USE_X86_ROUNDING_PRECISION
-const uae_u32 FFPU x86_control_word_rp_mac2host[] = {
-	CW_PC_EXTENDED,
-	CW_PC_SINGLE,
-	CW_PC_DOUBLE,
-	CW_PC_RESERVED
-};
-#endif

@@ -49,67 +49,6 @@
 /* --- Selection of floating-point exceptions handling mode               --- */
 /* -------------------------------------------------------------------------- */
 
-/* Optimized i386 fpu core must use native exceptions */
-#if defined(FPU_X86) && defined(USE_X87_ASSEMBLY)
-# undef FPU_USE_GENERIC_EXCEPTIONS
-# define FPU_USE_X86_EXCEPTIONS
-#endif
-
-/* Optimized i386 fpu core must use native accrued exceptions */
-#if defined(FPU_X86) && defined(USE_X87_ASSEMBLY)
-# undef FPU_USE_GENERIC_ACCRUED_EXCEPTIONS
-# define FPU_USE_X86_ACCRUED_EXCEPTIONS
-#endif
-
-/* -------------------------------------------------------------------------- */
-/* --- Native X86 Exceptions                                              --- */
-/* -------------------------------------------------------------------------- */
-
-#ifdef FPU_USE_X86_EXCEPTIONS
-
-/* Extend the SW_* codes */
-#define SW_FAKE_BSUN SW_SF
-
-/* Shorthand */
-#define SW_EXCEPTION_MASK (SW_ES|SW_SF|SW_PE|SW_UE|SW_OE|SW_ZE|SW_DE|SW_IE)
-// #define SW_EXCEPTION_MASK (SW_SF|SW_PE|SW_UE|SW_OE|SW_ZE|SW_DE|SW_IE)
-
-/* Lookup tables */
-PRIVATE uae_u32 exception_host2mac[ 0x80 ];
-PRIVATE uae_u32 exception_mac2host[ 0x100 ];
-
-/* Initialize native exception management */
-PUBLIC void FFPU fpu_init_native_exceptions(void);
-
-/* Return m68k floating-point exception status */
-PRIVATE inline uae_u32 FFPU get_exception_status(void)
-	{ return exception_host2mac[FPU fpsr.exception_status & (SW_FAKE_BSUN|SW_PE|SW_UE|SW_OE|SW_ZE|SW_DE|SW_IE)]; }
-
-/* Set new exception status. Assumes mask against FPSR_EXCEPTION to be already performed */
-PRIVATE inline void FFPU set_exception_status(uae_u32 new_status)
-	{ FPU fpsr.exception_status = exception_mac2host[new_status >> 8]; }
-
-#endif /* FPU_USE_X86_EXCEPTIONS */
-
-#ifdef FPU_USE_X86_ACCRUED_EXCEPTIONS
-
-/* Lookup tables */
-PRIVATE uae_u32 accrued_exception_host2mac[ 0x40 ];
-PRIVATE uae_u32 accrued_exception_mac2host[ 0x20 ];
-
-/* Initialize native accrued exception management */
-PUBLIC void FFPU fpu_init_native_accrued_exceptions(void);
-
-/* Return m68k accrued exception byte */
-PRIVATE inline uae_u32 FFPU get_accrued_exception(void)
-	{ return accrued_exception_host2mac[FPU fpsr.accrued_exception & (SW_PE|SW_UE|SW_OE|SW_ZE|SW_DE|SW_IE)]; }
-
-/* Set new accrued exception byte */
-PRIVATE inline void FFPU set_accrued_exception(uae_u32 new_status)
-	{ FPU fpsr.accrued_exception = accrued_exception_mac2host[(new_status & 0xF8) >> 3]; }
-
-#endif /* FPU_USE_X86_ACCRUED_EXCEPTIONS */
-
 /* -------------------------------------------------------------------------- */
 /* --- Default Exceptions Handling                                        --- */
 /* -------------------------------------------------------------------------- */
