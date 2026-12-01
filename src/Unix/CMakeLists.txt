@@ -571,7 +571,6 @@ install(TARGETS basilisk68k RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 if(ENABLE_STANDALONE_GUI)
   install(TARGETS basilisk68kGUI RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 endif()
-install(FILES basilisk68k.1 DESTINATION ${CMAKE_INSTALL_MANDIR}/man1)
 install(FILES ../SDL/keycodes tunconfig DESTINATION ${CMAKE_INSTALL_DATADIR}/basilisk68k)
 
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/cmake/cmake_uninstall.cmake.in"
