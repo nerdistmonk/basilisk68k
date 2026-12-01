@@ -8,12 +8,21 @@
 - Several old-world bugs fixed in codebase.
 
 ## Yet to be implemented features
-- Port to cmake
 - Update UAE 68k vendor code to 2026 standards
 - MMU support for AU/X
 
 ## Build Requirements
-- TBA
+- Linux on x86-64, the only supported platform
+- GCC (tested with 14.2 and 16.2)
+- CMake 3.16 or newer
+- SDL3 3.0 or newer, found through pkg-config. Set `PKG_CONFIG_PATH` if SDL3 is installed outside the default paths.
 
 ## Build Instructions
-- Navigate to src/Unix folder and run ./autogen.sh, then make -j(number of cpu cores)
+- From the repository root, run `cmake -S src/Unix -B build` and then `cmake --build build -j$(nproc)`. The emulator is `build/BasiliskII`.
+- Options are set with `-D`, for example `-DENABLE_STANDALONE_GUI=ON`:
+  - `ENABLE_STANDALONE_GUI` (OFF): also build `BasiliskIIGUI`, the settings window on its own.
+  - `ENABLE_JIT_COMPILER` (ON), `ENABLE_VOSF` (OFF), `WITH_BINCUE` (OFF).
+  - `WITH_LIBVHD` (OFF): VHD disk images. Needs libvhd installed.
+  - `FPE` (auto): `auto`, `ieee` or `uae`. The JIT always uses `ieee`.
+  - `ADDRESSING` (fastest): `fastest`, `real`, `direct` or `banks`. The JIT needs direct addressing.
+- Install with `cmake --install build`. The default prefix is `/usr/local`.

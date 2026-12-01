@@ -8,6 +8,7 @@ Finished work, moved out of `plan.md`. Open items stay in `plan.md`. Commit hash
 |---|---|---|---|
 | 1 | Drop non-Linux platforms | Done | `25aca163` |
 | 2 | Merge SheepShaver into BasiliskII | Dropped. The user cancelled it. | See Step 2 notes |
+| 3 | Port BasiliskII to CMake, GCC only | Done in the working tree, not committed. Autotools is removed. See the CMake port section. | |
 | 4 | Direct addressing as the SheepShaver default | Moot. `85901388` touched only SheepShaver, which `7f5b16f5` removed. | |
 | 5 | GTK3 config parity with GTK2 | Done. The user accepted parity. No parity tests exist. The SCSI tab is merged into Ports, by the user's choice. See the User report in the Verification log. | |
 | 6 | Finish the SDL3 backend | Done, by the user's decision (`--enable-vosf` and Wayland tests). Keyboard, fullscreen and audio were confirmed on the user's machine, and so was click-to-grab for `02bc9299`. On sway, that grab's relative motion made the guest cursor jump, and `6748389b` did not fix it. `6c460448` replaces relative mode with pointer confinement, which the user confirmed on sway. The VOSF build boots System 7 under Xvfb with no fallback message. | `02bc9299`, `6748389b`, `6c460448` |
@@ -165,10 +166,21 @@ These are the user's decisions. Do not reverse them without asking.
 - Process mishap, disclosed: an early `autoupdate configure.ac` run rewrote the real file in place. `git checkout -- src/Unix/configure.ac` restored it before any edits, and the baseline was rebuilt from the restored file. The rule is recorded under Environment in `plan.md`.
 - Verified: `autogen.sh` (NO_CONFIGURE=1) exits 0 with 0 warnings. The configure cache matches the baseline except the removed `ac_cv_type_signal`. `config.h` differs only by the removed `RETSIGTYPE` and `TIME_WITH_SYS_TIME`. Makefile `DEFS` and `CPUSRCS` match the baseline, so JIT stays enabled. A clean in-tree `make` gives 0 warnings, 0 errors, and no `-lrt`. Headless `--nogui` with no ROM exits 1. A JIT boot under Xvfb as `macemutest` with `--jit true --fpu true` ran 45 s with exit 124 and no crash. Its log matches the older `macemutest` binary apart from timestamps. The `gcc:16.2.0` container build was not rerun for this change.
 
+### CMake port (step 3)
+
+- The build is `src/Unix/CMakeLists.txt`, with `cmake/config.h.cmake`, `cmake/cmake_uninstall.cmake.in` and the probe programs in `cmake/tests/`. It replaces `configure.ac` and `Makefile.in`. Deleted: `configure.ac`, `Makefile.in`, `autogen.sh`, `config.guess`, `config.sub`, `install-sh`, `mkinstalldirs`, `m4/egrep.m4` and `m4/gettext.m4`. `tunconfig` and `BasiliskII.1` stay. `src/Unix/.gitignore` keeps only `patches/*` and `.pc*`. `readme.md` describes the CMake build.
+- Options keep the autotools names, by the user's choice: `ENABLE_STANDALONE_GUI`, `ENABLE_VOSF`, `ENABLE_JIT_COMPILER`, `WITH_BINCUE`, `WITH_LIBVHD`, `FPE` (`auto`, `ieee`, `uae`) and `ADDRESSING` (`fastest`, `real`, `direct`, `banks`). The defaults match configure. Without CFLAGS or CXXFLAGS, the build uses `-g -O2`, as configure does.
+- `--enable-fpe=x86` is removed, by the user's choice (see Closed by decision).
+- The `BII_CROSS_*` variables are dropped, by the user's choice. Only native Linux builds are supported.
+- Not carried over: `--enable-sdl-static` (configure never used it), the ICC check (GCC only), the BSD TUN/TAP branch (Linux only), `AC_SYS_LARGEFILE` (no effect on x86-64) and the `--with-sdl1` error guard (CMake has no such option). A host without IEEE 754 floats now stops with an error. The readline header checks are kept for parity, though no code reads them.
+- Install and uninstall: `cmake --install` puts the same five files at the same paths as `make install`. The `uninstall` target removes them.
+- A `config.h` left in `src/Unix` by an old autotools build stops configure, so it cannot shadow the generated header.
+
 ### Documentation
 
 - `f080b489`: `unimplemented.md` (emulator) and `gdb-unimplemented.md` (debugger) created. Later merged into one `unimplemented.md`, and `gdb-unimplemented.md` was deleted.
-- `61865f96`: `README` prefs lookup order, tunconfig path, ROM read from the current directory, and frameskip default 6. `INSTALL` gets the `./autogen.sh` note and the `PKG_CONFIG_PATH` note. The man page gets `--config`, `--gdb-port`, the ethernet line and the FILES entries.
+- `61865f96`: `README` prefs lookup order, tunconfig path, ROM read from the current directory, and frameskip default 6. `INSTALL` gets the `./autogen.sh` note and the `PKG_CONFIG_PATH` note. The man page gets `--config`, `--gdb-port`, the ethernet line and the FILES entries. The CMake port replaces the `autogen.sh` steps in `readme.md`.
+
 
 ## Verification log (completed work)
 
@@ -270,9 +282,23 @@ The stub replaces cxmon (`f32f0127`). Details are in the GDB section of `unimple
 - Cosmetic fixes (`04add558`), verified under headless sway (1920x1080 output) with a virtual pointer and screenshots: the selected Volumes row is filled from y=165 to y=187, with the old 17 px bar measured in the 23 px row. The "Resolution (0x0 = Desktop Res):" label ends before the field, and the fields in the pane sit at x=250. A `screen win/1920/1080` config shows `0 x 0`.
 - Not run: the volume drag reorder, the About dialog, and the `gcc:16.2.0` container build of this tree.
 
+### CMake port (step 3)
+
+- `config.h`: the CMake macro set matches the autotools `config.h`. The only difference is `AC_APPLE_UNIVERSAL_BUILD`, an Apple-only macro.
+- Generated sources are byte-identical to the autotools output: `cpuemu.cpp`, `cpudefs.cpp`, `cpustbl.cpp`, `cputbl.h`, `compemu.cpp`, `compstbl.cpp`, `comptbl.h`, `cpuemu_nf.cpp` and `cpustbl_nf.cpp`.
+- Compile commands: in the default build, all 122 match the autotools `make -n` commands per file on defines, `-I` directories, `-g -O2`, `-fwrapv`, `-fno-merge-constants`, `-fno-gcse-sm` and `-fno-strict-aliasing`. In the GUI build, all 16 `-DSTANDALONE_GUI` commands match.
+- Object set: the `BasiliskII` link has the same object files as autotools, including the 24 `PART_N` and `NOFLAGS` variants and the 31 libslirp objects. The `-no-pie` link option and the SDL3 link flags match.
+- Build: 0 errors and 0 warnings for the default build, `ENABLE_STANDALONE_GUI=ON`, `ENABLE_JIT_COMPILER=OFF` with `FPE=uae`, `ENABLE_VOSF=ON`, and the build from the repo root. The `gcc:16.2.0` container build with the standalone GUI on gives 0 warnings and 0 errors.
+- Options: `FPE=x86` stops with "FPE must be auto, ieee or uae". `ADDRESSING=banks` disables the JIT with the autotools message. `FPE=uae` with the JIT forces IEEE, as autotools does. `ENABLE_VOSF=ON` defines `ENABLE_VOSF`. `WITH_LIBVHD=ON` stops with a find_library error, because libvhd is not installed in the sandbox.
+- Runtime, as `macemutest` under Xvfb: System 7 boots to the desktop with the CMake binary with JIT on (the screenshot matches the autotools binary), with JIT off, and with VOSF on (no fallback message). `BasiliskIIGUI` opens the settings window on the Volumes tab.
+- Install: a `DESTDIR` install puts `BasiliskII`, `BasiliskIIGUI`, `BasiliskII.1`, `keycodes` and `tunconfig` at the autotools paths. `uninstall` removes all five.
+- Bug found and fixed during the port: the GAS probe put a real newline in its asm string, because CMake re-processes `\n` in macro arguments. `HAVE_GAS` came out empty, the JIT was silently off, and `newcpu.cpp` got 5 format warnings. The probe now uses a single `.p2align` directive.
+
 ## Closed by decision
 
 These are accepted, and no further work is planned. The user made each decision.
+
+- **`--enable-fpe=x86` removed in the CMake port.** The user chose "Remove the x86 option" after the history was checked. The `configure.ac` guard required `HAVE_I386`, which x86-64 builds set to no, so the option failed on x86-64 before `0e28a4bb` as well. `src/uae_cpu/fpu/fpu_x86.cpp` also fails to compile on x86-64 with 44 errors, in both the pre-removal and the current tree. The earlier note here, that it was "valid on the only supported platform", was wrong. Whether to delete the unused sources is an open decision in `plan.md`.
 
 - **GTK3 removed.** The user said "let's remove gtk3 now" after the ImGui editor was verified. No GTK or GLib library is linked.
 - **`dist/` removed.** The user asked "do we even need the dist folder?" and chose "Remove dist/ and its install lines (Recommended)". The package metadata was for desktop integration only, and its screenshots pointed at an upstream CDN path that this flattened repo no longer has.
@@ -282,5 +308,5 @@ These are accepted, and no further work is planned. The user made each decision.
 - **`BII_CROSS_SOCKLEN_T` removed from `src/Unix/configure.ac`**. It was an `AC_ARG_VAR` default that nothing read. The old cross branch it fed was dead code. Verified: `autogen.sh` 0 warnings, `configure` exit 0, `./configure --help` no longer lists it, and a clean in-tree `make` gives 0 warnings and 0 errors.
 - **Vendored code left as is**: `src/libslirp/` (including its Windows `_WIN32` arms), `src/Unix/m4/gettext.m4`, `src/Unix/config.guess`.
 - **`--with-sdl1` error guard** in `configure.ac` is kept, so an old script gets a clear message. `--with-gtk` went with GTK3. `--with-gtk=3` now prints the unrecognized-option warning.
-- **`--enable-fpe=x86`** (x87 FPU core, `fpu/fpu_x86.cpp`) is kept as opt-in. `auto` never selects it (`src/Unix/configure.ac:37`). Every x86-64 CPU has an x87, so it is valid on the only supported platform.
+- **`--enable-fpe=x86`**: superseded. The option is removed in the CMake port (see the CMake port verification entry above). The earlier claim that it was valid on x86-64 was wrong.
 - **Relative mouse mode removed (`6c460448`).** The user chose this after I explained that relative mode only served click-to-grab and caused the jumps. The user asked whether the pointer could stay in the window, and then said "yes, let's do it." Confinement uses `SDL_SetWindowMouseGrab`.
