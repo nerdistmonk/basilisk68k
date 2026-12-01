@@ -1,0 +1,245 @@
+# basilisk68k completed work
+
+Finished work, moved out of `plan.md`. Open items stay in `plan.md`. Commit hashes are on `origin/master`.
+
+## Steps
+
+| # | Step | Result | Commit |
+|---|---|---|---|
+| 1 | Drop non-Linux platforms | Done | `25aca163` |
+| 2 | Merge SheepShaver into BasiliskII | Dropped. The user cancelled it. | See Step 2 notes |
+| 4 | Direct addressing as the SheepShaver default | Moot. `85901388` touched only SheepShaver, which `7f5b16f5` removed. | |
+| 5 | GTK3 config parity with GTK2 | Done. The user accepted parity. No parity tests exist. The SCSI tab is merged into Ports, by the user's choice. See the User report in the Verification log. | |
+| 7 | Remove GTK2 and SDL2 code | Done, at the user's direction. It went ahead before steps 5 and 6. | `7f5b16f5` |
+
+### Step 2 notes
+
+The user cancelled the SheepShaver merge. Old design notes are in `git show f4f9b083:plan.md`. The uncommitted PPC work is archived in the session folder (`files/step2-archive/`), not in the repo.
+
+Kept from step 2, in `909e4c44`:
+- Interrupt flags use GCC `__atomic` builtins instead of the `intflag_lock` mutex. `TakeInterruptFlag` is one atomic fetch-and. `intlev()` and `SPCFLAGS_TEST` use atomic loads.
+- `tick_inhibit` is an atomic bool.
+
+Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 config with sound on (PipeWire). Those runs were not repeated.
+
+## Commit index (cleanup, newest first)
+
+- `59170b6c`: deprecated autoconf macros replaced.
+- `ad53edfc`: `plan.md` revised to the current state.
+- `005c681f`: word accessors read through `memcpy`.
+- `03212c2a`: accessor speed record.
+- `8f70cedb`: guest ISN limit recorded.
+- `5b27b6bf`: disabled FINIT block removed.
+- `eff5ceb7`: `datarootdir` declared.
+- `4bf49d92`: `HAVE_PTHREADS` guards, librt probes and GLib alias renames.
+- `825ae24b`: standalone link and CRITICAL fixes.
+- `cd1f310c`: no-pthread fallback removed.
+- `0e28a4bb`: PowerPC, i386, dead JIT and spcflags code, `--with-sdl3` no-op, SDL version guards, `HAVE_SIGCONTEXT_SUBTERFUGE`, `USE_NEW_RTASM`, the disabled `NATMEM_OFFSET && 0` block.
+- `04595a5a`: dead SPARC, MSVC and `POWERPC_ROM` code, disabled blocks, non-Linux prefs arm, always-true `USE_SDL_AUDIO` guards, About label fix, `--help` fixes, man page date, README link.
+- `9e0d344a`: SDL1, X11, fbdev and `--disable-sdl-video` removed.
+- `9c586a4d`: one SDL scancode to Mac keycode table.
+- `f86ccd6b`: `POWERPC_ROM` arm in `src/adb.cpp` removed.
+- `0293b6ff`: standalone `gtk_init()`, `xpram_unix.cpp` dead branch removed.
+- `f451a745`: `redir_lan` opt-in for LAN port forwards.
+- `f32f0127`: gdb stub replaces cxmon. `uae_cpu_2021` ARM selection removed.
+- `873b778d`, `2d3544b4`, `7579aaf2`: gdb stub fixes (`P` packet, Z1 storage, reset-PC breakpoint).
+- `9f4f4f88`: UBSan misaligned-access and negative-shift fixes.
+- `909e4c44`: atomic interrupt flags (step 2).
+- `7f5b16f5`: GTK2 and SDL2 removed (step 7).
+- `f53a9e6a`: `BasiliskII/` flattened into the root.
+- `e3699cea`: 36 build warnings fixed.
+- `934a2c4c`: ROM lookup falls back to the executable's directory.
+- `2975ad6d`: ROM lookup decision.
+- `868ca3fc`: missing-ROM handling.
+- `604d10c1`, `c06869d8`: OSS/ESD removal.
+- `074c1f03`: GCC 16 build fix (`PATH_MAX`).
+- `44acc71b`, `7d03e48f`: docs.
+- `61865f96`: README, INSTALL and man page updates.
+- `f080b489`: `unimplemented.md` and `gdb-unimplemented.md` created (later merged into one `unimplemented.md`).
+- `25aca163`: non-Linux platforms dropped (step 1).
+
+## Decisions implemented
+
+These are the user's decisions. Do not reverse them without asking.
+
+### Platform and layout
+
+- **Platform.** Linux only. Removed: MacOSX, Windows, BeOS, AmigaOS and BSD directories, branches, keycode sections and build logic. A non-Linux configure host gets `AC_MSG_ERROR`. Done in `25aca163`.
+- **Also removed.** SPARC, ia64, alpha, mips, s390 and hppa code; native-68k everywhere; `HAVE_IPA`; `tests/`; macOS JIT variants; `powerrom_cpu/`; `freebsd-i386.ld`; `cxmon/`; `DerivedData/` and the Xcode block; the sheep_net driver (`src/Unix/Linux/NetDriver/`).
+- **Kept.** The sparsebundle code, with the macOS locking stripped. `build/` in `.gitignore`. The Timothy J. Wood credit at `sigsegv.cpp:7`. The copyright headers at `prefs_unix.cpp:4` and `prefs_editor_gtk3.cpp:3`.
+- **README.** Acknowledgements restored, alphabetical from Bassotto to Sliczniak. The Windows-contact paragraph stays removed. The file stays UTF-8. Its baseline was ISO-8859-1.
+- **Layout.** `BasiliskII/` was flattened into the root (`f53a9e6a`). The local directory is `basilisk68k`.
+- **UAE cores.** MSVC, WIN32 and AMIGA code removed. `uae_cpu_2021` was selected only for ARM hosts in `configure.ac`. That selection and its code were removed in `f32f0127`, so it was never built on x86_64.
+- **Stale wording.** SDL2, X11, DGA, fbdev and SheepShaver wording is cleaned from `README`, the man page, comments and `user_strings_unix.{h,cpp}`. `STR_NO_XVISUAL_ERR` is now `STR_NO_VIDEO_MODES_ERR`. Build only.
+- **Lesson.** An `#ifdef SHEEPSHAVER` block can sit next to a 68k definition. Removing the block removed the `VIDEO_DEPTH_*` enum in `src/CrossPlatform/video_blit.h`, and it was restored. Check each removed block against `git show <commit>:<file>`.
+
+### Video, audio, network and input
+
+- **Video.** SDL3 is the only backend. `--with-sdl1` exits with an error (configure guard kept, by the user's choice).
+- **Video depth.** `VIDEO_DRV_DEPTH` uses only `SDL_GetPixelFormatDetails`. The `SDL_VERSION_ATLEAST` SDL1/SDL2 branch in `video_vosf.h` is removed.
+- **Audio.** SDL3 is the only audio backend. `--enable-sdl-audio` and `--with-esd` are removed, along with `src/Unix/audio_oss_esd.cpp` and `src/Unix/m4/esd.m4`. The `dsp` and `mixer` prefs are removed. An old prefs file with these keys prints `WARNING: Unknown preferences keyword`. The dummy audio, serial and ethernet stubs are removed. The About macros in `prefs_editor_gtk3.cpp` assume SDL audio, so the `no audio` branch is removed. Committed in `c06869d8` and `604d10c1`.
+- **Ethernet.** The `ether` dropdown lists `tap*` names, plus `slirp` when built with it. An unknown device prints a warning, not a dialog. sheep_net was removed rather than also listing `tun` and `vde`.
+- **Port forwards.** `redir` listens on `127.0.0.1` by default. The old code bound `0.0.0.0`, so this is a behaviour change. `redir_lan` opts into the LAN: it binds to `redir_lan_addr`, which defaults to `0.0.0.0` (`src/prefs_items.cpp:52-53,109`; bind logic at `src/Unix/ether_unix.cpp:837-844`). Added in `f451a745`. `README` documents both prefs.
+- **Hotkeys.** The Ctrl-Tab suspend hotkey is removed. Ctrl-Tab now sends Tab (0x30) to the guest. The suspend and resume stubs are gone. Under SDL, `frameskip 0` behaves like 1.
+- **Mouse and ADB.** The `#ifdef POWERPC_ROM` arm in `src/adb.cpp` is removed (`f86ccd6b`). The header it included does not exist, and the macro was defined nowhere.
+- **Keycodes.** `src/SDL/keycodes` is one SDL scancode to Mac keycode table, used by every SDL driver (`9c586a4d`). It was keyed by X11 codes before, so keys were mistranslated (f, F10 and Escape were wrong).
+- **sshpty.** `openpty` is now required. The `_getpty`, `/dev/ptc`, `_CRAY` and `HAVE_NEWS4` arms are removed. Build only.
+- **Version string.** "Basilisk II V1.0 SDL3" (`src/include/version.h:27`).
+
+### ROM lookup, command line and errors
+
+- **ROM lookup.** With no `rom` line, the ROM is read from the launch directory, then from the executable's directory (`open_default_rom()`). An explicit `rom` path never falls back. The GUI Start check uses the same lookup (`cb_start`, `src/Unix/prefs_editor_gtk3.cpp:410`). Done in `934a2c4c`. The function moved to `src/Unix/prefs_unix.cpp:251-270` in `825ae24b`.
+- **Missing ROM.** Two paths. In GUI mode, a missing `rom` file never reaches `ErrorAlert`. `PrefsEditor()` runs first (`src/Unix/main_unix.cpp:315`), shows the info bar "You must select a valid ROM file first.", and waits. A bad-size ROM reaches `ErrorAlert` (`src/Unix/main_unix.cpp:583`), which shows a modal dialog. When headless (`--nogui`), it prints the error and exits 1. Decided in `868ca3fc`: keep the modal in GUI mode, print when headless. The message names the file. With a `rom` line it prints the configured path (`ERROR: Cannot open ROM file: /path/to/rom`). With no `rom` line it prints the default name (`ERROR: Cannot open ROM file: ROM`). It does not list the searched directories. Built at `src/Unix/main_unix.cpp:575` from `STR_NO_ROM_FILE_ERR` (`src/user_strings.cpp:67`).
+- **Unrecognized option exit status.** An unrecognized option exits 1 (it was 0), by the user's decision. `usage()` takes a status argument. `--help` still exits 0 (`usage(argv[0], 0)` at `src/Unix/main_unix.cpp:357`). Verified on the GTK3 build: `--bogus` prints `Unrecognized option '--bogus'` and exits 1; `--help` exits 0. g++-14 and GCC 16.2.0 builds have 0 warnings.
+- **`--nogui` parsing.** A bare `--nogui` is headless wherever it appears. An optional `true` or `false` right after it is consumed. Any other next argument is left for the option parser (`src/Unix/main_unix.cpp:382-397`). Verified on the GTK3 build under Xvfb as `macemutest`: `--nogui --config F`, `--nogui true --config F` and `--config F --nogui` all print the ROM path error and exit 1. `--nogui --bogus` prints `Unrecognized option '--bogus'` and exits 1.
+- **`--help` defaults.** `[default=...]` shows the built-in value, not the prefs file's value. `usage()` resets the prefs list and loads only the defaults. It runs before and after `PrefsInit`, so the reset covers both call sites (`src/Unix/main_unix.cpp:298-301`). In `04595a5a`.
+- **`--help` `--break`.** Labelled `--break OFFSET`, with "set ROM breakpoint at hexadecimal ROM offset" (`src/Unix/main_unix.cpp:295`). The value is a ROM offset (`src/rom_patches.cpp:46`), and the man page already said `offset`. In `04595a5a`.
+- **About text.** `ABOUT_VIDEO` and `ABOUT_AUDIO` were swapped in `src/Unix/prefs_editor_gtk3.cpp:105-106`, so the dialog read "Built with SDL 3 audio and video". The user chose to fix the labels, so it reads "Built with SDL 3 video and audio". In `04595a5a`.
+- **Man page date and README link.** The `.TH` line in `src/Unix/BasiliskII.1:1` now reads "November, 2026" (the sandbox date), not "January, 2002". The README's Raspberry Pi link to `vaccinemedia/macemu` is removed. `gh api repos/vaccinemedia/macemu` confirms the repo exists, is a fork of `kanjitalk755/macemu`, and was last pushed on 2024-12-05. Both by the user's choice, in `04595a5a`.
+- **`--with-sdl3` flag.** Removed in `0e28a4bb`. It was a no-op, since `WANT_SDL_VERSION_MAJOR=3` was hard-coded. Autoconf does not reject unknown options, so `./configure --with-sdl3` now prints `WARNING: unrecognized options: --with-sdl3` and continues.
+- **Small fixes, all done.** The `--help` `--break` label, `--help` defaults, man page date, README link and About text were fixed in `04595a5a`, as listed above.
+
+### Removals: dead code and old systems
+
+- **PowerPC host code** (`0e28a4bb`, x86_64 only, by the user's choice: "why are we keeping powerpc for?"). The `powerpc` arms of `src/CrossPlatform/sigsegv.cpp` (decoder, `powerpc_skip_instruction`, Linux `SIGSEGV_*` defines, sigcontext subterfuge arm) are gone. The shared `transfer_type_t`/`transfer_size_t` enums stay, because the x86 decoder uses them. In `src/Unix/sysdeps.h`: `__powerpc__` is dropped from `CPU_CAN_ACCESS_UNALIGNED`, and the PowerPC `testandset` asm and its `__GNUC__` wrapper are removed. In `compemu_support.cpp`: the `TARGET_POWERPC` arm is removed, and `TARGET_X86`/`TARGET_X86_64` are renumbered to 1 and 2 (used only by name). In `configure.ac`: `HAVE_POWERPC` and the `linux*:powerpc` linker-script case are removed. `src/Unix/ldscripts/linux-ppc.ld` is deleted. The README `ignoresegv` list now reads Linux/x86.
+- **i386 host code** (`0e28a4bb`, by the user's choice). The i386 assembler and codegen in `src/uae_cpu/compiler/codegen_x86.{h,cpp}`, and the i386 arms in the JIT, fpu, `sigsegv`, `sysdeps.h` and `vm_alloc.cpp`, are gone. `compemu_support.cpp` and `compemu.h` gate on `__x86_64__` only. `newcpu.h`, `spcflags.h`, `fpu/core.h`, `fpu/mathlib.h`, `fpu/types.h` and `m68k.h` lose their i386/X86 arms. `src/CrossPlatform/sigsegv.cpp` loses the ix86 decoder and its skipper gate. `src/CrossPlatform/vm_alloc.cpp` sets `MAP_BASE` to 0; its i386 condition was already false on x86_64. In `configure.ac`, `HAVE_I386`, the `linux*:i?86` linker-script block, the frame-pointer block and the i386 CPU arm are removed. `config.h.in` loses the `HAVE_LINKER_SCRIPT` stanza. `src/Unix/ldscripts/linux-i386.ld` is deleted. In `src/Unix/main_unix.cpp`, `memory_mapped_from_zero` and `can_map_all_memory` are removed. They ran only when `HAVE_LINKER_SCRIPT` was set, and x86_64 builds never set it.
+- **`HAVE_SIGCONTEXT_SUBTERFUGE`** (pre-2.4 i386 sigcontext workaround), removed in `0e28a4bb`. It was undefined on this x86-64 host, so the path never ran. Removed: the i386 `struct sigcontext` arm and the duplicate `sigsegv_do_install_handler` in `src/CrossPlatform/sigsegv.cpp`; the probe, the `sigcontext` recovery branch and the `BII_CROSS_HAVE_SIGCONTEXT_SUBTERFUGE` cross-compile variable in `src/Unix/configure.ac`. The recovery mode is still `siginfo`.
+- **`USE_NEW_RTASM` old JIT x86 generator** (`0e28a4bb`, by the user's choice). `codegen_x86.cpp` always defined `USE_NEW_RTASM` as 1, so the old body (about 150 `LOWFUNC`s and the `isbyte`/`isaccum`/`optimize_*` helpers) was never compiled. The `#define`, the `#if`/`#else`/`#endif` and the old body are removed. `codegen_x86.h` and `compemu*` lose the macro.
+- **Disabled `#if defined(NATMEM_OFFSET) && 0` block** in `src/uae_cpu/compiler/codegen_x86.cpp` (`0e28a4bb`, by the user's choice). It used the i386-only `struct sigcontext` fields (`sc.eip`, `sc.cr2`) and the `veccode`/`in_handler` helpers, so it never compiled on x86_64. About 240 lines removed; the file is now 2509 lines.
+- **`ENABLE_EXCLUSIVE_SPCFLAGS` arm and `__m68k__` guard** (`0e28a4bb`, by the user's choice). The macro is never defined, so `spcflags.h` keeps only the `__atomic` `SPCFLAGS_SET`/`SPCFLAGS_CLEAR`. The three `ENABLE_EXCLUSIVE_SPCFLAGS && !HAVE_HARDWARE_LOCKS` blocks in `newcpu.cpp` are removed. In `sysdeps.h`, `CPU_CAN_ACCESS_UNALIGNED` is gated on `__x86_64__` only, since the host never defines `__m68k__`.
+- **Always-true SDL version guards** (`0e28a4bb`, by the user's choice). `src/include/my_sdl.h` includes only SDL3, so `SDL_VERSION_ATLEAST(3, 0, 0)` was always true. The wrappers are removed from `src/SDL/audio_sdl3.cpp` and `src/SDL/video_sdl3.cpp`. In `src/bincue.cpp`, the SDL3 arms are kept and the SDL2 arms are deleted. `player_lock` is now a plain `static SDL_Mutex *`.
+- **Dead old-system code** (`04595a5a`, by the user's choice). The SPARC V8/V9 asm in `src/uae_cpu/m68k.h` (about 650 lines, plus the `SPARC_ASSEMBLY` define in `gencpu.c`), `MSVC_INTRINSICS` (`m68k.h:28`), the `POWERPC_ROM` guards in `serial.h` and `xpram.h` (the `dt_store` member had no users), and the unreferenced `src/Unix/Linux/runtool.c` and `src/Unix/ldscripts/linux-x86_64.ld`.
+- **Disabled code blocks** (`04595a5a`, by the user's choice). `RECORD_REGISTER_USAGE` profiler and helpers in `compemu_support.cpp` (enabled only under `&& 0`), the disabled `sbrk` branch of `do_alloc_code` with `CODE_ALLOC_*`, the `#if 0` x86 `testandset` in `sysdeps.h`, and the disabled `#if 0` at `src/uae_cpu/compiler/compemu_support.cpp:5611` and `src/Unix/sysdeps.h:215`.
+- **Non-Linux prefs arm** (`04595a5a`, by the user's choice). The `#else` arm of `src/Unix/prefs_unix.cpp` and its outer `#ifdef __linux__` are removed. The arm was unreachable because g++ predefines `__linux__`. Every symbol it defined is also defined in the Linux arm.
+- **Always-true `USE_SDL_AUDIO` guards** (`04595a5a`, by the user's choice). Ten guard sites: six in `src/bincue.cpp`, one in `src/include/bincue.h`, one in `src/emul_op.cpp`, one in `src/Unix/main_unix.cpp`, and one `||` guard on the `my_sdl.h` include in `src/Unix/prefs_editor_gtk3.cpp`. `configure.ac:468` and `:472` always define `USE_SDL_VIDEO` and `USE_SDL_AUDIO`.
+- **`xpram_unix.cpp`** dead `#else // __linux__` branch removed (`0293b6ff`).
+- **No-pthread fallback** (`cd1f310c`, `4bf49d92`, by the user's choice). Configure fails without pthreads, and `src/dummy/{serial,ether,audio}_dummy.cpp` are deleted. The `HAVE_PTHREADS` guards in code are removed. The `timer_create` timer path (and its `STR_TIMER_*` strings) is removed.
+- **Dead timer and shm probes** (`4bf49d92`). `shm_open` had no users, and `timer_create` was used only by the deleted arms. The librt probes for both are removed, so `-lrt` is no longer linked. `clock_gettime` and `clock_nanosleep` probes are kept, since they are used.
+- **Disabled `#if 0` FINIT block** in `raw_fp_cleanup_drop()` removed (`5b27b6bf`).
+- **`cxmon/`** was used only by `--enable-jit-debug`. Both were removed in `f32f0127`.
+- **Non-Linux `ldscripts`, `runtool.c`, `tests/`** and the other directories in "Also removed" above: build and generator diffs only.
+
+### Build and toolchain fixes
+
+- **GCC 16 build fix** (`074c1f03`). The `PATH_MAX` build failure at `main_unix.cpp:94` is fixed.
+- **36 build warnings** fixed in `e3699cea`.
+- **Deprecated GLib aliases** (`4bf49d92`). The `Deprecated pre-processor symbol` warnings at `prefs_editor_gtk3.cpp:1414, 1532, 1533, 1538` are fixed. They now call `g_main_loop_quit`, `g_main_loop_new(NULL, ...)`, `g_main_loop_is_running` and `g_main_context_iteration(NULL, ...)`. The GLib header `/usr/include/glib-2.0/glib/deprecated/gmain.h` defines each deprecated macro as exactly that call, so behaviour is unchanged.
+- **`datarootdir`** declared in `src/Unix/Makefile.in`, fixing the configure warning (`eff5ceb7`).
+- **Standalone link** (`825ae24b`). `934a2c4c` broke it: `PrefsEditor()` called `open_default_rom()`, which was defined only in `main_unix.cpp`, and `GUI_OBJS` does not include `main_unix.o`. Fixed by moving `open_default_rom()` and `ROM_FILE_NAME` to `prefs_unix.cpp`.
+- **Standalone CRITICAL warnings** (`825ae24b`). The standalone `main()` never created a `GtkApplication`, so `g_application_get_default()` returned NULL, and the single-instance check and app menubar were inert. `main()` now calls `gtk_application_new` and `g_application_register` (`prefs_editor_gtk3.cpp:1467-1468`), the same pattern as `main_unix.cpp:495-501`.
+- **Standalone `gtk_init()`** (`0293b6ff`). `main()` in `prefs_editor_gtk3.cpp` now calls `gtk_init()` after `PrefsInit`. Before, it aborted with `Gtk-ERROR: Can't create a GtkStyleContext without a display connection` (exit 133). The embedded GUI was never affected, because `main_unix.cpp:489` calls `gtk_init()`.
+- **`SheepShaverGUI.app` bundle branch** removed.
+
+### Accessors, JIT and gdb
+
+- **32-bit JIT pointer** (`0e28a4bb`, by the user's choice). The 64-bit JIT conversion was never done. The JIT keeps its 32-bit assumption, and it is now checked. `alloc_code()` already asserts that code buffers are below 4 GB (`src/uae_cpu/compiler/compemu_support.cpp:5554`). The assert at `:5076` checks that the PC pointer passed to `set_const(PC_P, ...)` (`:5077`) fits in 32 bits. A search of `src/` found no other host pointer cast to 32 bits (the one `(int)(intptr_t)` in `src/Unix/gdb_stub.cpp:563` is a file descriptor).
+- **Accessor speed** (`03212c2a`). The apparent 4% gap came from measurement order. A microbenchmark (GCC 13.3, `-O2 -fwrapv`) shows 0 mismatches over 2M random put/get cases, including misaligned offsets. The old and new loops have the same 25 instructions. About 1.93–1.97 ns/iter for both when the order is swapped. No whole-emulator timing was taken. The user closed this item.
+- **Word accessors** (`005c681f`, by the user's choice). `do_get_mem_word` and `do_get_mem_word_unswapped` read through `memcpy` (`src/Unix/sysdeps.h:253-257`). Earlier UBSan misaligned-access findings were fixed in `9f4f4f88`.
+- **Guest TCP ISN limit** (`8f70cedb`, left as vendored by the user's choice). The limit is listed under Known limits in `plan.md`.
+
+### Autoconf (committed in `59170b6c`)
+
+- The 31 warnings came from 9 obsolete macros: `AC_LANG_CPLUSPLUS` (11), `AC_TRY_RUN` (9), `AC_TRY_COMPILE` (5), and one each of `AC_CONFIG_HEADER`, `AC_PROG_CC_C99`, `AC_HEADER_STDC`, `AC_TYPE_SIGNAL`, `AC_HEADER_TIME` and `AC_LANG_C`. They were autoconf warnings, not compiler warnings.
+- Replaced: `AC_CONFIG_HEADER` with `AC_CONFIG_HEADERS`, `AC_TRY_COMPILE` with `AC_COMPILE_IFELSE`, `AC_TRY_RUN` with `AC_RUN_IFELSE` (the cross-compile actions are kept), and `AC_LANG_SAVE`/`AC_LANG_CPLUSPLUS`/`AC_LANG_RESTORE` with `AC_LANG_PUSH`/`AC_LANG_POP`.
+- Removed: `AC_PROG_CC_C99` and `AC_HEADER_STDC`, which had no effect here. `AC_TYPE_SIGNAL` and `AC_HEADER_TIME` are removed, so `RETSIGTYPE` and `TIME_WITH_SYS_TIME` are no longer defined. `src/CrossPlatform/sigsegv.cpp:49-50` already falls back to `void`. `src/Unix/sysdeps.h` now includes `<sys/time.h>` when `HAVE_SYS_TIME_H` is set, then `<time.h>`. On Linux this is the same set of headers as before.
+- `AC_TRY_COMPILE` takes four arguments. The old fifth argument (`$BII_CROSS_SOCKLEN_T`) was ignored, so the removed cross branch was dead code. `BII_CROSS_SOCKLEN_T` was removed later, by the user's decision (see Closed by decision).
+- Process mishap, disclosed: an early `autoupdate configure.ac` run rewrote the real file in place. `git checkout -- src/Unix/configure.ac` restored it before any edits, and the baseline was rebuilt from the restored file. The rule is recorded under Environment in `plan.md`.
+- Verified: `autogen.sh` (NO_CONFIGURE=1) exits 0 with 0 warnings. The configure cache matches the baseline except the removed `ac_cv_type_signal`. `config.h` differs only by the removed `RETSIGTYPE` and `TIME_WITH_SYS_TIME`. Makefile `DEFS` and `CPUSRCS` match the baseline, so JIT stays enabled. A clean in-tree `make` gives 0 warnings, 0 errors, and no `-lrt`. Headless `--nogui` with no ROM exits 1. A JIT boot under Xvfb as `macemutest` with `--jit true --fpu true` ran 45 s with exit 124 and no crash. Its log matches the older `macemutest` binary apart from timestamps. The `gcc:16.2.0` container build was not rerun for this change.
+
+### Documentation
+
+- `f080b489`: `unimplemented.md` (emulator) and `gdb-unimplemented.md` (debugger) created. Later merged into one `unimplemented.md`, and `gdb-unimplemented.md` was deleted.
+- `61865f96`: `README` prefs lookup order, tunconfig path, ROM read from the current directory, and frameskip default 6. `INSTALL` gets the `./autogen.sh` note and the `PKG_CONFIG_PATH` note. The man page gets `--config`, `--gdb-port`, the ethernet line and the FILES entries.
+
+## Verification log (completed work)
+
+"Runtime" means run under Xvfb as `macemutest`. "Build" means compile-only.
+
+### User report (user's machine, not the sandbox)
+
+- The user built basilisk68k with no issues (GCC 16.2.1 per an earlier log) and reports sound working with SDL3 audio. Not reproduced in the sandbox.
+- The user ran `0e28a4bb` on their machine. It boots, sound works, guest internet works, and Bryce 3D renders graphics repeatedly with no sign of instability. Bryce is the user's chosen 68040 stress test.
+- Keyboard in the SDL3 build, on the user's machine: "fully functional".
+- GTK3 parity (step 5), accepted by the user. A key diff against `d1ded420:BasiliskII/src/Unix/prefs_editor_gtk.cpp` shows only `dsp`, `mixer` (audio, `c06869d8`) and `fbdevicefile` (fbdev, `9e0d344a`) missing, both removed on purpose. The GTK2 editor had seven panes; the GTK3 UI (`src/Unix/ui/prefs-editor.ui`) has six. The SCSI IDs (`scsi0`–`scsi6`) moved from their own tab into the Ports pane, under a "SCSI Ports" frame, which the user kept.
+
+### Build
+
+- Default SDL3 build: 0 errors and 0 warnings after `e3699cea` (clean rebuild). Before that, 79 warnings at `0293b6ff`.
+- Standalone GUI: 91 warnings at `0293b6ff`. At `4bf49d92`, the `--enable-standalone-gui` build in a scratch copy exits 0 with 0 warnings.
+- OSS/ESD removal (`c06869d8`): 0 errors and 0 warnings after a clean rebuild with SDL3 audio only. `config.h` has `USE_SDL_AUDIO 1` and no ESD. `--help` shows no `sdl-audio` or `esd` options.
+- GCC 16 (`074c1f03`): `gcc:16.2.0` container, default C++20, no-GTK SDL3 build, clean: 0 errors and 0 warnings. The user's exact version (GCC 16.2.1) was not available. The Ubuntu PPA route failed: Launchpad is unreachable and `gcc-16` is not in noble's archive.
+- Dead-code removals (`04595a5a`), `gcc:16.2.0` container, `make clean && make -j8`: `g++ (GCC) 16.2.0`, `EXIT 0`, 0 errors and 0 warnings. Before the fix, the same build failed with `PATH_MAX` undeclared (`main_unix.cpp:94`) and warned at `tinyxml2.h:155` (`-Wtemplate-id-cdtor`) and `extfs.cpp:704` (`-Wdeprecated-enum-enum-conversion`).
+- GTK3 with `-std=gnu++20` (GCC 14 host, scratch copy of `src/`): clean, 0 errors and 0 warnings, and it links.
+- Non-pthread build (before the fallback was removed): linked with 3 `-Wreturn-type` warnings in `src/dummy/audio_dummy.cpp:112-120`, which is undefined behaviour reachable from `AudioSetInfo` (`src/audio.cpp:203`). Removed with the stubs.
+- `--enable-vosf`: 0 errors and 0 undefined references. Not run (see plan.md).
+- Preprocessing after `7f5b16f5`: 56 of 57 68k sources match HEAD. The one difference was an empty `migrate_screen_prefs()` in `src/SDL/video_sdl3.cpp`, a no-op for 68k. Removed in `9e0d344a`.
+- Dead-code removals, JIT and generator checks: the `-E -P` output of 115 `src/Unix` translation units was compared with HEAD for `04595a5a`. The generated `cpuemu.cpp`, `compemu.cpp`, `cputbl.h` and `comptbl.h` are byte-identical to HEAD. For `0e28a4bb`, the `-E -P` output of `sigsegv.cpp` (18256 lines) and `compemu_support.cpp` (15583 lines) is identical to HEAD before the PowerPC removal. Preprocessed output of all 66 translation units that include `spcflags.h` or `sysdeps.h` is byte-identical before and after the `ENABLE_EXCLUSIVE_SPCFLAGS` removal. `.text` of 115 objects was compared for the i386 removal: only `compemu_support.o` differs, in `assert(r == 0)` immediates from `__LINE__` shifts.
+- i386 removal (`0e28a4bb`): `autoconf` regenerated `configure`. Reconfigured with `--with-sdl3 --without-gtk`, and the generated `Makefile` matches a baseline configure exactly. The `g++-14` clean build exits 0 with 0 warnings. The GCC 16.2.0 container build exits 0 with 0 warnings.
+- `USE_NEW_RTASM` removal (`0e28a4bb`): all 199 `LOWFUNC` names in `codegen_x86.cpp` are unique, and the file is 2751 lines. The GCC 16.2.0 container build exits 0 with 0 warnings.
+- Always-true SDL version guards (`0e28a4bb`): 0 warnings in the g++-14 tree, the GTK3 copy and the GCC 16.2.0 container. `bincue.cpp` is opt-in, so it was compiled alone with g++-14: 0 warnings, the same size as HEAD, and its disassembly differs only in one `__LINE__` immediate.
+- Always-true `USE_SDL_AUDIO` guards (`04595a5a`): the clean g++-14 no-GTK build and the GCC 16.2.0 container build each exit 0 with 0 warnings. `prefs_editor_gtk3.cpp` needs `-DENABLE_GTK` (or `STANDALONE_GUI`) to compile, because that define gates the prototypes in `src/include/prefs_editor.h:25` and `:39-40`. With it, the file compiles with 0 errors and 0 warnings, the same as HEAD.
+- Autoconf (`59170b6c`): see the Autoconf section above.
+- Accessors (`005c681f`): host clean rebuild with `--without-gtk`, after regenerating `configure`, gives 0 warnings and 0 errors, and no `-lrt` in the link. The `gcc:16.2.0` container build gives 0 warnings and 0 errors. 4M equivalence cases with 0 mismatches. objdump of the standalone copies is unchanged. A headless `--nogui` run with no ROM exits 1.
+
+### Boot and display
+
+- System 7 boots to the colour desktop with audio off (`7f5b16f5`, rechecked after `9e0d344a`, `f86ccd6b` and `0293b6ff`).
+- Dead-code removal (`04595a5a`): an Xvfb boot of System 7 (`IICI.ROM`, a 512 MB disk copy, 32 MB RAM, `nosound`, `nogui`) shows a black 640x480 window at 98% CPU. An older binary gives the same black window under the same prefs, so this is a sandbox display issue, not a regression. It is not a boot proof. The user reported the build running on their machine.
+- `macemutest` JIT boot (`0e28a4bb`): with JIT on, System 7 disk and `IICI.ROM`, the process ran 45 seconds with no abort. Under gdb, the assert at `compemu_support.cpp:5076` runs and passes, with `comp_pc_p` at `0x40800186`. Without `--fpu true`, both binaries dump CPU state at boot, so that is not a regression.
+- Missing ROM, headless, GCC 16.2.0 build (the message is built at `src/Unix/main_unix.cpp:575`): an explicit `rom` path that does not exist prints `ERROR: Cannot open ROM file: /tmp/does-not-exist/MyMac.ROM`. No `rom` line with no ROM in the launch directory prints `ERROR: Cannot open ROM file: ROM`. Both exit 1. Run under Xvfb as `macemutest` on the GTK3 scratch build (the GCC 16.2.0 container was compile-only).
+- Missing ROM, GTK3 build (`/tmp/gtk-build`, host `g++-14`, Xvfb as `macemutest`): `--config F --nogui true` and `--config F --nogui` (flag last) both print `ERROR: Cannot open ROM file.` and exit 1. No hang. GUI with no `nogui`: the Settings window opens and waits. Clicking Start shows the info bar "You must select a valid ROM file first." and the window keeps waiting.
+- Missing and bad-size ROM (`868ca3fc`): with `--nogui` and a display, the message prints and the process exits 1. In GUI mode with a 100-byte ROM, the dialog shows "Invalid ROM file size..." with a Quit button.
+- Headless start with the ROM beside the executable (`934a2c4c`): Start passes the ROM check and logs `Reading ROM file...`. Under Xvfb, clicked with xdotool. Only the audio-missing warning dialog appears.
+- OSS/ESD removal (`c06869d8`): headless boot to the desktop under Xvfb. The GTK Audio/Video tab shows only "Enable sound output". The old `dsp` and `mixer` lines print `WARNING: Unknown preferences keyword`.
+- `9e0d344a`: `--display` is gone from `--help` and applies only to GTK windows (`src/Unix/main_unix.cpp:489`). `--disable-sdl-video` and `--enable-xf86-dga` are unknown options, so configure warns and ignores them. A legacy `fbdevicefile` line still loads and prints `WARNING: Unknown preferences keyword 'fbdevicefile'`.
+- About text (`04595a5a`): compiled with `-DENABLE_GTK`: 0 errors and 0 warnings. `strings` on the object shows "Built with SDL 3 video and audio". The About dialog was not opened.
+- `--help` defaults (`04595a5a`): with a prefs file that sets `ramsize 7777777`, `--help` and the unrecognized-option path show `[default=8388608]`, the built-in value from `src/prefs_items.cpp:113`.
+- Man page date and README link (`04595a5a`): `.TH` reads "November, 2026". `man` is not installed here, so the change was checked by reading only. `grep -rn vaccinemedia` finds no matches except in this record.
+
+### Input
+
+- Keycodes (`9c586a4d`): runtime check (Xvfb, `keycodes true`): f→3, F10→109, Escape→53, a→0, Home→115, Left→59, Insert→114, Pause→113, PrintScrn→105, Right→60, Up→62, KP Enter→76.
+- Mouse and ADB (`f86ccd6b`): runtime, xdotool moves the Mac cursor.
+
+### Network
+
+- Runtime: `ether slirp` boots System 7 to the desktop (`0293b6ff`). `ether eth0` prints `WARNING: Unknown Ethernet device type eth0, Ethernet disabled`, and boot continues. `ether tun` with a stub `etherconfig` boots to the desktop with `CAP_NET_ADMIN`.
+- slirp: vendored libslirp 4.9.7 (`src/libslirp/`) with a glib-free shim (`compat/glib-compat.c`). Glue is `src/Unix/slirp_glue.cpp`. Checked by a clean build with no libslirp warnings, an ASan/UBSan harness with 0 failures, and an emulator smoke test where a hostfwd accepts a TCP connect. Guest internet works on the user's machine (see User report).
+- sshpty: build only.
+
+### gdb stub
+
+The stub replaces cxmon (`f32f0127`). Details are in the GDB section of `unimplemented.md`.
+
+- Enabled by `--gdb-port` or the Network pane. Listens on `127.0.0.1`. Halts at reset until gdb connects. The wire is big-endian, so gdb needs `set endian big`.
+- Runtime, checked: `?`, `g`/`G`, `P` (`873b778d`), `m`/`M`, `Z0`, `s`, `c`, Ctrl-C (`S02`), `k`, disconnect while halted, bad checksum (`-`), out-of-range `m` (`E01`), and no listener when the port is unset.
+- Z1 hardware breakpoints (`2d3544b4`) are stored apart from Z0. Clearing a Z0 keeps a Z1 at the same address.
+- Reset-PC breakpoint (`7579aaf2`): a plain `c` reports `S05` at `0400002a` with PC unchanged. The next `c` runs on. `s` from reset executes one instruction.
+- SIGSEGV path (`f32f0127`, with `ignoresegv false`): halted with a client, running, and with no `--gdb-port`. Each case prints `Caught SIGSEGV`, the client gets `W00`, and the process exits without hanging.
+- ASan/UBSan: 0 ASan errors and 0 frames in `gdb_stub`. The UBSan findings (misaligned x86 accessors in `sysdeps.h` and a negative shift in `readcpu.cpp` `handle_merges`) are fixed in `9f4f4f88`.
+
+### Standalone GUI
+
+- `934a2c4c` broke the standalone link. Fixed in `825ae24b`: `make BasiliskIIGUI` exit 0, and the default and `--without-gtk` builds exit 0 with 0 warnings.
+- GTK CRITICAL warnings are fixed in `825ae24b`. Under `xvfb-run` inside `dbus-run-session`: 0 CRITICAL messages, and a second instance prints `Another instance of Basilisk II is running, quitting...` and exits 0. `xvfb-run` alone does not start a session bus, so the single-instance check needs `dbus-run-session`.
+- Deprecated GLib aliases (`4bf49d92`): under Xvfb in `dbus-run-session`, 0 CRITICAL and the second instance exits 0. The Start → child RPC wait loop was not run.
+- Runtime: the GUI opens. Start launches BasiliskII from the GUI's directory with `--gui-connection`, and the child boots System 7 to the desktop.
+
+### Other removals (verification detail)
+
+- cxmon (`f32f0127`): `main.cpp` lost an `#include <stdlib.h>`. Not verified. The default build never used cxmon.
+- PowerPC (`0e28a4bb`): `autoconf` on the new `configure.ac` gave the same 36 warnings as HEAD at the time. The clean g++-14 build of `src/Unix` exits 0 with 0 warnings. The GCC 16.2.0 container build exits 0 with 0 warnings. The binary starts with `--nogui` and no ROM, prints `ERROR: Cannot open ROM file: ROM`, and exits 1.
+- i386 (`0e28a4bb`): runtime under Xvfb as `macemutest`, JIT on, `IICI.ROM` with the System 7 disk, 45 s: exit 124 (timeout), no crash and no abort.
+- The `#else` arm of `prefs_unix.cpp` (`04595a5a`): the `-E -P` output is identical to HEAD (25511 lines). The clean g++-14 no-GTK build exits 0 with 0 warnings.
+- `bincue.cpp` and `prefs_editor_gtk3.cpp` (`04595a5a`): see the Build section above.
+- `gencpu.c` and `gencomp.c` include `sysdeps.h`, but the removals were disabled blocks only. Generator output was not compared again for `04595a5a`.
+
+## Closed by decision
+
+These are accepted, and no further work is planned. The user made each decision.
+
+- **`ad53edfc` and `59170b6c` kept on master**. Both were pushed without a recorded push instruction. The user chose to keep them. The `autoupdate` mishap during the autoconf change was disclosed, and the result was verified.
+- **`BII_CROSS_SOCKLEN_T` removed from `src/Unix/configure.ac`**. It was an `AC_ARG_VAR` default that nothing read. The old cross branch it fed was dead code. Verified: `autogen.sh` 0 warnings, `configure` exit 0, `./configure --help` no longer lists it, and a clean in-tree `make` gives 0 warnings and 0 errors.
+- **Vendored code left as is**: `src/libslirp/` (including its Windows `_WIN32` arms), `src/Unix/m4/gettext.m4`, `src/Unix/config.guess`.
+- **`--with-sdl1` and `--with-gtk=2` error guards** in `configure.ac` are kept, so an old script gets a clear message.
+- **`--enable-fpe=x86`** (x87 FPU core, `fpu/fpu_x86.cpp`) is kept as opt-in. `auto` never selects it (`src/Unix/configure.ac:37`). Every x86-64 CPU has an x87, so it is valid on the only supported platform.

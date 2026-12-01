@@ -77,11 +77,6 @@ AC_ARG_WITH(libvhd,
   
 dnl Cross Compiling results in 'guesses' being made about the target system. These defaults are oftetimes incorrect.
 dnl The following Environment variables allow you to configure the default guess value for each option in the configure script.
-AC_ARG_VAR(BII_CROSS_SOCKLEN_T, [  Whether sys/socket.h defines type socklen_t. [default=guessing no]])
-if [[ "x$BII_CROSS_SOCKLEN_T" = "x" ]]; then
-	BII_CROSS_SOCKLEN_T="guessing no"
-fi
-
 AC_ARG_VAR(BII_CROSS_BYTE_BITFIELDS, [  Whether non-GCC compilers support byte bit-fields. [default=guessing no]])
 if [[ "x$BII_CROSS_BYTE_BITFIELDS" = "x" ]]; then
 	BII_CROSS_BYTE_BITFIELDS="guessing no"
