@@ -7,7 +7,7 @@ BasiliskII (68k) is the only emulator in this repo. It is Linux x86_64 only, bui
 ## Status
 
 - `origin/master` is at `02bc9299`.
-- In progress: step 6. Not started: steps 3, 8 and 9.
+- In progress: none. Step 6 is done. Not started: steps 3, 8 and 9. Step 3 scope is set to full parity.
 
 ## Resume
 
@@ -24,7 +24,6 @@ None. The decisions so far are recorded in `completed.md` under Closed by decisi
 
 ## Open verification
 
-- Click-to-grab, middle-click release and Ctrl-Return fullscreen are not verified at runtime. Under Xvfb the guest stays black at 100% CPU, even with the pre-change binary. The user must test on their machine.
 - `--enable-vosf` builds (0 errors, 0 undefined references) but has not been run. It stays an unverified opt-in.
 - Word accessors (`005c681f`) have no runtime boot check. They were checked with 4M equivalence cases, a host clean rebuild, the `gcc:16.2.0` container build and a headless `--nogui` run.
 - Open question: whether an odd guest PC can reach `GET_OPCODE` (`src/uae_cpu/newcpu.h:113`), which calls `do_get_mem_word_unswapped`.
@@ -40,12 +39,11 @@ These were left as they are, by the user's choice. Details are in `unimplemented
 
 ## Steps
 
-Phase 1 is steps 1–7, Phase 2 is step 8, and Phase 3 is step 9. Steps 1, 2, 4, 5 and 7 are finished or moot. Their details are in `completed.md`.
+Phase 1 is steps 1–7, Phase 2 is step 8, and Phase 3 is step 9. Steps 1, 2, 4, 5, 6 and 7 are finished or moot. Their details are in `completed.md`.
 
 | # | Step | Status | Notes |
 |---|---|---|---|
 | 3 | Port BasiliskII to CMake, GCC only | Not started. Scope: full parity, covering SDL3, the GTK3 UI, bincue and the generator chain. | Autotools is removed once CMake reaches parity (user decision). Generator chains become custom commands: `build68k` → `cpudefs.cpp`, `gencpu` → `cpuemu.cpp`, `gencomp` → `compemu.cpp`. The step text was written before the merge, so re-check it against the full-parity scope before starting. No CMake files exist yet. |
-| 6 | Finish the SDL3 backend | In progress. System 7 boots under Xvfb with audio off. | Input behaviour is unverified at runtime (see Open verification). The remaining scope is not written down. Define it with the user before starting. |
 | 8 | Port the config GUI from GTK3 to SDL3 | Not started. Chosen over Qt6. | Start after the step 5 parity tests exist. No parity tests exist yet. |
 | 9 | AU/X MMU support | Not started. | Depends only on Phase 1. |
 

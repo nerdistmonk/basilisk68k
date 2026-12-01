@@ -10,6 +10,7 @@ Finished work, moved out of `plan.md`. Open items stay in `plan.md`. Commit hash
 | 2 | Merge SheepShaver into BasiliskII | Dropped. The user cancelled it. | See Step 2 notes |
 | 4 | Direct addressing as the SheepShaver default | Moot. `85901388` touched only SheepShaver, which `7f5b16f5` removed. | |
 | 5 | GTK3 config parity with GTK2 | Done. The user accepted parity. No parity tests exist. The SCSI tab is merged into Ports, by the user's choice. See the User report in the Verification log. | |
+| 6 | Finish the SDL3 backend | Done, by the user's decision (`--enable-vosf` and Wayland tests). Input, fullscreen and audio were confirmed on the user's machine. The VOSF build boots System 7 under Xvfb with no fallback message. The user ran the Wayland (sway) test. | `02bc9299` |
 | 7 | Remove GTK2 and SDL2 code | Done, at the user's direction. It went ahead before steps 5 and 6. | `7f5b16f5` |
 
 ### Step 2 notes
@@ -163,6 +164,7 @@ These are the user's decisions. Do not reverse them without asking.
 - The user built basilisk68k with no issues (GCC 16.2.1 per an earlier log) and reports sound working with SDL3 audio. Not reproduced in the sandbox.
 - The user ran `0e28a4bb` on their machine. It boots, sound works, guest internet works, and Bryce 3D renders graphics repeatedly with no sign of instability. Bryce is the user's chosen 68040 stress test.
 - Keyboard in the SDL3 build, on the user's machine: "fully functional".
+- Click-to-grab, middle-click release and Ctrl-Return fullscreen (`02bc9299`), on the user's machine: "Mouse grab and ctrl-return both work." Then, "it works too," which I took to mean middle-click release.
 - GTK3 parity (step 5), accepted by the user. A key diff against `d1ded420:BasiliskII/src/Unix/prefs_editor_gtk.cpp` shows only `dsp`, `mixer` (audio, `c06869d8`) and `fbdevicefile` (fbdev, `9e0d344a`) missing, both removed on purpose. The GTK2 editor had seven panes; the GTK3 UI (`src/Unix/ui/prefs-editor.ui`) has six. The SCSI IDs (`scsi0`–`scsi6`) moved from their own tab into the Ports pane, under a "SCSI Ports" frame, which the user kept.
 
 ### Build

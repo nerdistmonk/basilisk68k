@@ -362,18 +362,26 @@ void ADBInterrupt(void)
                 button_read_ptr = (button_read_ptr + 1) % BUTTON_BUFFER_SIZE;
                 mouse_button[button & 0x3] = (button & 0x80) ? false : true;
             }
+            // Each packet's delta field is signed and limited in range; send
+            // the part that fits now and carry the remainder into the next packet
+            const bool extended = (mouse_reg_3[1] == 4);
+            const int lim_lo = extended ? -512 : -64;
+            const int lim_hi = extended ? 511 : 63;
+            const int dx = mx < lim_lo ? lim_lo : (mx > lim_hi ? lim_hi : mx);
+            const int dy = my < lim_lo ? lim_lo : (my > lim_hi ? lim_hi : my);
+
             // Call mouse ADB handler
-            if (mouse_reg_3[1] == 4) {
+            if (extended) {
                 // Extended mouse protocol
                 WriteMacInt8(tmp_data, 3);
-                WriteMacInt8(tmp_data + 1, (my & 0x7f) | (mouse_button[0] ? 0 : 0x80));
-                WriteMacInt8(tmp_data + 2, (mx & 0x7f) | (mouse_button[1] ? 0 : 0x80));
-                WriteMacInt8(tmp_data + 3, ((my >> 3) & 0x70) | ((mx >> 7) & 0x07) | (mouse_button[2] ? 0x08 : 0x88));
+                WriteMacInt8(tmp_data + 1, (dy & 0x7f) | (mouse_button[0] ? 0 : 0x80));
+                WriteMacInt8(tmp_data + 2, (dx & 0x7f) | (mouse_button[1] ? 0 : 0x80));
+                WriteMacInt8(tmp_data + 3, ((dy >> 3) & 0x70) | ((dx >> 7) & 0x07) | (mouse_button[2] ? 0x08 : 0x88));
             } else {
                 // 100/200 dpi mode
                 WriteMacInt8(tmp_data, 2);
-                WriteMacInt8(tmp_data + 1, (my & 0x7f) | (mouse_button[0] ? 0 : 0x80));
-                WriteMacInt8(tmp_data + 2, (mx & 0x7f) | (mouse_button[1] ? 0 : 0x80));
+                WriteMacInt8(tmp_data + 1, (dy & 0x7f) | (mouse_button[0] ? 0 : 0x80));
+                WriteMacInt8(tmp_data + 2, (dx & 0x7f) | (mouse_button[1] ? 0 : 0x80));
             }
             r.a[0] = tmp_data;
             r.a[1] = ReadMacInt32(mouse_base);
@@ -385,8 +393,8 @@ void ADBInterrupt(void)
             old_mouse_button[0] = mouse_button[0];
             old_mouse_button[1] = mouse_button[1];
             old_mouse_button[2] = mouse_button[2];
-            mx = 0;
-            my = 0;
+            mx -= dx;
+            my -= dy;
         }
 
 	} else {
