@@ -28,7 +28,6 @@ None.
 - The standalone `BasiliskIIGUI` ignores `--config`. Only `main_unix` sets `UserPrefsPath` (`src/Unix/prefs_unix.cpp:144`), so the standalone reads `$HOME/.basilisk_ii_prefs`. This predates step 8.
 - `--enable-vosf` (`-DENABLE_VOSF=ON` in CMake) has been run only with the CMake build. It compiles with 0 warnings and boots System 7 to the desktop under Xvfb with no fallback message. The autotools build is removed, so there is no comparison left. It stays an opt-in.
 - Word accessors (`005c681f`) have no runtime boot check. They were checked with 4M equivalence cases, a host clean rebuild, the `gcc:16.2.0` container build and a headless `--nogui` run.
-- Open question: whether an odd guest PC can reach `GET_OPCODE` (`src/uae_cpu/newcpu.h:113`), which calls `do_get_mem_word_unswapped`.
 - The `gcc:16.2.0` container build passes with the CMake build (0 warnings, 0 errors, standalone GUI on). It predates the x86 FPU removal (`251e87bc`), which was built with g++-14 only. The user's GCC 16.2.1 has not been tested.
 - The settings window's volume drag reorder and About dialog have not been checked at runtime.
 

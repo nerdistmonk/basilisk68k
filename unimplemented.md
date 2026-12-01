@@ -11,6 +11,8 @@
 
 - **Accessor speed impact.** The memcpy-based accessors in `sysdeps.h` (commit `9f4f4f88`) were added to fix misaligned-access UBSan findings. Their effect on the default build's speed was never measured.
 
+- **No address error on an odd instruction fetch.** A real 68000 raises exception 3 when the PC is odd. The emulator checks odd addresses only for data operands (`src/uae_cpu/newcpu.cpp:587`), and `m68k_setpc` (`src/uae_cpu/newcpu.h:178`) does no check. Guest code that jumps to an odd address keeps running, where a real Mac would show an address-error bomb. Software that does this would crash on real hardware, so it is rare. Left as is by user choice. Found by code reading; not yet reproduced at runtime.
+
 ## Quirks
 
 - **`ignoresegv` defaults to true** (`src/prefs_items.cpp:137`). Real emulator faults are skipped silently by default. The SIGSEGV quit path runs only with `ignoresegv false`.
