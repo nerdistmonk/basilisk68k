@@ -10,7 +10,7 @@ Finished work, moved out of `plan.md`. Open items stay in `plan.md`. Commit hash
 | 2 | Merge SheepShaver into BasiliskII | Dropped. The user cancelled it. | See Step 2 notes |
 | 4 | Direct addressing as the SheepShaver default | Moot. `85901388` touched only SheepShaver, which `7f5b16f5` removed. | |
 | 5 | GTK3 config parity with GTK2 | Done. The user accepted parity. No parity tests exist. The SCSI tab is merged into Ports, by the user's choice. See the User report in the Verification log. | |
-| 6 | Finish the SDL3 backend | Done, by the user's decision (`--enable-vosf` and Wayland tests). Input, fullscreen and audio were confirmed on the user's machine. The VOSF build boots System 7 under Xvfb with no fallback message. The user ran the Wayland (sway) test. | `02bc9299` |
+| 6 | Finish the SDL3 backend | Done, by the user's decision (`--enable-vosf` and Wayland tests). Keyboard, fullscreen and audio were confirmed on the user's machine, and so was click-to-grab for `02bc9299`. On sway, that grab's relative motion made the guest cursor jump, and `6748389b` did not fix it. `6c460448` replaces relative mode with pointer confinement, which the user confirmed on sway. The VOSF build boots System 7 under Xvfb with no fallback message. | `02bc9299`, `6748389b`, `6c460448` |
 | 7 | Remove GTK2 and SDL2 code | Done, at the user's direction. It went ahead before steps 5 and 6. | `7f5b16f5` |
 
 ### Step 2 notes
@@ -83,6 +83,7 @@ These are the user's decisions. Do not reverse them without asking.
 - **Port forwards.** `redir` listens on `127.0.0.1` by default. The old code bound `0.0.0.0`, so this is a behaviour change. `redir_lan` opts into the LAN: it binds to `redir_lan_addr`, which defaults to `0.0.0.0` (`src/prefs_items.cpp:52-53,109`; bind logic at `src/Unix/ether_unix.cpp:837-844`). Added in `f451a745`. `README` documents both prefs.
 - **Hotkeys.** The Ctrl-Tab suspend hotkey is removed. Ctrl-Tab now sends Tab (0x30) to the guest. The suspend and resume stubs are gone. Under SDL, `frameskip 0` behaves like 1.
 - **All keyboard hotkeys removed (`02bc9299`).** Hotkeys interfere with macOS. Removed: Ctrl-Esc emergency quit, Ctrl-F1 floppy mount (`SysMountFirstFloppy` and `first_floppy`), Ctrl-F5 grab toggle, the `hotkey` pref and its GTK widgets (`ctrl-hotkey`, `super-hotkey`, `alt-hotkey`). Ctrl-Return fullscreen toggle is the only exception, by the user's choice. Left-click grabs the mouse and middle-click releases it. The grabbing press is consumed, so the guest does not see it. The grab-state title suffix is `STR_WINDOW_TITLE_GRABBED`. Help overlay gains a "Grab Mouse" entry. An old prefs file with `hotkey` prints `WARNING: Unknown preferences keyword` until the next save. The Ctrl-Esc latch from `be4fc12c` is superseded.
+- **Pointer grab (`6748389b`, then `6c460448`).** Click-to-grab used SDL relative mouse mode, so ADB received host deltas. On sway, small moves jumped and large sweeps lagged. `6748389b` split large deltas across ADB packets, but a headless debug run still lost motion: the guest lost 113 of 390 px, and the first packet of each burst jumped. `6c460448` removes relative mode, `ADBSetRelMouseMode` and the delta split. Click-to-grab now calls `SDL_SetWindowMouseGrab`, which confines the pointer to the window. The guest gets absolute positions, as in the default mode. Middle-click still releases. Confirmed by the user on sway.
 - **Bug pass (`02bc9299`).** Help overlay: `<alt>` is now "⌥ Option" and `<super>` is "⌘ Command", matching `event2keycode` (`video_sdl3.cpp:1583-1584`). The prefs keyboard grid has rows 0-5 with no gap or overlap, and its comment now reads `n-rows=6`. Both `.ui` files load in GTK3 under Xvfb (GtkBuilder loader check).
 - **Distribution files removed (`02bc9299`).** The root `Makefile` and `BasiliskII.spec` are deleted, by the user's choice: "We don't use CVS at all, so i guess get rid of that stuff." Their `tarball` and `rpm` targets ran `cvs export`, which is not installed here, and this git repo has no CVS module. The removed spec's `%doc` also named `README`, which was renamed to `readme.md` in `4c7c8dbc`. Both files are in git history.
 - **Mouse and ADB.** The `#ifdef POWERPC_ROM` arm in `src/adb.cpp` is removed (`f86ccd6b`). The header it included does not exist, and the macro was defined nowhere.
@@ -139,7 +140,7 @@ These are the user's decisions. Do not reverse them without asking.
 - **32-bit JIT pointer** (`0e28a4bb`, by the user's choice). The 64-bit JIT conversion was never done. The JIT keeps its 32-bit assumption, and it is now checked. `alloc_code()` already asserts that code buffers are below 4 GB (`src/uae_cpu/compiler/compemu_support.cpp:5554`). The assert at `:5076` checks that the PC pointer passed to `set_const(PC_P, ...)` (`:5077`) fits in 32 bits. A search of `src/` found no other host pointer cast to 32 bits (the one `(int)(intptr_t)` in `src/Unix/gdb_stub.cpp:563` is a file descriptor).
 - **Accessor speed** (`03212c2a`). The apparent 4% gap came from measurement order. A microbenchmark (GCC 13.3, `-O2 -fwrapv`) shows 0 mismatches over 2M random put/get cases, including misaligned offsets. The old and new loops have the same 25 instructions. About 1.93–1.97 ns/iter for both when the order is swapped. No whole-emulator timing was taken. The user closed this item.
 - **Word accessors** (`005c681f`, by the user's choice). `do_get_mem_word` and `do_get_mem_word_unswapped` read through `memcpy` (`src/Unix/sysdeps.h:253-257`). Earlier UBSan misaligned-access findings were fixed in `9f4f4f88`.
-- **Guest TCP ISN limit** (`8f70cedb`, left as vendored by the user's choice). The limit is listed under Known limits in `plan.md`.
+- **Guest TCP ISN limit** (`8f70cedb`, left as vendored by the user's choice). The limit is listed under Recorded limits in `plan.md`.
 
 ### Autoconf (committed in `59170b6c`)
 
@@ -165,10 +166,12 @@ These are the user's decisions. Do not reverse them without asking.
 - The user ran `0e28a4bb` on their machine. It boots, sound works, guest internet works, and Bryce 3D renders graphics repeatedly with no sign of instability. Bryce is the user's chosen 68040 stress test.
 - Keyboard in the SDL3 build, on the user's machine: "fully functional".
 - Click-to-grab, middle-click release and Ctrl-Return fullscreen (`02bc9299`), on the user's machine: "Mouse grab and ctrl-return both work." Then, "it works too," which I took to mean middle-click release.
+- Pointer confinement (`6c460448`), on sway on the user's machine: "it works, well done".
 - GTK3 parity (step 5), accepted by the user. A key diff against `d1ded420:BasiliskII/src/Unix/prefs_editor_gtk.cpp` shows only `dsp`, `mixer` (audio, `c06869d8`) and `fbdevicefile` (fbdev, `9e0d344a`) missing, both removed on purpose. The GTK2 editor had seven panes; the GTK3 UI (`src/Unix/ui/prefs-editor.ui`) has six. The SCSI IDs (`scsi0`–`scsi6`) moved from their own tab into the Ports pane, under a "SCSI Ports" frame, which the user kept.
 
 ### Build
 
+- Pointer confinement (`6c460448`): `g++-14` build of `src/Unix` gives 0 errors and 0 warnings. The `gcc:16.2.0` container build has not been run for it.
 - Default SDL3 build: 0 errors and 0 warnings after `e3699cea` (clean rebuild). Before that, 79 warnings at `0293b6ff`.
 - Hotkey removal and click-to-grab (`02bc9299`): `g++-14` build of `src/Unix` gives 0 errors and 0 warnings. The standalone GUI gives 0 warnings and starts under Xvfb with no GTK builder errors. Runtime input was not verified (see `plan.md`, Open verification).
 - Standalone GUI: 91 warnings at `0293b6ff`. At `4bf49d92`, the `--enable-standalone-gui` build in a scratch copy exits 0 with 0 warnings.
@@ -249,3 +252,4 @@ These are accepted, and no further work is planned. The user made each decision.
 - **Vendored code left as is**: `src/libslirp/` (including its Windows `_WIN32` arms), `src/Unix/m4/gettext.m4`, `src/Unix/config.guess`.
 - **`--with-sdl1` and `--with-gtk=2` error guards** in `configure.ac` are kept, so an old script gets a clear message.
 - **`--enable-fpe=x86`** (x87 FPU core, `fpu/fpu_x86.cpp`) is kept as opt-in. `auto` never selects it (`src/Unix/configure.ac:37`). Every x86-64 CPU has an x87, so it is valid on the only supported platform.
+- **Relative mouse mode removed (`6c460448`).** The user chose this after I explained that relative mode only served click-to-grab and caused the jumps. The user asked whether the pointer could stay in the window, and then said "yes, let's do it." Confinement uses `SDL_SetWindowMouseGrab`.

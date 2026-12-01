@@ -6,7 +6,7 @@ BasiliskII (68k) is the only emulator in this repo. It is Linux x86_64 only, bui
 
 ## Status
 
-- `origin/master` is at `02bc9299`.
+- `origin/master` is at `6c460448`.
 - In progress: none. Step 6 is done. Not started: steps 3, 8 and 9. Step 3 scope is set to full parity.
 
 ## Resume
@@ -27,7 +27,7 @@ None. The decisions so far are recorded in `completed.md` under Closed by decisi
 - `--enable-vosf` builds (0 errors, 0 undefined references) but has not been run. It stays an unverified opt-in.
 - Word accessors (`005c681f`) have no runtime boot check. They were checked with 4M equivalence cases, a host clean rebuild, the `gcc:16.2.0` container build and a headless `--nogui` run.
 - Open question: whether an odd guest PC can reach `GET_OPCODE` (`src/uae_cpu/newcpu.h:113`), which calls `do_get_mem_word_unswapped`.
-- The `gcc:16.2.0` container build has not been rerun since the autoconf changes (`59170b6c`, and the `BII_CROSS_SOCKLEN_T` removal). The user's GCC 16.2.1 has not been tested.
+- The `gcc:16.2.0` container build has not been rerun since the autoconf changes (`59170b6c`, and the `BII_CROSS_SOCKLEN_T` removal) or the pointer confinement change (`6c460448`). The user's GCC 16.2.1 has not been tested.
 
 ## Recorded limits
 
@@ -80,7 +80,7 @@ These come from the user's instructions. Follow them in every session.
 - Screenshot: `import -window root -display :99 <file>`.
 - ROMs are in `/home/macemutest/roms/`: `IICI.ROM`, `Q900.ROM`, `mac_oldworld_rom4mb.rom`, `newworld86.rom`. HDD images are in `/home/macemutest/bii-hdd/`.
 - The sandbox has no ALSA device. With `nosound false`, the emulator fails with "No audio device found". A black 640x480 Xvfb window also appears with an older binary, so it is a sandbox display issue.
-- Full GUI testing needs Xorg and Wayland (sway). PipeWire is the preferred sound system. Only Xvfb has been used so far.
+- Full GUI testing needs Xorg and Wayland (sway). PipeWire is the preferred sound system. Xvfb is used for boot tests. Headless sway works for Wayland runs: `WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman sway -c /dev/null`, with `XDG_RUNTIME_DIR` set. The socket is created root-only, so `chmod` it for `macemutest`. Xwayland is not installed here. Synthetic pointer input does not exercise pointer confinement reliably (see `completed.md`, Input).
 - Sandbox results are not the user's results. The user tests on another machine with their own build.
 
 ## Repo notes
