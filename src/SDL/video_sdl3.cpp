@@ -824,8 +824,6 @@ void driver_base::init()
 }
 
 void driver_base::adapt_to_video_mode() {
-	ADBSetRelMouseMode(mouse_grabbed);
-
 	// Init blitting routines
 	if (!s) return;
 	const SDL_PixelFormatDetails *f = SDL_GetPixelFormatDetails(s->format);
@@ -927,10 +925,10 @@ void driver_base::restore_mouse_accel(void)
 
 static void update_mouse_grab()
 {
-	SDL_SetWindowRelativeMouseMode(sdl_window, mouse_grabbed);
+	SDL_SetWindowMouseGrab(sdl_window, mouse_grabbed);
 }
 
-// Grab mouse, switch to relative mouse mode
+// Grab mouse, confine the pointer to the window
 void driver_base::grab_mouse(void)
 {
 	if (!mouse_grabbed) {
@@ -938,11 +936,10 @@ void driver_base::grab_mouse(void)
 		update_mouse_grab();
 		set_window_name();
 		disable_mouse_accel();
-		ADBSetRelMouseMode(true);
 	}
 }
 
-// Ungrab mouse, switch to absolute mouse mode
+// Ungrab mouse, release the pointer
 void driver_base::ungrab_mouse(void)
 {
 	if (mouse_grabbed) {
@@ -950,7 +947,6 @@ void driver_base::ungrab_mouse(void)
 		update_mouse_grab();
 		set_window_name();
 		restore_mouse_accel();
-		ADBSetRelMouseMode(false);
 	}
 }
 
@@ -1730,23 +1726,19 @@ static void handle_events(void)
 
 			// Mouse moved
 			case SDL_EVENT_MOUSE_MOTION:
-				if (mouse_grabbed) {
-					drv->mouse_moved(event.motion.xrel, event.motion.yrel);
-				} else {
-					SDL_ConvertEventToRenderCoordinates(sdl_renderer, &event);
+				SDL_ConvertEventToRenderCoordinates(sdl_renderer, &event);
 #ifdef VIDEO_CHROMAKEY
-					if (display_type == DISPLAY_CHROMAKEY) {
-						int xl, yl;
-						ADBGetPosition(xl, yl);
-						uint8 *p = (uint8 *)host_surface->pixels;
-						const int OFS = 2;
-						if (xl >= OFS) p += (xl - OFS) * SDL_GetPixelFormatDetails(host_surface->format)->bytes_per_pixel;
-						if (yl >= OFS) p += (yl - OFS) * host_surface->pitch;
-						set_mouse_ignore(sdl_window, *(uint32 *)p == VIDEO_CHROMAKEY);
-					}
-#endif
-					drv->mouse_moved(event.motion.x, event.motion.y);
+				if (display_type == DISPLAY_CHROMAKEY) {
+					int xl, yl;
+					ADBGetPosition(xl, yl);
+					uint8 *p = (uint8 *)host_surface->pixels;
+					const int OFS = 2;
+					if (xl >= OFS) p += (xl - OFS) * SDL_GetPixelFormatDetails(host_surface->format)->bytes_per_pixel;
+					if (yl >= OFS) p += (yl - OFS) * host_surface->pitch;
+					set_mouse_ignore(sdl_window, *(uint32 *)p == VIDEO_CHROMAKEY);
 				}
+#endif
+				drv->mouse_moved(event.motion.x, event.motion.y);
 				break;
 
 			case SDL_EVENT_MOUSE_WHEEL:
