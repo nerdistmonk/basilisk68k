@@ -3,8 +3,6 @@
 BasiliskII \- a 68k Macintosh emulator
 .SH SYNOPSIS
 .B BasiliskII
-[\-\-display
-.IR display-name ]
 [\-\-config
 .IR file ]
 [\-\-gdb\-port
@@ -54,7 +52,7 @@ preferences file. FILE must exist. See FILES.
 .TP
 .BI "\-\-gdb\-port " port
 starts a GDB remote stub on 127.0.0.1 at TCP port PORT, for debugging.
-0 turns it off (the default). See the gdb-port item in the README.
+0 turns it off (the default). gdb needs \fBset endian big\fR, since the wire is big-endian.
 .TP
 .BI "\-\-break " offset
 specifies a ROM offset where a breakpoint will be placed (for debugging)

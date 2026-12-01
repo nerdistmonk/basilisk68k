@@ -13,13 +13,13 @@
 
 ## Quirks
 
-- **`ignoresegv` defaults to true** (`src/prefs_items.cpp:138`). Real emulator faults are skipped silently by default. The SIGSEGV quit path runs only with `ignoresegv false`.
+- **`ignoresegv` defaults to true** (`src/prefs_items.cpp:137`). Real emulator faults are skipped silently by default. The SIGSEGV quit path runs only with `ignoresegv false`.
 
 
 
 # GDB stub: unimplemented features and quirks
 
-Scope: `src/Unix/gdb_stub.cpp`, enabled by `--gdb-port` or the Ports pane "GDB stub port". User-facing docs are in the `gdb-port` section of `README`.
+Scope: `src/Unix/gdb_stub.cpp`, enabled by `--gdb-port` or the Ports pane "GDB stub port". User-facing docs are the `--gdb-port` entry in `src/Unix/BasiliskII.1`.
 
 ## Declined by choice
 

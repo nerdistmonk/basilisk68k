@@ -26,6 +26,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
+- `3f368095`: `dist/` packaging, the `APP_ID` make variable and the unused app-identity strings removed.
 - `59170b6c`: deprecated autoconf macros replaced.
 - `ad53edfc`: `plan.md` revised to the current state.
 - `005c681f`: word accessors read through `memcpy`.
@@ -134,7 +135,7 @@ These are the user's decisions. Do not reverse them without asking.
 - **Dead timer and shm probes** (`4bf49d92`). `shm_open` had no users, and `timer_create` was used only by the deleted arms. The librt probes for both are removed, so `-lrt` is no longer linked. `clock_gettime` and `clock_nanosleep` probes are kept, since they are used.
 - **Disabled `#if 0` FINIT block** in `raw_fp_cleanup_drop()` removed (`5b27b6bf`).
 - **`cxmon/`** was used only by `--enable-jit-debug`. Both were removed in `f32f0127`.
-- **`dist/` packaging** (uncommitted). The desktop entry, the SVG and PNG icons, the appstream metainfo and the screenshots are gone, with their four `${INSTALL_DATA}` lines in `src/Unix/Makefile.in`. Only the `dist/` install rules used them. The `APP_ID` make variable and the `STR_APP_NAME`, `STR_APP_DISPLAY_NAME` and `STR_APP_ID` strings (`src/include/user_strings.h`, `src/user_strings.cpp`) had no other users, so they are removed too.
+- **`dist/` packaging** (`3f368095`). The desktop entry, the SVG and PNG icons, the appstream metainfo and the screenshots are gone, with their four `${INSTALL_DATA}` lines in `src/Unix/Makefile.in`. Only the `dist/` install rules used them. The `APP_ID` make variable and the `STR_APP_NAME`, `STR_APP_DISPLAY_NAME` and `STR_APP_ID` strings (`src/include/user_strings.h`, `src/user_strings.cpp`) had no other users, so they are removed too.
 - **Non-Linux `ldscripts`, `runtool.c`, `tests/`** and the other directories in "Also removed" above: build and generator diffs only.
 
 ### Build and toolchain fixes
@@ -233,7 +234,7 @@ These are the user's decisions. Do not reverse them without asking.
 
 The stub replaces cxmon (`f32f0127`). Details are in the GDB section of `unimplemented.md`.
 
-- Enabled by `--gdb-port` or the Network pane. Listens on `127.0.0.1`. Halts at reset until gdb connects. The wire is big-endian, so gdb needs `set endian big`.
+- Enabled by `--gdb-port` or the Ports pane. Listens on `127.0.0.1`. Halts at reset until gdb connects. The wire is big-endian, so gdb needs `set endian big`.
 - Runtime, checked: `?`, `g`/`G`, `P` (`873b778d`), `m`/`M`, `Z0`, `s`, `c`, Ctrl-C (`S02`), `k`, disconnect while halted, bad checksum (`-`), out-of-range `m` (`E01`), and no listener when the port is unset.
 - Z1 hardware breakpoints (`2d3544b4`) are stored apart from Z0. Clearing a Z0 keeps a Z1 at the same address.
 - Reset-PC breakpoint (`7579aaf2`): a plain `c` reports `S05` at `0400002a` with PC unchanged. The next `c` runs on. `s` from reset executes one instruction.
@@ -265,8 +266,8 @@ The stub replaces cxmon (`f32f0127`). Details are in the GDB section of `unimple
   - Embedded settings window: the Volumes pane shows the configured disk. Start boots the desktop.
   - Embedded settings window with a 100-byte ROM: Start passes the ROM check, then the error window shows "Invalid ROM file size. Basilisk II requires a 512K or 1MB MacII ROM." with a Quit button. Quit exits the process.
   - Standalone `BasiliskIIGUI`: Start spawns `BasiliskII --gui-connection`, which boots the desktop. The GUI exits when the child exits.
-- `dist/` removal (uncommitted): `autogen.sh`, then `configure --enable-standalone-gui`, `make clean`, and `make -k -j2` give 0 errors and 0 warnings with g++-14. `make install DESTDIR=...` installs `BasiliskII`, `BasiliskIIGUI`, the man page, `keycodes` and `tunconfig` with exit 0. `make -n uninstall` has no desktop or icon lines. `git grep` finds no `dist/`, `APP_ID` or `STR_APP_*` references.
-- Cosmetic fixes (uncommitted), verified under headless sway (1920x1080 output) with a virtual pointer and screenshots: the selected Volumes row is filled from y=165 to y=187, with the old 17 px bar measured in the 23 px row. The "Resolution (0x0 = Desktop Res):" label ends before the field, and the fields in the pane sit at x=250. A `screen win/1920/1080` config shows `0 x 0`.
+- `dist/` removal (`3f368095`): `autogen.sh`, then `configure --enable-standalone-gui`, `make clean`, and `make -k -j2` give 0 errors and 0 warnings with g++-14. `make install DESTDIR=...` installs `BasiliskII`, `BasiliskIIGUI`, the man page, `keycodes` and `tunconfig` with exit 0. `make -n uninstall` has no desktop or icon lines. `git grep` finds no `dist/`, `APP_ID` or `STR_APP_*` references.
+- Cosmetic fixes (`04add558`), verified under headless sway (1920x1080 output) with a virtual pointer and screenshots: the selected Volumes row is filled from y=165 to y=187, with the old 17 px bar measured in the 23 px row. The "Resolution (0x0 = Desktop Res):" label ends before the field, and the fields in the pane sit at x=250. A `screen win/1920/1080` config shows `0 x 0`.
 - Not run: the volume drag reorder, the About dialog, and the `gcc:16.2.0` container build of this tree.
 
 ## Closed by decision
@@ -280,6 +281,6 @@ These are accepted, and no further work is planned. The user made each decision.
 - **`ad53edfc` and `59170b6c` kept on master**. Both were pushed without a recorded push instruction. The user chose to keep them. The `autoupdate` mishap during the autoconf change was disclosed, and the result was verified.
 - **`BII_CROSS_SOCKLEN_T` removed from `src/Unix/configure.ac`**. It was an `AC_ARG_VAR` default that nothing read. The old cross branch it fed was dead code. Verified: `autogen.sh` 0 warnings, `configure` exit 0, `./configure --help` no longer lists it, and a clean in-tree `make` gives 0 warnings and 0 errors.
 - **Vendored code left as is**: `src/libslirp/` (including its Windows `_WIN32` arms), `src/Unix/m4/gettext.m4`, `src/Unix/config.guess`.
-- **`--with-sdl1` and `--with-gtk=2` error guards** in `configure.ac` are kept, so an old script gets a clear message.
+- **`--with-sdl1` error guard** in `configure.ac` is kept, so an old script gets a clear message. `--with-gtk` went with GTK3. `--with-gtk=3` now prints the unrecognized-option warning.
 - **`--enable-fpe=x86`** (x87 FPU core, `fpu/fpu_x86.cpp`) is kept as opt-in. `auto` never selects it (`src/Unix/configure.ac:37`). Every x86-64 CPU has an x87, so it is valid on the only supported platform.
 - **Relative mouse mode removed (`6c460448`).** The user chose this after I explained that relative mode only served click-to-grab and caused the jumps. The user asked whether the pointer could stay in the window, and then said "yes, let's do it." Confinement uses `SDL_SetWindowMouseGrab`.

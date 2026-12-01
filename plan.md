@@ -6,7 +6,7 @@ BasiliskII (68k) is the only emulator in this repo. It is Linux x86_64 only, bui
 
 ## Status
 
-- `origin/master` is at `6c460448`.
+- `origin/master` is at `04add558`.
 - In progress: none. Step 8 is done: GTK3 is removed, and the settings window is Dear ImGui on SDL3. Not started: steps 3 and 9. Step 3 scope is set to full parity.
 
 ## Resume
@@ -28,7 +28,7 @@ None. The decisions so far are recorded in `completed.md` under Closed by decisi
 - `--enable-vosf` builds (0 errors, 0 undefined references) but has not been run. It stays an unverified opt-in.
 - Word accessors (`005c681f`) have no runtime boot check. They were checked with 4M equivalence cases, a host clean rebuild, the `gcc:16.2.0` container build and a headless `--nogui` run.
 - Open question: whether an odd guest PC can reach `GET_OPCODE` (`src/uae_cpu/newcpu.h:113`), which calls `do_get_mem_word_unswapped`.
-- The `gcc:16.2.0` container build has not been rerun since the autoconf changes (`59170b6c`, and the `BII_CROSS_SOCKLEN_T` removal), the pointer confinement change (`6c460448`) or the GTK removal. The user's GCC 16.2.1 has not been tested.
+- The `gcc:16.2.0` container build has not been rerun since the autoconf changes (`59170b6c`, and the `BII_CROSS_SOCKLEN_T` removal), the pointer confinement change (`6c460448`), the GTK removal (`5cb62c6a`), the `dist/` removal (`3f368095`) or the row and label fixes (`04add558`). The user's GCC 16.2.1 has not been tested.
 - The settings window's volume drag reorder and About dialog have not been checked at runtime.
 
 ## Recorded limits
@@ -45,7 +45,7 @@ Phase 1 is steps 1–7, Phase 2 is step 8, and Phase 3 is step 9. Steps 1, 2, 4,
 
 | # | Step | Status | Notes |
 |---|---|---|---|
-| 3 | Port BasiliskII to CMake, GCC only | Not started. Scope: full parity, covering SDL3, the settings window (Dear ImGui), bincue and the generator chain. | Autotools is removed once CMake reaches parity (user decision). Generator chains become custom commands: `build68k` → `cpudefs.cpp`, `gencpu` → `cpuemu.cpp`, `gencomp` → `compemu.cpp`. The step text was written before the merge, so re-check it against the full-parity scope before starting. No CMake files exist yet. |
+| 3 | Port BasiliskII to CMake, GCC only | Not started. Scope: full parity, covering SDL3, the settings window (Dear ImGui), bincue and the generator chain. | Autotools is removed once CMake reaches parity (user decision). Generator chains become custom commands: `build68k` → `cpudefs.cpp`, `gencpu` → `cpuemu.cpp`, `gencomp` → `compemu.cpp`. The step text was written before the merge, so re-check it against the full-parity scope before starting. No CMake files exist yet. Update `readme.md` in this step, at the user's request: Build Requirements is still TBA, and the build instructions describe `autogen.sh`. |
 | 8 | Port the config GUI from GTK3 to SDL3 | Done. Dear ImGui v1.93.1 (`src/imgui`, unmodified) on SDL3 is the only settings window. GTK3 and its dependencies are removed. Details are in `completed.md`. | The user chose the port over a cut-down vendored GTK3, and dropped the step 5 test gate. |
 | 9 | AU/X MMU support | Not started. | Depends only on Phase 1. |
 
@@ -77,9 +77,9 @@ These come from the user's instructions. Follow them in every session.
 - Boot with audio off:
   `runuser -u macemutest -- env DISPLAY=:99 HOME=/home/macemutest/bii-home XDG_RUNTIME_DIR=/tmp/runtime-macemutest /root/basilisk68k/src/Unix/BasiliskII --config <prefs>`
 - The prefs file must be readable by `macemutest`, so put it in `/tmp`. The System 7 test prefs: `rom /home/macemutest/roms/IICI.ROM`, `disk /home/macemutest/bii-hdd/system7-test.img`, `ramsize 67108864`, `cpu 4`, `fpu true`, `ignoresegv true`, `nogui true`, `nocdrom true`, `nosound true`. With `fpu false`, the IIci ROM prints "This ROM seems to require an FPU". The old binary does the same.
-- `--nogui` is headless on its own. An optional `true` or `false` after it is consumed (`src/Unix/main_unix.cpp:382-397`). Without `--nogui`, the settings window blocks a headless run.
+- `--nogui` is headless on its own. An optional `true` or `false` after it is consumed (`src/Unix/main_unix.cpp:338-350`). Without `--nogui`, the settings window blocks a headless run.
 - TUN/TAP needs `CAP_NET_ADMIN`. Create `/dev/net/tun` (char 10:200, mode 666), then run with `setpriv --reuid=1001 --regid=1001 --clear-groups --inh-caps +net_admin --ambient-caps +net_admin -- <command>`. Without the capability, a blocking "Cannot attach to Ethernet card" dialog appears.
-- Screenshot: `import -window root -display :99 <file>`.
+- Screenshot: Xvfb `import -window root -display :99 <file>`. Headless sway: `grim -o HEADLESS-1 <file>`. `swaymsg seat seat0 cursor` does not give the seat a pointer (`swaymsg -t get_seats` shows `capabilities: 0`), so clicks need a `zwlr_virtual_pointer_v1` client. `wlrctl pointer` moves are relative, and its virtual pointer lasts only as long as its process.
 - ROMs are in `/home/macemutest/roms/`: `IICI.ROM`, `Q900.ROM`, `mac_oldworld_rom4mb.rom`, `newworld86.rom`. HDD images are in `/home/macemutest/bii-hdd/`.
 - The sandbox has no ALSA device. With `nosound false`, the emulator fails with "No audio device found". A black 640x480 Xvfb window also appears with an older binary, so it is a sandbox display issue.
 - Full GUI testing needs Xorg and Wayland (sway). PipeWire is the preferred sound system. Xvfb is used for boot tests. Headless sway works for Wayland runs: `WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman sway -c /dev/null`, with `XDG_RUNTIME_DIR` set. The socket is created root-only, so `chmod` it for `macemutest`. Xwayland is not installed here. Synthetic pointer input does not exercise pointer confinement reliably (see `completed.md`, Input).
@@ -91,6 +91,6 @@ These come from the user's instructions. Follow them in every session.
 - Use `git log --all` without a path filter. Path-filtered logs miss the history from before the flatten (`f53a9e6a`).
 - `src/imgui/` is vendored Dear ImGui v1.93.1, unmodified apart from the added `imconfig.h` and `LICENSE`. Do not edit it. Replace it by re-vendoring a release.
 - The Makefiles do not track header dependencies. Run `make clean` after header edits.
-- The standalone GUI uses the `.guio` pattern rule (`src/Unix/Makefile.in:172`) over `GUI_SRCS` (`src/Unix/Makefile.in:45`).
+- The standalone GUI uses the `.guio` pattern rule (`src/Unix/Makefile.in:158`) over `GUI_SRCS` (`src/Unix/Makefile.in:42`).
 - Line endings: `src/Unix/tinyxml2.cpp` is CRLF. `src/Unix/tinyxml2.h` is ASCII.
 - Lesson: an `#ifdef SHEEPSHAVER` block can sit next to a 68k definition. Removing the block removed the `VIDEO_DEPTH_*` enum in `src/CrossPlatform/video_blit.h`, and it was restored. Check each removed block against `git show <commit>:<file>`.
