@@ -393,19 +393,21 @@ int main(int argc, char **argv)
 	}
 
 #ifdef USE_SDL
-	// Initialize SDL system
+	// Initialize SDL system. Audio is initialized separately because it is optional.
 	int sdl_flags = 0;
 #ifdef USE_SDL_VIDEO
 	sdl_flags |= SDL_INIT_VIDEO | SDL_INIT_GAMEPAD;
 #endif
-	sdl_flags |= SDL_INIT_AUDIO;
 	assert(sdl_flags != 0);
-	if (SDL_Init(sdl_flags) == -1) {
+	if (!SDL_Init(sdl_flags)) {
 		char str[256];
 		sprintf(str, "Could not initialize SDL: %s.\n", SDL_GetError());
 		ErrorAlert(str);
+		quit_status = 1;
 		QuitEmulator();
 	}
+	if (!SDL_InitSubSystem(SDL_INIT_AUDIO))
+		fprintf(stderr, "WARNING: Cannot initialize audio: %s\n", SDL_GetError());
 	atexit(SDL_Quit);
 #ifdef USE_SDL_VIDEO
 	gamepad_load_database();
@@ -428,6 +430,7 @@ int main(int argc, char **argv)
 	if (!sigsegv_install_handler(sigsegv_handler)) {
 		sprintf(str, GetString(STR_SIG_INSTALL_ERR), "SIGSEGV", strerror(errno));
 		ErrorAlert(str);
+		quit_status = 1;
 		QuitEmulator();
 	}
 	
@@ -465,6 +468,7 @@ int main(int argc, char **argv)
 	else {
 		sprintf(str, GetString(STR_LOW_MEM_MMAP_ERR), strerror(errno));
 		ErrorAlert(str);
+		quit_status = 1;
 		QuitEmulator();
 	}
 #endif /* REAL_ADDRESSING */
@@ -474,12 +478,14 @@ int main(int argc, char **argv)
 		uint8 *ram_rom_area = (uint8 *)vm_acquire_mac(RAMSize + ROM_MAX_SIZE + SCRATCH_MEM_SIZE);
 		if (ram_rom_area == VM_MAP_FAILED) {
 			ErrorAlert(STR_NO_MEM_ERR);
+			quit_status = 1;
 			QuitEmulator();
 		}
 #if USE_JIT
 		// The JIT keeps 68k PC host pointers in 32-bit state, so RAM and ROM must lie below 4 GB
 		if ((uintptr)ram_rom_area + RAMSize + ROM_MAX_SIZE + SCRATCH_MEM_SIZE > 0xffffffffUL) {
 			ErrorAlert(STR_NO_MEM_ERR);
+			quit_status = 1;
 			QuitEmulator();
 		}
 #endif
@@ -493,6 +499,7 @@ int main(int argc, char **argv)
 	ScratchMem = (uint8 *)vm_acquire_mac(SCRATCH_MEM_SIZE);
 	if (ScratchMem == VM_MAP_FAILED) {
 		ErrorAlert(STR_NO_MEM_ERR);
+		quit_status = 1;
 		QuitEmulator();
 	}
 	ScratchMem += SCRATCH_MEM_SIZE/2;	// ScratchMem points to middle of block
@@ -538,8 +545,10 @@ int main(int argc, char **argv)
 	}
 
 	// Initialize everything
-	if (!InitAll(vmdir))
+	if (!InitAll(vmdir)) {
+		quit_status = 1;
 		QuitEmulator();
+	}
 	D(bug("Initialization complete\n"));
 
 	D(bug("Mac RAM starts at %p (%08x)\n", RAMBaseHost, RAMBaseMac));
@@ -553,6 +562,7 @@ int main(int argc, char **argv)
 	if (!tick_thread_active) {
 		sprintf(str, GetString(STR_TICK_THREAD_ERR), strerror(errno));
 		ErrorAlert(str);
+		quit_status = 1;
 		QuitEmulator();
 	}
 	D(bug("60Hz thread started\n"));

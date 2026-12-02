@@ -325,7 +325,7 @@ bool cdrom_open(mac_file_handle *fh, const char *path)
 {
 	if (path)
 		fh->name = strdup(path);
-	fh->fd = open(fh->name, O_RDONLY, O_NONBLOCK);
+	fh->fd = open(fh->name, O_RDONLY | O_NONBLOCK);
 	fh->start_byte = 0;
 	return fh->fd >= 0;
 }
