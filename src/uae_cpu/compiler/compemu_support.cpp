@@ -5314,9 +5314,12 @@ static void calc_checksum(blockinfo* bi, uae_u32* c1, uae_u32* c2)
 		pos = (uae_u32 *)tmp;
 
 		if (len >= 0 && len <= MAX_CHECKSUM_LEN) {
+			/* Both sums must depend on word order: a plain sum and XOR
+			   missed reloaded code whose JSR offsets had swapped places. */
 			while (len > 0) {
-				k1 += *pos;
-				k2 ^= *pos;
+				uae_u32 w = *pos;
+				k1 = (k1 ^ w) * 0x01000193u;
+				k2 = ((k2 << 5) | (k2 >> 27)) + w;
 				pos++;
 				len -= 4;
 			}

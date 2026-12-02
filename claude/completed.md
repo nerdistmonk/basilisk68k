@@ -27,6 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
+- `HASH`: JIT block checksums depend on word order, so reloaded code with swapped words is recompiled (68030 crash during a desktop rebuild).
 - `b5e615fa`: FPU normalizes unnormalized extended operands on load (MacBench -NAN00); JIT .X loads and FMOVEM restores go to the interpreter.
 - `76d35dda`: Ethernet TX frames over 1514 bytes return `eLenErr` instead of being sent truncated.
 - `935cf427`: floppy images ejected by the Start Manager during startup are re-inserted.
@@ -390,6 +391,16 @@ MacBench 2.0 showed every score, including its built-in Quadra 630 baseline of 1
   - `fp_do_isnan` (`src/uae_cpu/fpu/mathlib.h`) needs both mantissa words non-zero, so the x87 default NaN (`c000000000000000`) is not counted as NaN and FPSR condition codes can be wrong.
   - Packed decimal (`make_packed`, `extract_packed`) ignores the k-factor, misreads NaN/Inf encodings and drops the fourth exponent digit.
   - `make_extended_no_normalize` tests `wrd1 && 0x7fff0000` (logical, not bitwise) in its zero check.
+
+### JIT: block checksums catch reordered code (`HASH`)
+
+With the JIT on and lazy flushing on (the default), the IIci (68030) crashed while the Finder rebuilt a disk's desktop file: "Illegal instruction: 03ff at 00000378", then endless "00e0 at 03fa343a", then a segfault. The user saw it on their machine and in the kanjitalk755 build, which shares the same code. A 68040 in the kanjitalk755 build did not crash. This was not introduced here, but fusing the IIci to a 68030 (`65c31791`) made it the normal setup.
+
+- **Isolated:** `jitlazyflush false` and the JIT off both stopped the crash. `jitfpu false` did not, and `jitinline false` still flooded illegal instructions. Setting `SPCFLAG_JIT_EXEC_RETURN` after a lazy flush did not help. Treating every checksum check as a mismatch did.
+- **Cause, confirmed at runtime.** After a lazy flush, a block is reused if `calc_checksum` (`src/uae_cpu/compiler/compemu_support.cpp`) gives the same two values as when it was compiled. They were a plain sum and an XOR of the 32-bit code words, which do not depend on word order. An instrumented build that kept a copy of each block's code bytes caught block `0x03fd4ae6` passing its check although `JSR $05BA(A5)` and `JSR $05B2(A5)` had swapped places. The stale translation called the wrong routines. The 68040 uses the same lazy flush (CINV/CPUSH also call `flush_icache`); its memory layout just did not hit a collision.
+- **Fix:** both values now depend on order: `k1 = (k1 ^ w) * 0x01000193` and `k2 = rol(k2, 5) + w`. The user chose this over keeping a byte copy of every block. It can still collide in theory, but not on swapped or shifted words.
+- **Verified.** A standalone check with the captured bytes: the old checksum gives the same values for both versions, the new one does not. Release build: 0 warnings. As `macemutest` under Xvfb, IIci ROM, `modelid 5`, JIT on with default settings, a fresh MacBench disk copy (forces a desktop rebuild): desktop with MacBench mounted after 150 s, no illegal instructions, Special > Shut Down exits.
+- **Not changed:** code ranges longer than `MAX_CHECKSUM_LEN` (2048 bytes) or with a negative length still add nothing to the checksum. The instrumented run reported none.
 
 ## Verification log (completed work)
 
