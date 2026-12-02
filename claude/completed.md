@@ -377,6 +377,19 @@ The JIT never ran with the IIci ROM on a 68040, because that ROM enables the cac
   - Settings window with `modelid 5`, `cpu 4`, `fpu false`, `cpuspeed 40`: shows "68030 with FPU" and 40 MHz. Choosing Quadra 900 shows "68040 with FPU" and the speed menu lists 25/33/40 MHz. File > Save Settings wrote `modelid 14`, `cpu 4`, `fpu true`, `cpuspeed 40`.
   - JIT activity was not re-measured; IIci + 68030 compiled about 84,000 blocks in the earlier counter run.
 
+### FPU: unnormalized extended operands no longer become NaN
+
+MacBench 2.0 showed every score, including its built-in Quadra 630 baseline of 10.00, as "-NAN00". The user confirmed the kanjitalk755 build does the same. The pre-FPU-change commit `791e06f4` did too.
+
+- **Cause, confirmed at runtime.** An instrumented build logged every FPU instruction that left a NaN in a register. The first real one was FMOVE.X at PC `0x04071108`, which loaded 200 in unnormalized form (`403e 0000 0000 0000 0000 00c8`: exponent set, integer bit clear). The 68881/68882 accepts this and normalizes it, and the 68040 does the same through its FPSP. The long-double build copied the bits straight into an x87 register, where it is an invalid operand ("unnormal"), so the next operation gave NaN.
+- **Interpreter.** `normalize_extended_bits()` in `src/uae_cpu/fpu/fpu_ieee.cpp` runs in the `USE_LONG_DOUBLE` arm of both `make_extended` and `make_extended_no_normalize` (FMOVEM restore). It shifts unnormals into normalized form, gives a denormal when the exponent runs out and a signed zero for a zero mantissa, and sets the integer bit for exponent `0x7fff` so 68k infinities and NaNs stay infinities and NaNs on the x87.
+- **JIT.** `src/uae_cpu/compiler/compemu_fpp.cpp` loaded .X operands and FMOVEM memory-to-FPU with `fldt`, which has the same problem. `get_fp_value` now returns -1 for .X memory operands, and FMOVEM memory-to-FPU always calls `FAIL(1)`, so both go to the interpreter.
+- **Verified.** A standalone check of the helper: unnormal 200 and -200, a normal 100, unnormal zero (±0), 68k infinity without the integer bit (±inf), NaN, and unnormals that end as denormals all match the expected x87 values. Release build: 0 warnings. MacBench under the interpreter (IIci, 68030, 25 MHz limit): the Quadra 630 row reads 10.00 in every category and the Processor test scores 5.34. With the JIT on (default `jitfpu true`), the row also reads 10.00. That run used a copy of the MacBench disk whose desktop file the interpreter run had already rebuilt, because the JIT crashed during a desktop rebuild (not investigated).
+- **Not fixed, found while tracing:**
+  - `fp_do_isnan` (`src/uae_cpu/fpu/mathlib.h`) needs both mantissa words non-zero, so the x87 default NaN (`c000000000000000`) is not counted as NaN and FPSR condition codes can be wrong.
+  - Packed decimal (`make_packed`, `extract_packed`) ignores the k-factor, misreads NaN/Inf encodings and drops the fourth exponent digit.
+  - `make_extended_no_normalize` tests `wrd1 && 0x7fff0000` (logical, not bitwise) in its zero check.
+
 ## Verification log (completed work)
 
 "Runtime" means run under Xvfb as `macemutest`. "Build" means compile-only.

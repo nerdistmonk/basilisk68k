@@ -149,11 +149,11 @@ STATIC_INLINE int get_fp_value (uae_u32 opcode, uae_u16 extra)
        we do any postincrement/predecrement that we may regret */
 
     switch (size) {
+     case 2: /* Extended: the interpreter normalizes 68k unnormals x87 rejects */
      case 3:
 	return -1;
      case 0:
      case 1:
-     case 2:
      case 4:
      case 5:
      case 6:
@@ -1044,78 +1044,10 @@ void comp_fpp_opp (uae_u32 opcode, uae_u16 extra)
 		if ((opcode & 0x38) == 0x20)
 		    mov_l_rr((opcode & 7)+8,ad);
 	    } else {
-		/* FMOVEM memory->FPP */
-
-		uae_u32 ad;
-		switch ((extra >> 11) & 3) { /* Get out early if failure */
-		 case 0:
-		 case 2:
-		    break;
-		 case 1:
-		 case 3: 
-		 default:
-		    FAIL(1); return;
-		}
-		ad=get_fp_ad (opcode, &ad);
-		if ((uae_s32)ad < 0) { /* addressing mode not supported */
-		    FAIL(1);
-		    return;
-		}
-		switch ((extra >> 11) & 3) {
-		case 0:	/* static pred */
-		    list = extra & 0xff;
-		    incr = -1;
-		    break;
-		case 2:	/* static postinc */
-		    list = extra & 0xff;
-		    incr = 1;
-		    break;
-		case 1:	/* dynamic pred */
-		case 3:	/* dynamic postinc */
-		   abort();
-		}
-
-		if (incr < 0) {
-			// not reached
-			for (reg = 7; reg >= 0; reg--) {
-				if (list & 0x80) {
-					sub_l_ri(ad,4);
-					readlong(ad,S2,S3);
-					mov_l_mr((uintptr)(temp_fp),S2);
-					sub_l_ri(ad,4);
-					readlong(ad,S2,S3);
-					mov_l_mr((uintptr)(temp_fp)+4,S2);
-					sub_l_ri(ad,4);
-					readword(ad,S2,S3);
-					mov_w_mr(((uintptr)temp_fp)+8,S2);
-					delay2;
-					fmov_ext_rm(reg,(uintptr)(temp_fp));
-				}
-				list <<= 1;
-			}
-		}
-		else {
-			for (reg = 0; reg < 8; reg++) {
-				if (list & 0x80) {
-					readword(ad,S2,S3);
-					mov_w_mr(((uintptr)temp_fp)+8,S2);
-					add_l_ri(ad,4);
-					readlong(ad,S2,S3);
-					mov_l_mr((uintptr)(temp_fp)+4,S2);
-					add_l_ri(ad,4);
-					readlong(ad,S2,S3);
-					mov_l_mr((uintptr)(temp_fp),S2);
-					add_l_ri(ad,4);
-					delay2;
-					fmov_ext_rm(reg,(uintptr)(temp_fp));
-				}
-				list <<= 1;
-			}
-		}
-		if ((opcode & 0x38) == 0x18)
-		    mov_l_rr((opcode & 7)+8,ad);
-		if ((opcode & 0x38) == 0x20)
-		    mov_l_rr((opcode & 7)+8,ad);
+		/* FMOVEM memory->FPP: always use the interpreter, which normalizes
+		   68k unnormalized extended values that the x87 rejects */
+		FAIL(1);
+		return;
 	    }
 	}
 	return;

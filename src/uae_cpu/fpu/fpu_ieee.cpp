@@ -263,6 +263,40 @@ PRIVATE inline uae_u32 FFPU extract_single(fpu_register const & src)
 #endif
 }
 
+#if USE_LONG_DOUBLE
+// The 68881/68882 accepts unnormalized extended operands (non-zero exponent
+// with the explicit integer bit clear) and normalizes them on use; the 68040
+// does the same through its FPSP. It also ignores the integer bit of Inf/NaN.
+// The x87 treats both encodings as invalid operands and turns them into NaN,
+// so convert them to the equivalent normalized x87 encoding on load.
+PRIVATE inline void FFPU normalize_extended_bits(uae_u32 & wrd1, uae_u32 & wrd2, uae_u32 & wrd3)
+{
+	uae_u32 exp = (wrd1 >> 16) & 0x7fff;
+	if (exp == 0x7fff) {
+		wrd2 |= 0x80000000;
+		return;
+	}
+	if (exp == 0 || (wrd2 & 0x80000000))
+		return;
+	uae_u64 man = ((uae_u64)wrd2 << 32) | wrd3;
+	if (man == 0)
+		exp = 0;
+	else {
+		uae_u32 shift = __builtin_clzll(man);
+		if (shift >= exp)
+			shift = exp - 1;
+		man <<= shift;
+		exp -= shift;
+		// exponents 0 and 1 have the same scale; integer bit clear means denormal
+		if ((man & UVAL64(0x8000000000000000)) == 0)
+			exp = 0;
+	}
+	wrd1 = (wrd1 & 0x8000ffff) | (exp << 16);
+	wrd2 = (uae_u32)(man >> 32);
+	wrd3 = (uae_u32)man;
+}
+#endif
+
 // to_exten
 PRIVATE inline fpu_register FFPU make_extended(uae_u32 wrd1, uae_u32 wrd2, uae_u32 wrd3)
 {
@@ -293,6 +327,7 @@ PRIVATE inline fpu_register FFPU make_extended(uae_u32 wrd1, uae_u32 wrd2, uae_u
 	srp->ieee.mantissa2 = (wrd3 & 0xffff) << 16;
 	srp->ieee.mantissa3 = 0;
 #elif USE_LONG_DOUBLE
+	normalize_extended_bits(wrd1, wrd2, wrd3);
 	fp_declare_init_shape(srp, result, extended);
 	srp->ieee.negative	= (wrd1 >> 31) & 1;
 	srp->ieee.exponent	= (wrd1 >> 16) & FP_EXTENDED_EXP_MAX;
@@ -373,6 +408,7 @@ PRIVATE inline void FFPU make_extended_no_normalize(
 	srp->ieee.mantissa2 = (wrd3 & 0xffff) << 16;
 	srp->ieee.mantissa3 = 0;
 #elif USE_LONG_DOUBLE
+	normalize_extended_bits(wrd1, wrd2, wrd3);
 	fp_declare_init_shape(srp, result, extended);
 	srp->ieee.negative	= (wrd1 >> 31) & 1;
 	srp->ieee.exponent	= (wrd1 >> 16) & FP_EXTENDED_EXP_MAX;
