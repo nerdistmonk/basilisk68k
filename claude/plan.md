@@ -6,7 +6,7 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 
 ## Status
 
-- The last committed code change is `e58eaa73` (the `-Wall -Wextra` warning cleanup, see `completed.md`). The upstream FPU rounding fixes and the JIT integer-store handoff are done and verified but uncommitted (see `completed.md`).
+- The last code change is `c2ccd830` (upstream FPU rounding fixes and the JIT integer-store handoff, see `completed.md`). Nothing is in progress.
 
 ## Resume
 

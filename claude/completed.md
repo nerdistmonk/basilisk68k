@@ -350,7 +350,7 @@ The user wants the codebase "totally warning free". A first attempt at `-Wall -W
   - FMOVEM in the JIT FPU (`comp_fpp_opp`, `compemu_fpp.cpp`): `get_fp_ad` returns -1 for addressing modes the JIT cannot handle, but the result was stored in an unsigned variable, so `if (ad < 0)` never fired and -1 would be used as a JIT register number. The check now works and hands the instruction to the interpreter (`FAIL(1)`), as the same function does for its other unsupported cases. A System 7 boot under gdb with the JIT FPU compiled no FMOVEM, so the path was not exercised at runtime.
 - **Verified.** GCC 16.2.0: `build_release`, `build_debug`, a `-DENABLE_STANDALONE_GUI=ON` build and that build with `-DENABLE_WERROR=ON` all give 0 warnings and 0 errors. `-Wall -Wextra` reaches all 114 project source files (the GUI build) and none of libslirp's 32. As `macemutest` under Xvfb, the release build with `jit true` and `jitfpu true` boots System 7.6.1 to the desktop with the default 8 MB translation cache, and Special > Shut Down exits cleanly.
 
-### Upstream FPU rounding fixes and the JIT integer-store handoff (uncommitted)
+### Upstream FPU rounding fixes and the JIT integer-store handoff (`c2ccd830`)
 
 - **Upstream port.** Two kanjitalk755/macemu commits, applied with the paths rewritten from `BasiliskII/src` to `src`:
   - `34303ba6` replaces the fallback `fp_round_to_zero`/`fp_round_to_nearest` in `src/uae_cpu/fpu/mathlib.h`. Our x86-64 build uses these fallbacks (`FPU_USE_ISO_C99`). They were `(int)(x)` and `(int)((x)+0.5)`, so -1.0 became 0, -3.7 became -3, 2.5 became 3 instead of 2, and anything past 2^31 became -2147483648.
