@@ -27,6 +27,7 @@
 #include "prefs.h"
 #include "prefs_editor.h"
 #include "cpu_speed.h"
+#include "mac_model.h"
 #include "gamepad_unix.h"
 
 #ifdef STANDALONE_GUI
@@ -70,8 +71,6 @@ static const int_item_t frameskip_items[] = {
 static const int_item_t modelid_items[] = {
 	{ 5, "Mac IIci (Mac OS 7.x)" }, { 14, "Quadra 900 (Mac OS 8.x)" } };
 static const int_item_t bootdriver_items[] = { { 0, "Any" }, { -62, "CD-ROM" } };
-static const int_item_t cpu_items[] = {
-	{ 4, "68020" }, { 5, "68020 with FPU" }, { 6, "68030" }, { 7, "68030 with FPU" }, { 9, "68040 with FPU" } };
 static const str_item_t speedhotkey_items[] = {
 	{ "ctrl+f12", "Ctrl+F12" }, { "esc+f12", "Esc+F12" }, { "ctrl+f11", "Ctrl+F11" }, { "ctrl+f10", "Ctrl+F10" }, { "none", "None" } };
 static const str_item_t sdlrender_items[] = {
@@ -800,34 +799,41 @@ static void draw_system_pane(void)
 	}
 
 	label("Mac model ID:");
-	combo_int_pref("##modelid", "modelid", modelid_items, 2);
-
-	label("CPU type:");
-	int cpu_id = (PrefsFindInt32("cpu") << 1) | (PrefsFindBool("fpu") ? 1 : 0);
-	const char *cpu_preview = "";
-	for (int i = 0; i < 5; i++) {
-		if (cpu_items[i].value == cpu_id)
-			cpu_preview = cpu_items[i].label;
+	int modelid = PrefsFindInt32("modelid");
+	const char *model_preview = "";
+	for (const int_item_t &item : modelid_items) {
+		if (item.value == modelid)
+			model_preview = item.label;
 	}
 	ImGui::SetNextItemWidth(260);
-	if (ImGui::BeginCombo("##cpu", cpu_preview)) {
-		for (int i = 0; i < 5; i++) {
-			int value = cpu_items[i].value;
-			if (ImGui::Selectable(cpu_items[i].label, value == cpu_id) && value != cpu_id) {
-				PrefsReplaceInt32("cpu", value >> 1);
-				PrefsReplaceBool("fpu", (value & 1) != 0);
-				PrefsReplaceInt32("cpuspeed", CPUSpeedSnap(value >> 1, PrefsFindInt32("cpuspeed")));
+	if (ImGui::BeginCombo("##modelid", model_preview)) {
+		for (const int_item_t &item : modelid_items) {
+			if (ImGui::Selectable(item.label, item.value == modelid) && item.value != modelid) {
+				int model_cpu = ModelCPUType(item.value);
+				PrefsReplaceInt32("modelid", item.value);
+				PrefsReplaceInt32("cpu", model_cpu);
+				PrefsReplaceBool("fpu", true);
+				PrefsReplaceInt32("cpuspeed", CPUSpeedSnap(model_cpu, PrefsFindInt32("cpuspeed")));
 			}
 		}
 		ImGui::EndCombo();
 	}
+
+	// The model decides the CPU (see mac_model.h); "cpu" and "fpu" apply only to unlisted models
+	int cpu = ModelCPUType(PrefsFindInt32("modelid"));
+	bool fpu = true;
+	if (cpu < 0) {
+		cpu = PrefsFindInt32("cpu");
+		fpu = PrefsFindBool("fpu") || cpu >= 4;
+	}
+	label("CPU type:");
+	ImGui::Text("%s%s", CPUSpeedInfo(cpu).name, fpu ? " with FPU" : "");
 
 	label("CPU speed limit:");
 	bool limit = PrefsFindBool("cpulimit");
 	if (ImGui::Checkbox("##cpulimit", &limit))
 		PrefsReplaceBool("cpulimit", limit);
 	ImGui::SameLine();
-	int cpu = PrefsFindInt32("cpu");
 	int mhz = CPUSpeedSnap(cpu, PrefsFindInt32("cpuspeed"));
 	std::string mhz_preview = std::to_string(mhz) + " MHz";
 	ImGui::SetNextItemWidth(120);

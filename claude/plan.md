@@ -6,30 +6,26 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 
 ## Status
 
-- The last code change is `c2ccd830` (upstream FPU rounding fixes and the JIT integer-store handoff, see `completed.md`). Nothing is in progress.
+- The last commit is `c2ccd830` (upstream FPU rounding fixes and the JIT integer-store handoff, see `completed.md`). In progress, uncommitted: the Mac model ID decides the CPU (see `completed.md`, "Mac model decides the CPU"). The user reports that Full Tilt! pinball still skips around with the CPU speed limit on (see Open verification).
 
 ## Resume
 
 1. `cd /root/basilisk68k && git status && git log --oneline -15`.
 2. Read Working rules and Open decisions.
-3. Ask the open decisions one at a time with `ask_user`. Explain each one first. Do not start any behaviour change before an answer.
+3. Ask the open decisions one at a time, in the reply text, not with `ask_user` (the user cannot see text written before an `ask_user` prompt). Explain each one first. Do not start any behaviour change before an answer.
 4. To build and run, follow Environment.
 
 `plan.md` is the durable record. Session checkpoints are not in the repo and may not exist in a new session.
 
 ## Open decisions
 
-- **JIT is off with the IIci ROM and a 68040 CPU.** The JIT compiles only while `letit` is set, and only CACR writes set it (`m68k_move2c`, `src/uae_cpu/newcpu.cpp`). On a 68040 the CACR keeps only bits `0x80008000`. The IIci ROM writes 68030-style values (`0x8`, `0x9`), so the instruction-cache bit never sets and `compile_block` never compiles anything. Measured with temporary counters over a 40 s System 7 boot:
-  - IIci + 68040: 0 blocks compiled, about 13,000 CACR writes.
-  - IIci + 68030: about 84,000 compiles, 21,000 at full optimisation.
-  - Quadra 900 + 68040: about 84,000 compiles, 21,000 at full optimisation, with one CACR write (`0x80008000`).
-
-  The project's System 7 test prefs use IIci + `cpu 4`, so earlier JIT boots with those prefs (for example the warning-cleanup boot) ran the interpreter only. Possible fixes have not been designed. Ask the user before any change.
+- None.
 
 ## Open verification
 
 - Gamepad support was tested only with SDL's virtual gamepad under Xvfb. Test it with a real controller.
 - The controller database lookup order is verified only for the custom path (`gamecontrollerdb` prefs). The config directory, executable directory and `DATADIR` fallbacks were read in code but not run.
+- **Pinball still skips with the speed limit (user report, 2026-12-02).** On the user's machine, Full Tilt! Space Cadet "still skips around bad" with the CPU speed limit. Earlier the user confirmed it worked (`completed.md`, Pinball slowdown). The game is not in this sandbox. Settings, build and the exact symptom are not known yet.
 - CPU speed limit presets: only 68030 25 MHz and 68040 25 MHz were measured (with Space Cadet pinball). The other speeds and the 68000 and 68020 presets are untested. The instructions-per-MHz rates are estimates.
 - The standalone `basilisk68kGUI` ignores `--config`. Only `main_unix` sets `UserPrefsPath` (`src/Unix/main_unix.cpp:322-323`), and `LoadPrefs` reads it at `src/Unix/prefs_unix.cpp:184`. The standalone uses the default prefs location.
 - Re-run `--enable-vosf` (`-DENABLE_VOSF=ON`). It was last booted before the VHD and x86 FPU removals and the rebrand.
@@ -120,7 +116,7 @@ These come from the user's instructions. Follow them in every session.
 - Start Xvfb on `:99` before any run. A killed emulator makes the next boot print "may not have been shut down properly". That is expected.
 - Boot with audio off:
   `runuser -u macemutest -- env DISPLAY=:99 HOME=/home/macemutest/bii-home XDG_RUNTIME_DIR=/tmp/runtime-macemutest /home/macemutest/b68k/basilisk68k --config <prefs>`. Copy `build/release/` into `/home/macemutest/b68k` first. `macemutest` cannot read `/root`.
-- The prefs file must be readable by `macemutest`, so put it in `/tmp`. The System 7 test prefs: `rom /home/macemutest/roms/IICI.ROM`, `disk /home/macemutest/bii-hdd/system7-test.img`, `ramsize 67108864`, `cpu 4`, `fpu true`, `ignoresegv true`, `nogui true`, `nocdrom true`, `nosound true`. With `fpu false`, the IIci ROM prints "This ROM seems to require an FPU". The old binary does the same.
+- The prefs file must be readable by `macemutest`, so put it in `/tmp`. The System 7 test prefs: `rom /home/macemutest/roms/IICI.ROM`, `disk /home/macemutest/bii-hdd/system7-test.img`, `ramsize 67108864`, `ignoresegv true`, `nogui true`, `nocdrom true`, `nosound true`. The default `modelid 5` gives a 68030 with FPU, and any `cpu`/`fpu` lines are ignored. With an older binary, `cpu 3` and `fpu false`, the IIci ROM hangs on a black screen.
 - `--nogui` is headless on its own. An optional `true` or `false` after it is consumed (`src/Unix/main_unix.cpp:329-341`). Without `--nogui`, the settings window blocks a headless run.
 - TUN/TAP needs `CAP_NET_ADMIN`. Create `/dev/net/tun` (char 10:200, mode 666), then run with `setpriv --reuid=1001 --regid=1001 --clear-groups --inh-caps +net_admin --ambient-caps +net_admin -- <command>`. Without the capability, a blocking "Cannot attach to Ethernet card" dialog appears.
 - Xvfb, PipeWire and WirePlumber are installed. sway, grim, wlrctl and ImageMagick are not: `apt-get install sway grim wlrctl imagemagick` before GUI or screenshot work.

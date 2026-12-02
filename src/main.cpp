@@ -39,6 +39,7 @@
 #include "prefs.h"
 #include "main.h"
 #include "cpu_speed.h"
+#include "mac_model.h"
 
 #define DEBUG 0
 #include "debug.h"
@@ -73,11 +74,17 @@ bool InitAll(const char *vmdir)
 			TwentyFourBitAddressing = true;
 			break;
 		case ROM_VERSION_32:
-			CPUType = PrefsFindInt32("cpu");
-			if (CPUType < 2) CPUType = 2;
-			if (CPUType > 4) CPUType = 4;
-			FPUType = PrefsFindBool("fpu") ? 1 : 0;
-			if (CPUType == 4) FPUType = 1;	// 68040 always with FPU
+			// The model ID decides the CPU; "cpu" and "fpu" apply only to unlisted models
+			CPUType = ModelCPUType(PrefsFindInt32("modelid"));
+			if (CPUType > 0) {
+				FPUType = 1;
+			} else {
+				CPUType = PrefsFindInt32("cpu");
+				if (CPUType < 2) CPUType = 2;
+				if (CPUType > 4) CPUType = 4;
+				FPUType = PrefsFindBool("fpu") ? 1 : 0;
+				if (CPUType == 4) FPUType = 1;	// 68040 always with FPU
+			}
 			TwentyFourBitAddressing = false;
 			break;
 	}

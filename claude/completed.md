@@ -362,6 +362,21 @@ The user wants the codebase "totally warning free". A first attempt at `-Wall -W
   - FINT of -0.4 gives +0.0, where real hardware gives -0.0.
   - The IEEE core never clears the FPSR exception byte per instruction, so INEX2 stays set until the guest clears FPSR. Upstream does the same.
 
+### Mac model decides the CPU (uncommitted)
+
+The JIT never ran with the IIci ROM on a 68040, because that ROM enables the cache with 68030-style CACR bits that a 68040 ignores. The user chose to fuse the CPU to the model ID rather than change CACR handling ("We need to stick to real 68040 behavior, just do the model id fusing").
+
+- `src/include/mac_model.h`: `ModelCPUType(modelid)` gives 3 (68030) for `modelid 5` (Mac IIci) and 4 (68040) for `modelid 14` (Quadra 900), else -1.
+- `src/main.cpp`: for 32-bit clean ROMs, a listed model sets `CPUType` from the model and always enables the FPU; `cpu` and `fpu` are ignored. Unlisted model IDs and 24-bit Mac II ROMs still use `cpu`/`fpu` as before. The model ID is only written into 32-bit clean ROMs (`src/rom_patches.cpp:1031-1032`).
+- Settings window, System tab: the CPU type menu is replaced by a read-only "CPU type" line. Choosing a model writes `modelid`, `cpu`, `fpu true` and snaps `cpuspeed` to that CPU's presets. There is no FPU checkbox: the IIci ROM with a 68030 and `fpu false` sat at 100% CPU on a black screen for 80 s (no FPU warning printed), and the full 68040 has the FPU built in.
+- `prefs_items.cpp`: the `cpu` and `fpu` descriptions say they are ignored for model IDs 5 and 14.
+- Not handled: the ROM file is still chosen separately, so `modelid 14` with the IIci ROM still runs a 68040 with the JIT off. The user declined a CACR change for this.
+- Verified: Release, Debug and `-DENABLE_STANDALONE_GUI=ON` builds with `ENABLE_WERROR=ON`, 0 warnings. As `macemutest` under Xvfb with `cpulimit true`:
+  - IIci ROM, `modelid 5`, `cpu 4`, `fpu false`: title "CPU limit: 68030 25 MHz", System 7.6.1 desktop, Special > Shut Down exits.
+  - Q900 ROM, `modelid 14`, `cpu 3`, `fpu false`: title "CPU limit: 68040 25 MHz", desktop, Special > Shut Down exits.
+  - Settings window with `modelid 5`, `cpu 4`, `fpu false`, `cpuspeed 40`: shows "68030 with FPU" and 40 MHz. Choosing Quadra 900 shows "68040 with FPU" and the speed menu lists 25/33/40 MHz. File > Save Settings wrote `modelid 14`, `cpu 4`, `fpu true`, `cpuspeed 40`.
+  - JIT activity was not re-measured; IIci + 68030 compiled about 84,000 blocks in the earlier counter run.
+
 ## Verification log (completed work)
 
 "Runtime" means run under Xvfb as `macemutest`. "Build" means compile-only.
