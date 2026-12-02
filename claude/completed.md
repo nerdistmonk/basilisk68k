@@ -134,7 +134,7 @@ The release blocker: the game ran in slow motion. The user confirmed on their ma
   - The old `delay` pref now also counts JIT blocks.
   - Measured in the sandbox: 68040 at 25 MHz gave a 96–99% game clock, and 68030 at 25 MHz gave 99%.
 
-### 2.0 bug sweep (uncommitted)
+### 2.0 bug sweep (`84de1cb9`)
 
 A second full audit, since the first was not trusted as complete. Each bug was confirmed at runtime first, with an ASan/UBSan harness (in `/tmp/audit`, not the repo) or the ASan emulator build. Each fix was rechecked the same way. The ASan build has no warnings on changed lines.
 

@@ -6,7 +6,7 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 
 ## Status
 
-- The last committed code change is `76d35dda` (Ethernet TX `eLenErr`). The 2.0 bug-sweep fixes (`completed.md`, 2.0 bug sweep) are verified in the sandbox and uncommitted until the user says so.
+- The last code change is `84de1cb9` (2.0 bug-sweep fixes, see `completed.md`). Nothing is in progress.
 
 ## Resume
 
