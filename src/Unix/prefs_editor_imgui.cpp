@@ -510,6 +510,9 @@ static void draw_video_pane(void)
 	label("Renderer (next launch):");
 	combo_str_pref("##sdlrender", "sdlrender", sdlrender_items, 3, "opengl");
 
+	label("Vsync (next launch):");
+	check_pref("Lock redraws to monitor refresh rate", "sdl_vsync");
+
 	label("Scale factor:");
 	if (edit_text("##mag_rate", ed.mag_rate, 80))
 		PrefsReplaceString("mag_rate", ed.mag_rate.c_str());

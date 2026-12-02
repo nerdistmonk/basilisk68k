@@ -10,7 +10,7 @@
 - Several old-world bugs fixed in codebase.
 - Modern build system, ported fully to cmake.
 - Support for mapping gamepads to the MacOS keyboard layout.
-- Renderer chosen in the Audio/Video pane: OpenGL (default), Software or Vulkan. A change applies on the next launch.
+- Renderer chosen in the Audio/Video pane: OpenGL (default), Software or Vulkan. A change applies on the next launch. A Vsync checkbox in the same pane locks redraws to the monitor's refresh rate, also applied on the next launch.
 
 ## Yet to be implemented features
 - Update UAE 68k vendor code to 2026 standards, this one is akin to the Cubs winning a world series, it's a stretch goal/miracle given the UAE code in Basilisk68k dates from 1996, it'll be a massive undertaking to accomplish.
