@@ -26,6 +26,7 @@
 #include "xpram.h"
 #include "prefs.h"
 #include "prefs_editor.h"
+#include "cpu_speed.h"
 #include "gamepad_unix.h"
 
 #ifdef STANDALONE_GUI
@@ -71,6 +72,8 @@ static const int_item_t modelid_items[] = {
 static const int_item_t bootdriver_items[] = { { 0, "Any" }, { -62, "CD-ROM" } };
 static const int_item_t cpu_items[] = {
 	{ 4, "68020" }, { 5, "68020 with FPU" }, { 6, "68030" }, { 7, "68030 with FPU" }, { 9, "68040 with FPU" } };
+static const str_item_t speedhotkey_items[] = {
+	{ "ctrl+f12", "Ctrl+F12" }, { "esc+f12", "Esc+F12" }, { "ctrl+f11", "Ctrl+F11" }, { "ctrl+f10", "Ctrl+F10" }, { "none", "None" } };
 static const str_item_t sdlrender_items[] = {
 	{ "opengl", "OpenGL (default)" }, { "software", "Software" }, { "vulkan", "Vulkan" } };
 
@@ -813,7 +816,43 @@ static void draw_system_pane(void)
 			if (ImGui::Selectable(cpu_items[i].label, value == cpu_id) && value != cpu_id) {
 				PrefsReplaceInt32("cpu", value >> 1);
 				PrefsReplaceBool("fpu", (value & 1) != 0);
+				PrefsReplaceInt32("cpuspeed", CPUSpeedSnap(value >> 1, PrefsFindInt32("cpuspeed")));
 			}
+		}
+		ImGui::EndCombo();
+	}
+
+	label("CPU speed limit:");
+	bool limit = PrefsFindBool("cpulimit");
+	if (ImGui::Checkbox("##cpulimit", &limit))
+		PrefsReplaceBool("cpulimit", limit);
+	ImGui::SameLine();
+	int cpu = PrefsFindInt32("cpu");
+	int mhz = CPUSpeedSnap(cpu, PrefsFindInt32("cpuspeed"));
+	std::string mhz_preview = std::to_string(mhz) + " MHz";
+	ImGui::SetNextItemWidth(120);
+	if (ImGui::BeginCombo("##cpuspeed", mhz_preview.c_str())) {
+		for (int preset : CPUSpeedPresets(cpu)) {
+			std::string item = std::to_string(preset) + " MHz";
+			if (ImGui::Selectable(item.c_str(), preset == mhz))
+				PrefsReplaceInt32("cpuspeed", preset);
+		}
+		ImGui::EndCombo();
+	}
+
+	label("Speed limit hotkey:");
+	const char *hotkey_pref = PrefsFindString("speedhotkey");
+	std::string hotkey = hotkey_pref ? hotkey_pref : "ctrl+f12";
+	const char *hotkey_preview = hotkey.c_str();
+	for (const str_item_t &item : speedhotkey_items) {
+		if (hotkey == item.value)
+			hotkey_preview = item.label;
+	}
+	ImGui::SetNextItemWidth(120);
+	if (ImGui::BeginCombo("##speedhotkey", hotkey_preview)) {
+		for (const str_item_t &item : speedhotkey_items) {
+			if (ImGui::Selectable(item.label, hotkey == item.value))
+				PrefsReplaceString("speedhotkey", item.value);
 		}
 		ImGui::EndCombo();
 	}
@@ -907,6 +946,12 @@ static void open_shortcuts(void)
 		ImGui::TextUnformatted("Ctrl+Q      Quit");
 		ImGui::SeparatorText("Emulator");
 		ImGui::TextUnformatted("Ctrl+Return Toggle full screen");
+		const char *hotkey_pref = PrefsFindString("speedhotkey");
+		std::string hotkey = hotkey_pref ? hotkey_pref : "ctrl+f12";
+		for (const str_item_t &item : speedhotkey_items) {
+			if (hotkey == item.value && hotkey != "none")
+				ImGui::Text("%-11s Toggle CPU speed limit", item.label);
+		}
 		ImGui::TextUnformatted("Left click  Grab mouse");
 		ImGui::TextUnformatted("Middle click Release mouse");
 		ImGui::SeparatorText("Mac OS Modifier Keys");

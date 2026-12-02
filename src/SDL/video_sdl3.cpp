@@ -21,7 +21,7 @@
 /*
  *  NOTES:
  *    Left-click grabs the mouse and middle-click releases it.
- *    Ctrl-Return toggles fullscreen; no other keys are hotkeys.
+ *    Ctrl-Return toggles fullscreen. The "speedhotkey" pref (default Ctrl-F12) toggles the CPU speed limit.
  *
  *  FIXMEs and TODOs:
  *  - Windows requires an extra mouse event to update the actual cursor image?
@@ -55,6 +55,7 @@
 #include "vm_alloc.h"
 #include "cdrom.h"
 #include "gamepad_sdl3.h"
+#include "cpu_speed.h"
 
 #define DEBUG 0
 #include "debug.h"
@@ -108,6 +109,9 @@ static const bool use_vosf = false;					// VOSF not possible
 static uint8 ctrl_keys_down = 0;					// Bit 0: Left Ctrl, bit 1: Right Ctrl (see track_ctrl_key)
 static bool quit_full_screen = false;				// Flag: full-screen close requested from redraw thread
 static bool fullscreen_key_latched = false;			// Flag: last Return key-down was Ctrl-Return, so its key-up toggles fullscreen
+static SDL_Keycode speed_hotkey = SDLK_UNKNOWN;		// Function key of the CPU speed limit hotkey
+static bool speed_hotkey_esc = false;				// Flag: hotkey modifier is Esc rather than Ctrl
+static bool speed_hotkey_latched = false;			// Flag: hotkey key-down was swallowed, so swallow its key-up too
 
 static bool classic_mode = false;					// Flag: Classic Mac video mode
 
@@ -376,6 +380,8 @@ static void set_window_name() {
 	if (!sdl_window) return;
 	const char *title = PrefsFindString("title");
 	std::string s = title ? title : GetString(STR_WINDOW_TITLE);
+	if (CPUSpeedLimited())
+		s += " - CPU limit: " + CPUSpeedDescription();
 	if (mouse_grabbed)
 		s += GetString(STR_WINDOW_TITLE_GRABBED);
 	SDL_SetWindowTitle(sdl_window, s.c_str());
@@ -1066,6 +1072,20 @@ bool VideoInit(bool classic)
 	mouse_wheel_lines = PrefsFindInt32("mousewheellines");
 	mouse_wheel_reverse = mouse_wheel_lines < 0;
 	if (mouse_wheel_reverse) mouse_wheel_lines = -mouse_wheel_lines;
+
+	// CPU speed limit hotkey: "ctrl+f12", "esc+f12", "ctrl+f11", "ctrl+f10" or "none"
+	speed_hotkey = SDLK_UNKNOWN;
+	{
+		const char *hk = PrefsFindString("speedhotkey");
+		std::string h = hk ? hk : "ctrl+f12";
+		speed_hotkey_esc = h.compare(0, 4, "esc+") == 0;
+		std::string key = h.substr(h.find('+') + 1);
+		if (h.find('+') != std::string::npos && (speed_hotkey_esc || h.compare(0, 5, "ctrl+") == 0)) {
+			if (key == "f12") speed_hotkey = SDLK_F12;
+			else if (key == "f11") speed_hotkey = SDLK_F11;
+			else if (key == "f10") speed_hotkey = SDLK_F10;
+		}
+	}
 
 	// Get screen mode from preferences
 	const char *mode_str = NULL;
@@ -1765,6 +1785,13 @@ static void handle_events(void)
 			case SDL_EVENT_KEY_DOWN: {
 				if (event.key.repeat)
 					break;
+				if (speed_hotkey != SDLK_UNKNOWN && event.key.key == speed_hotkey && (speed_hotkey_esc ?
+						SDL_GetKeyboardState(NULL)[SDL_SCANCODE_ESCAPE] : (event.key.mod & SDL_KMOD_CTRL) != 0)) {
+					speed_hotkey_latched = true;
+					CPUSpeedToggle();
+					set_window_name();
+					break;
+				}
 				// Ctrl-Return toggles fullscreen on key-up, so neither key is sent to the guest
 				if (event.key.key == SDLK_RETURN) {
 					fullscreen_key_latched = (event.key.mod & SDL_KMOD_CTRL) != 0;
@@ -1784,6 +1811,10 @@ static void handle_events(void)
 				break;
 			}
 			case SDL_EVENT_KEY_UP: {
+				if (event.key.key == speed_hotkey && speed_hotkey_latched) {
+					speed_hotkey_latched = false;
+					break;
+				}
 				if (event.key.key == SDLK_RETURN && fullscreen_key_latched) {
 					fullscreen_key_latched = false;
 					toggle_fullscreen = true;

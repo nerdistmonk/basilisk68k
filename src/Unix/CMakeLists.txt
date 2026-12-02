@@ -464,7 +464,7 @@ set(BII_GEN_COMPSTBL "${CMAKE_CURRENT_BINARY_DIR}/compstbl.cpp")
 
 set(BII_MAIN_SOURCES
   ../main.cpp ../prefs.cpp ../prefs_items.cpp sys_unix.cpp ../rom_patches.cpp ../slot_rom.cpp
-  ../rsrc_patches.cpp ../emul_op.cpp ../macos_util.cpp ../xpram.cpp xpram_unix.cpp ../timer.cpp
+  ../rsrc_patches.cpp ../emul_op.cpp ../macos_util.cpp ../xpram.cpp xpram_unix.cpp ../timer.cpp ../cpu_speed.cpp
   timer_unix.cpp ../adb.cpp ../serial.cpp ../ether.cpp ../sony.cpp ../disk.cpp ../cdrom.cpp
   ../scsi.cpp ../video.cpp ../audio.cpp ../extfs.cpp disk_sparsebundle.cpp tinyxml2.cpp
   ../user_strings.cpp user_strings_unix.cpp sshpty.c strlcpy.c rpc_unix.cpp gdb_stub.cpp

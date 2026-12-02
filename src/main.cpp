@@ -38,6 +38,7 @@
 #include "user_strings.h"
 #include "prefs.h"
 #include "main.h"
+#include "cpu_speed.h"
 
 #define DEBUG 0
 #include "debug.h"
@@ -81,6 +82,7 @@ bool InitAll(const char *vmdir)
 			break;
 	}
 	CPUIs68060 = false;
+	CPUSpeedInit();
 
 	// Load XPRAM
 	XPRAMInit(vmdir);
