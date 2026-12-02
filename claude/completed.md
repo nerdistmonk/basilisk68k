@@ -27,6 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
+- `HASH`: CPU speed limit presets calibrated against MacBench 2.0 Processor scores of real Macs, one rate per speed.
 - `7a523241`: model menu reads "Mac IICI (System 7.0+)" and "Quadra 650 (System 7.1+)"; readme names the Quadra 650.
 - `5cf45aa7`: JIT block checksums depend on word order, so reloaded code with swapped words is recompiled (68030 crash during a desktop rebuild).
 - `b5e615fa`: FPU normalizes unnormalized extended operands on load (MacBench -NAN00); JIT .X loads and FMOVEM restores go to the interpreter.
@@ -131,7 +132,7 @@ The release blocker: the game ran in slow motion. The user confirmed on their ma
 - **Time Manager (`a05f11f9`, `src/timer.cpp`).** The game uses the Time Manager as a microsecond stopwatch, about 8–13k `PrimeTime`/`RmvTime` pairs per second. Every `PrimeTime`, `RmvTime` and `TimerInterrupt` sent SIGSUSPEND to the timer thread, waited on a semaphore, then sent SIGRESUME (the upstream design). That was about 313k signals per second. The timer thread now waits on a condition variable (`pthread_cond_timedwait`, CLOCK_REALTIME to match `timer_current_time`). The three calls lock, recompute the earliest wakeup and signal the condition. Shutdown sets a cancel flag and joins instead of `pthread_cancel`. Measured: 0 signals per second during play.
 - **CPU speed limit (`a9a4a797`).** Unthrottled, the emulated CPU is far faster than a real 68k Mac, so the game's millisecond-rounded frame timer saw about 0 ms per frame. The user rejected a game-specific patch and chose an optional speed limit, toggleable live, with per-CPU presets, a configurable hotkey (Ctrl+F12 by default) and a title suffix. It is off by default.
   - Prefs: `cpulimit` (false), `cpuspeed` (MHz, 25, snapped to a preset), `speedhotkey` (`ctrl+f12`, `esc+f12`, `ctrl+f11`, `ctrl+f10` or `none`). GUI controls are in the Memory/Misc pane, and the hotkey is listed in Keyboard Shortcuts.
-  - Presets (`src/include/cpu_speed.h`), in instructions per second per MHz, my estimates: 68000 0.10M (8, 16 MHz), 68020 0.17M (16), 68030 0.25M (16, 25, 33, 40), 68040 0.80M (25, 33, 40). The user kept the 68000 and 68020 presets, though only the IIci and Quadra 900 are offered.
+  - Presets (`src/include/cpu_speed.h`), in instructions per second per MHz, my estimates: 68000 0.10M (8, 16 MHz), 68020 0.17M (16), 68030 0.25M (16, 25, 33, 40), 68040 0.80M (25, 33, 40). The user kept the 68000 and 68020 presets, though only the IIci and Quadra 900 are offered. The 68030 and 68040 rates were later calibrated (`HASH`, see "CPU speed limit calibrated against MacBench").
   - Throttle (`src/cpu_speed.cpp`): a countdown in the interpreter and in each JIT block (now always emitted) calls `cpu_do_check_ticks` about every 2 ms of instructions. When ahead, it sleeps to an absolute `CLOCK_MONOTONIC` deadline. When more than 20 ms behind, it rebases instead of catching up. Coarse slices are required: fine-grained sleeps gave the game a 0% clock.
   - The hotkey toggles the limit for the session only; it does not change saved prefs. This was my assumption, and the user did not object. The window title shows " - CPU limit: 68040 25 MHz" while on.
   - The old `delay` pref now also counts JIT blocks.
@@ -410,6 +411,17 @@ The user moved from the Quadra 900 ROM to the Quadra 650 ROM, which runs much fa
 - **Change:** the model menu (`src/Unix/prefs_editor_imgui.cpp`) and the matching `STR_MODELID_5_LAB`/`STR_MODELID_14_LAB` strings (`src/user_strings.cpp`) read "Mac IICI (System 7.0+)" and "Quadra 650 (System 7.1+)". The readme names the IICI and Quadra 650.
 - **Not changed:** the second entry is still `modelid 14`, so saved settings keep working, the CPU is still a 68040, and Gestalt still reports a Quadra 900.
 - **Verified:** Release build, 0 warnings; both new names are in the binary.
+
+### CPU speed limit calibrated against MacBench (`HASH`)
+
+The limiter's estimated rates ran the Mac about 2.4× too fast. The user measured MacBench 2.0 Processor scores at every preset (JIT off): 68040 with the Quadra 650 ROM 25/33/40 MHz = 17.92/23.74/28.79; 68030 with the IIci ROM 16/25/33/40 MHz = 3.30/5.21/6.92/8.39. Scores scaled linearly with the instruction rate.
+
+- **Change:** each preset now has its own instruction rate (`src/include/cpu_speed.h`), so the score matches a real Mac at that clock. The user chose real-machine matching for the 68030 over one IIci-based rate, because the IIfx scores higher per MHz than the IIci.
+  - 68040: 25 MHz 8.493M/s (Quadra 700, 7.61), 33 MHz 11.276M/s (Quadra 950, 10.14), 40 MHz 13.483M/s (Quadra 840AV, 12.13).
+  - 68030: 16 MHz 1.590M/s (IIci scaled to 16 MHz, 1.31; MacBench ships no 16 MHz result), 25 MHz 2.459M/s (IIci, 2.05), 33 MHz 3.565M/s (PowerBook 150, 2.99), 40 MHz 5.483M/s (IIfx, 4.60).
+  - 68000 and 68020 keep their old, uncalibrated rates.
+- **Verified:** Release build, 0 warnings. As `macemutest` under Xvfb, Quadra 650 ROM, `modelid 14`, 68040 33 MHz, JIT off: MacBench Processor 10.17 (target 10.14). Special > Shut Down exits.
+- **Not measured:** the other presets on our side, and any preset with the JIT on.
 
 ## Verification log (completed work)
 

@@ -838,10 +838,10 @@ static void draw_system_pane(void)
 	std::string mhz_preview = std::to_string(mhz) + " MHz";
 	ImGui::SetNextItemWidth(120);
 	if (ImGui::BeginCombo("##cpuspeed", mhz_preview.c_str())) {
-		for (int preset : CPUSpeedPresets(cpu)) {
-			std::string item = std::to_string(preset) + " MHz";
-			if (ImGui::Selectable(item.c_str(), preset == mhz))
-				PrefsReplaceInt32("cpuspeed", preset);
+		for (const cpu_speed_preset_t &preset : CPUSpeedPresets(cpu)) {
+			std::string item = std::to_string(preset.mhz) + " MHz";
+			if (ImGui::Selectable(item.c_str(), preset.mhz == mhz))
+				PrefsReplaceInt32("cpuspeed", preset.mhz);
 		}
 		ImGui::EndCombo();
 	}

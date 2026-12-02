@@ -38,17 +38,20 @@
 #include "cpu_speed.h"
 
 static int limit_mhz;						// Configured limit for the running CPU type
+static uint32 limit_ips;					// Instruction rate for that limit
 static std::atomic<uint32> target_ips(0);	// 0 = unlimited
 
 void CPUSpeedInit(void)
 {
-	limit_mhz = CPUSpeedSnap(CPUType, PrefsFindInt32("cpuspeed"));
-	target_ips = PrefsFindBool("cpulimit") ? CPUSpeedInfo(CPUType).ips_per_mhz * limit_mhz : 0;
+	const cpu_speed_preset_t &preset = CPUSpeedNearest(CPUType, PrefsFindInt32("cpuspeed"));
+	limit_mhz = preset.mhz;
+	limit_ips = preset.ips;
+	target_ips = PrefsFindBool("cpulimit") ? limit_ips : 0;
 }
 
 void CPUSpeedToggle(void)
 {
-	target_ips = target_ips ? 0 : CPUSpeedInfo(CPUType).ips_per_mhz * limit_mhz;
+	target_ips = target_ips ? 0 : limit_ips;
 }
 
 bool CPUSpeedLimited(void)
