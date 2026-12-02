@@ -18,8 +18,9 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/config.h")
 endif()
 
 # Same default flags as configure (-g -O2) unless CFLAGS or CXXFLAGS are set.
+# Release skips this so it gets CMake's -O3 -DNDEBUG with no debug info.
 foreach(lang C CXX)
-  if(NOT CMAKE_${lang}_FLAGS)
+  if(NOT CMAKE_${lang}_FLAGS AND NOT CMAKE_BUILD_TYPE STREQUAL "Release")
     set(CMAKE_${lang}_FLAGS "-g -O2" CACHE STRING "Flags for ${lang} builds" FORCE)
   endif()
 endforeach()
