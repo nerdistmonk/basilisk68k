@@ -362,7 +362,7 @@ The user wants the codebase "totally warning free". A first attempt at `-Wall -W
   - FINT of -0.4 gives +0.0, where real hardware gives -0.0.
   - The IEEE core never clears the FPSR exception byte per instruction, so INEX2 stays set until the guest clears FPSR. Upstream does the same.
 
-### Mac model decides the CPU (uncommitted)
+### Mac model decides the CPU (`65c31791`)
 
 The JIT never ran with the IIci ROM on a 68040, because that ROM enables the cache with 68030-style CACR bits that a 68040 ignores. The user chose to fuse the CPU to the model ID rather than change CACR handling ("We need to stick to real 68040 behavior, just do the model id fusing").
 

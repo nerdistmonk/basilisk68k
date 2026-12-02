@@ -6,7 +6,7 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 
 ## Status
 
-- The last commit is `c2ccd830` (upstream FPU rounding fixes and the JIT integer-store handoff, see `completed.md`). In progress, uncommitted: the Mac model ID decides the CPU (see `completed.md`, "Mac model decides the CPU"). The user reports that Full Tilt! pinball still skips around with the CPU speed limit on (see Open verification).
+- The last code change is `65c31791` (the Mac model ID decides the CPU, see `completed.md`). The user reports that Full Tilt! pinball still skips around with the CPU speed limit on (see Open verification).
 
 ## Resume
 
