@@ -93,6 +93,13 @@ Retracted: the `find_hfs_partition` strcmp over-read, and the video blit fallthr
 
 Fixed, not yet committed: `ROL.L` with a register count of 32 shifted by 32, which is undefined in C (`src/uae_cpu/gencpu.c:1645`, generated at `cpuemu.cpp:31625`). The shift is now masked with `& 31`, and the result is unchanged. Runtime check: the gdb stub ran `ROL.L D1,D0` for nine counts and values against a bit-by-bit reference. UBSan reported the shift before the fix and nothing after, and results matched both times. The release build has 0 warnings.
 
+Fixed: floppy images without boot blocks never mounted. While looking for a startup disk, the Start Manager reads the floppy's boot blocks and ejects a disk it cannot start from. An image file could not be put back, so the later mount failed with `offLinErr` (-65) and nothing showed on the desktop. Upstream `sony.cpp` has the same eject code. The removed Ctrl-F1 hotkey was the only way to re-insert one. Now a floppy ejected before the driver's first accRun is put back when accRun runs, if the media is still present (`src/sony.cpp`, `reinsert_after_boot`). An eject after startup is not undone. Runtime check (release build under gdb, IIci ROM, System 7, two floppies: the 800K game disk Quelle and a 1.44 MB scratch disk):
+- Before the fix, the trace showed: boot-block read, eject (code 7), accRun (code 65), then volume-header reads on an empty drive. Neither disk mounted.
+- After the fix, both disks mounted after boot and again after Special > Restart.
+- Special > Eject Disk left the grey offline icon, and drag to Trash unmounted the disk. Both drives stayed empty afterwards.
+
+Verified, no change: `SysFormat()` (`src/Unix/sys_unix.cpp`) does nothing and returns true. The Sony driver's Format (code 6) is its only caller, and an image file has no low-level format to write. Erase Disk on the 1.44 MB scratch disk called Format, Verify (code 5) and then wrote a new volume. hfsutils showed the new name, the old file gone and 1448448 bytes free. The format list offers only 1440K, so there is no size change to handle.
+
 Runtime results:
 - The ASan/UBSan HEAD boot reached the desktop. The only report is the deferred `ROL`.
 - Real hardware (user's machine): serial KillIO and close work. A StyleWriter II printed 3 pages over a USB RS-422 adapter. Cutting the printer's power raised the macOS cancel prompt, and cancel worked. Parallel printing is untested (no hardware).

@@ -63,9 +63,6 @@ Driver codes:
 - Disk: rdVerify. The `rdVerify` constant (64, `src/include/macos_util.h:138`) is unused. If it is a command flag, a read-verify falls into the write branch (`src/disk.cpp:334`). Unconfirmed; verify before changing.
 - CD-ROM: track lists, positioning type 3, TOC type 5, ReadHeader, ReadMCN, ReadISRC, ReadAudio and ReadAllSubcodes. These return FATAL in `src/cdrom.cpp`.
 
-Unix:
-- `SysFormat()` is a stub that returns true without formatting (`src/Unix/sys_unix.cpp:665`).
-
 ## Next step
 
 Known limits left by the user's choice are in `unimplemented.md`.

@@ -668,7 +668,8 @@ bool SysFormat(void *arg)
 	if (!fh)
 		return false;
 
-	//!!
+	// Nothing to do: image files have no low-level format, and the Mac
+	// writes the new volume itself after Format and Verify
 	return true;
 }
 

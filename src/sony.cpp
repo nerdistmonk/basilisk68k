@@ -102,14 +102,15 @@ const uint8 SonyDriveIcon[258] = {
 
 // Struct for each drive
 struct sony_drive_info {
-	sony_drive_info() : num(0), fh(NULL), read_only(false), status(0) {}
-	sony_drive_info(void *fh_, bool ro) : num(0), fh(fh_), read_only(ro), status(0) {}
+	sony_drive_info() : num(0), fh(NULL), to_be_mounted(false), reinsert_after_boot(false), read_only(false), status(0) {}
+	sony_drive_info(void *fh_, bool ro) : num(0), fh(fh_), to_be_mounted(false), reinsert_after_boot(false), read_only(ro), status(0) {}
 
 	void close_fh(void) { Sys_close(fh); }
 
 	int num;			// Drive number
 	void *fh;			// Floppy driver file handle
 	bool to_be_mounted;	// Flag: drive must be mounted in accRun
+	bool reinsert_after_boot;	// Flag: disk was ejected during startup, put it back in accRun
 	bool read_only;		// Flag: force write protection
 	uint32 status;		// Mac address of drive status record
 };
@@ -278,6 +279,7 @@ int16 SonyOpen(uint32 pb, uint32 dce)
 
 		info->num = FindFreeDriveNumber(1);
 		info->to_be_mounted = false;
+		info->reinsert_after_boot = false;
 
 		if (info->fh) {
 
@@ -389,12 +391,23 @@ int16 SonyControl(uint32 pb, uint32 dce)
 		case 9:		// Track cache control (ignore, assume that host OS does the caching)
 			return set_dsk_err(noErr);
 
-		case 65:	// Periodic action (accRun, "insert" disks on startup)
+		case 65: {	// Periodic action (accRun, "insert" disks on startup)
+			// The Start Manager ejects floppies without boot blocks while looking
+			// for a startup disk. A user would push the disk back in afterwards;
+			// do that here, because an ejected image could never come back.
+			drive_vec::iterator info, end = drives.end();
+			for (info = drives.begin(); info != end; ++info) {
+				if (info->reinsert_after_boot) {
+					info->reinsert_after_boot = false;
+					SonyMountVolume(info->fh);
+				}
+			}
 			mount_mountable_volumes();
 			PatchAfterStartup();		// Install patches after system startup
 			WriteMacInt16(dce + dCtlFlags, ReadMacInt16(dce + dCtlFlags) & ~0x2000);	// Disable periodic action
 			acc_run_called = true;
 			return noErr;
+		}
 	}
 
 	// Drive valid?
@@ -425,6 +438,8 @@ int16 SonyControl(uint32 pb, uint32 dce)
 			if (ReadMacInt8(info->status + dsDiskInPlace) > 0) {
 				SysEject(info->fh);
 				WriteMacInt8(info->status + dsDiskInPlace, 0);
+				if (!acc_run_called)
+					info->reinsert_after_boot = true;
 			}
 			break;
 
