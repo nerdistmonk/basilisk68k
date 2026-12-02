@@ -27,6 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
+- `b5e615fa`: FPU normalizes unnormalized extended operands on load (MacBench -NAN00); JIT .X loads and FMOVEM restores go to the interpreter.
 - `76d35dda`: Ethernet TX frames over 1514 bytes return `eLenErr` instead of being sent truncated.
 - `935cf427`: floppy images ejected by the Start Manager during startup are re-inserted.
 - `a9a4a797`: optional CPU speed limit with a live toggle hotkey.
@@ -377,7 +378,7 @@ The JIT never ran with the IIci ROM on a 68040, because that ROM enables the cac
   - Settings window with `modelid 5`, `cpu 4`, `fpu false`, `cpuspeed 40`: shows "68030 with FPU" and 40 MHz. Choosing Quadra 900 shows "68040 with FPU" and the speed menu lists 25/33/40 MHz. File > Save Settings wrote `modelid 14`, `cpu 4`, `fpu true`, `cpuspeed 40`.
   - JIT activity was not re-measured; IIci + 68030 compiled about 84,000 blocks in the earlier counter run.
 
-### FPU: unnormalized extended operands no longer become NaN
+### FPU: unnormalized extended operands no longer become NaN (`b5e615fa`)
 
 MacBench 2.0 showed every score, including its built-in Quadra 630 baseline of 10.00, as "-NAN00". The user confirmed the kanjitalk755 build does the same. The pre-FPU-change commit `791e06f4` did too.
 
