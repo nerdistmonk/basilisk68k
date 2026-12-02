@@ -32,7 +32,6 @@
 #include <atomic>
 #include <errno.h>
 #include <time.h>
-#include <unistd.h>
 
 #include "main.h"
 #include "prefs.h"
@@ -66,7 +65,6 @@ std::string CPUSpeedDescription(void)
 #ifndef USE_CPU_EMUL_SERVICES
 
 static const int32 FREE_QUANTUM = 1 << 20;		// Instructions between checks when unlimited
-static const int32 DELAY_QUANTUM = 1 << 16;		// "delay" pref: sleep every 64k instructions
 static const uint64 SLICE_NS = 2000000;			// Run/sleep slice when limited
 static const uint64 MAX_LAG_NS = 20000000;		// Don't catch up after falling further behind than this
 
@@ -75,8 +73,6 @@ static int32 quantum = FREE_QUANTUM;
 static uint32 active_ips = 0;
 static uint64 base_ns;		// Time at which the instructions counted in insns started
 static uint64 insns;
-static int32 delay_us = -1;
-static int32 delay_insns;
 
 static uint64 now_ns(void)
 {
@@ -96,15 +92,11 @@ void cpu_do_check_ticks(void)
 	int32 executed = quantum - emulated_ticks;	// Can exceed quantum: JIT blocks are counted as a whole
 	uint32 ips = target_ips.load(std::memory_order_relaxed);
 
-	if (delay_us < 0)
-		delay_us = PrefsFindInt32("delay");
-
 	if (ips != active_ips) {
 		// Limit switched on, off or changed: start counting afresh
 		active_ips = ips;
 		base_ns = now_ns();
 		insns = 0;
-		delay_insns = 0;
 	} else if (ips) {
 		insns += executed;
 		uint64 due = base_ns + insns * 1000000000 / ips;
@@ -118,18 +110,12 @@ void cpu_do_check_ticks(void)
 		} else
 			base_ns = now - due > MAX_LAG_NS ? now : due;	// Host was busy or the Mac was idle
 		insns = 0;
-	} else if (delay_us > 0) {
-		delay_insns += executed;
-		if (delay_insns >= DELAY_QUANTUM) {
-			delay_insns = 0;
-			usleep(delay_us);
-		}
 	}
 
 	if (ips)
 		quantum = ips * (SLICE_NS / 1000) / 1000000;
 	else
-		quantum = delay_us > 0 ? DELAY_QUANTUM : FREE_QUANTUM;
+		quantum = FREE_QUANTUM;
 	emulated_ticks = quantum;
 }
 

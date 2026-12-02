@@ -1078,7 +1078,7 @@ static void draw_window(void)
 				draw_ports_pane();
 				ImGui::EndTabItem();
 			}
-			if (ImGui::BeginTabItem("Memory/Misc")) {
+			if (ImGui::BeginTabItem("System")) {
 				draw_system_pane();
 				ImGui::EndTabItem();
 			}

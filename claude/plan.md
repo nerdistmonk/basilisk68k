@@ -6,7 +6,8 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 
 ## Status
 
-- The last code change is `84de1cb9` (2.0 bug-sweep fixes, see `completed.md`). Nothing is in progress.
+- The last code change is the "System" tab rename and the `delay` pref removal (see `completed.md`, Settings tab rename and `delay` pref removal). Nothing is in progress.
+- Next: the warning cleanup (see Planned work).
 
 ## Resume
 
@@ -19,12 +20,7 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 
 ## Open decisions
 
-These were raised with the user and are not answered yet.
-
-- Quadra 900 ModelID note (Inherited TODO, Bugs): verify it at runtime, or delete it?
-- The `test` branch (local and `origin/test`, `c80885d9` "Experiment: redraw thread at 90 Hz instead of 60 Hz"): keep or delete? It is one commit on top of `715415d6` that sets the redraw rate to 90 Hz. It was never run.
-- Rename the "Memory/Misc" settings tab to "System"? It now holds the CPU speed limit controls.
-- Remove or hide the inherited `delay` pref (sleep N µs every 64k instructions)? It is not in the settings window.
+None. The four from the 2.0 bug sweep were answered on 2026-12-02 (see `completed.md`).
 
 ## Open verification
 
@@ -65,7 +61,6 @@ Seen during the pinball work (Full Tilt! Space Cadet).
 Moved from the old `TODO` file, inherited from Basilisk II. Items marked "verify" need a runtime test before any change.
 
 Bugs:
-- System 7.1 with the Quadra 900 ModelID (1MB ROM): 0x108 gets a strange value. Verify.
 - Apple Personal Diagnostics fails above 1023 MB. RAM is capped at 1023 MB as a workaround (`src/Unix/main_unix.cpp:440`), so the bug is not fixed.
 
 Features:
@@ -87,6 +82,12 @@ Driver codes:
 
 None of these is started. The original steps 1–8 are finished, moot or dropped (see `completed.md`). Known limits left by the user's choice are in `unimplemented.md`.
 
+- Warning cleanup. The user wants the codebase "totally warning free". Decided on 2026-12-02:
+  - Level: `-Wall -Wextra -Wshadow -Wconversion`, set in `src/Unix/CMakeLists.txt`.
+  - Vendored code is exempt: build `src/libslirp` and `src/imgui` without the extra flags, and include their headers as system headers. Do not edit `src/imgui`.
+  - Add `-Werror` only once the build is clean.
+  - Fixes must not change behaviour. A warning that points to a real bug is confirmed at runtime and asked about before it is fixed.
+  - Survey (GCC 16.2.0, release, 2026-12-02): about 10,200 unique warnings. About 8,800 are in the generated CPU code (`compemu.cpp`, `cpuemu.cpp`, fixed in the generators `gencpu`/`gencomp`), 494 in `src/uae_cpu`, 401 in the rest of our code, 515 in libslirp and 7 in ImGui. Largest groups: unused variable (5,166), conversion (2,445), sign-compare (1,167), unused parameter (995), sign-conversion (235). Smaller groups to read closely: shadow (32), implicit fallthrough (14), unused function (13), and from the `-Wall -Wextra` run maybe-uninitialized (7), misleading indentation (6) and unhandled switch case (7).
 - Replace the vendored UAE CPU core with fs-uae's. Planning only: `fs-uae_plan.md`. `readme.md` calls it a stretch goal.
 - A/UX MMU support. It depends on the fs-uae core, which has a working MMU (`readme.md`, "Yet to be implemented features").
 - Multiple monitors: a second window with its own resolution. Planning only: `multimon_plan.md`. Its open questions are not answered yet.
@@ -125,6 +126,8 @@ These come from the user's instructions. Follow them in every session.
 - TUN/TAP needs `CAP_NET_ADMIN`. Create `/dev/net/tun` (char 10:200, mode 666), then run with `setpriv --reuid=1001 --regid=1001 --clear-groups --inh-caps +net_admin --ambient-caps +net_admin -- <command>`. Without the capability, a blocking "Cannot attach to Ethernet card" dialog appears.
 - Xvfb, PipeWire and WirePlumber are installed. sway, grim, wlrctl and ImageMagick are not: `apt-get install sway grim wlrctl imagemagick` before GUI or screenshot work.
 - Screenshot: Xvfb `import -window root -display :99 <file>`. Headless sway: `grim -o HEADLESS-1 <file>`. `swaymsg seat seat0 cursor` does not give the seat a pointer (`swaymsg -t get_seats` shows `capabilities: 0`), so clicks need a `zwlr_virtual_pointer_v1` client. `wlrctl pointer` moves are relative, and its virtual pointer lasts only as long as its process.
+- Xvfb input: use `xdotool` with separate `mousedown`/`mouseup` and a short sleep. `xdotool click` and the first press after boot are often lost. With a 640x480 Mac screen centred on a 1280x1024 Xvfb, Special is at (552,281) and Shut Down at (568,411). Press on Special, move a pixel, check that the menu is open (the area under it turns white), drag down to Shut Down and release. Retry if the menu did not open.
+- gdb on a running emulator: attach as root with `gdb -p <pid>`, then `p/x ReadMacInt32(<mac addr>)`. In gdb scripts, don't name a convenience variable `$pc`, `$sp` or `$fp`: they are host registers, and setting `$pc` crashes the emulator. Handle the emulator's signals with `handle SIGSEGV SIGUSR1 SIGUSR2 SIGALRM SIGPIPE SIGBUS nostop noprint pass`.
 - ROMs are in `/home/macemutest/roms/`: `IICI.ROM`, `Q900.ROM`, `mac_oldworld_rom4mb.rom`, `newworld86.rom`. HDD images are in `/home/macemutest/bii-hdd/`. Boot from a copy of `system7-fresh.img`. A boot writes to the disk, and a booted image may stop booting.
 - The sandbox has no ALSA device. With `nosound false`, the emulator fails with "No audio device found".
 - Full GUI testing needs Xorg and Wayland (sway). PipeWire is the preferred sound system. Xvfb is used for boot tests. Headless sway works for Wayland runs: `WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman sway -c /dev/null`, with `XDG_RUNTIME_DIR` set. The socket is created root-only, so `chmod` it for `macemutest`. Xwayland is not installed here. Synthetic pointer input does not exercise pointer confinement reliably (see `completed.md`, Video, audio, network and input).

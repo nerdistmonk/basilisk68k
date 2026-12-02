@@ -200,7 +200,7 @@ user_string_def common_strings[] = {
 	{STR_UDPPORT_CTRL, "UDP Port Number"},
 	{STR_UDPAPPLETALKONLY_CTRL, "Tunnel AppleTalk Only (Use Ethernet for Internet)"},
 
-	{STR_MEMORY_MISC_PANE_TITLE, "Memory/Misc"},
+	{STR_SYSTEM_PANE_TITLE, "System"},
 	{STR_RAMSIZE_CTRL, "MacOS RAM Size (MB)"},
 	{STR_RAMSIZE_2MB_LAB, "2"},
 	{STR_RAMSIZE_4MB_LAB, "4"},

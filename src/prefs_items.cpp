@@ -89,7 +89,6 @@ prefs_desc common_prefs_items[] = {
 	{"title", TYPE_STRING, false,	"window title"},
 	{"sound_buffer", TYPE_INT32, false,	"sound buffer length"},
 	{"name_encoding", TYPE_INT32, false,	"file name encoding"},
-	{"delay", TYPE_INT32, false,	"additional delay [uS] every 64k instructions"},
 	{"cpulimit", TYPE_BOOLEAN, false,	"limit CPU to the speed of a real Mac at startup"},
 	{"cpuspeed", TYPE_INT32, false,	"CPU speed limit [MHz], snapped to the speeds Macs shipped with"},
 	{"speedhotkey", TYPE_STRING, false,	"hotkey toggling the CPU speed limit (ctrl+f12, esc+f12, ctrl+f11, ctrl+f10 or none)"},
