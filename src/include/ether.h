@@ -76,6 +76,20 @@ class EthernetPacket {
 #endif
 };
 
+// Total packet length described by a WDS, stops counting once it exceeds 1514 bytes
+static inline int ether_wds_length(uint32 wds)
+{
+	int len = 0;
+	while (len <= 1514) {
+		int w = ReadMacInt16(wds);
+		if (w == 0)
+			break;
+		len += w;
+		wds += 6;
+	}
+	return len;
+}
+
 // Copy packet data from WDS to linear buffer (must hold at least 1514 bytes),
 // returns packet length
 static inline int ether_wds_to_buffer(uint32 wds, uint8 *p)

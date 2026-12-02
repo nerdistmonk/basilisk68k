@@ -21,7 +21,6 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 
 - Keyboard and gamepad share one Mac key state. A release from either source can end a key that the other source still holds. Decided 2026-12-02: accepted as is, no code change. The design is in `completed.md` (Gamepad support).
 - Decided: audio blocks over 1 MiB are dropped with a warning, and blocks whose address is outside Mac RAM are dropped with a warning (`src/SDL/audio_sdl3.cpp`). Not yet tested with sound.
-- Ethernet TX frames longer than 1514 bytes are truncated, not rejected (`ether_wds_to_buffer()`, `src/include/ether.h`). Chosen during the 2.0 audit and not confirmed by the user. Confirm or change.
 
 ## Open verification
 

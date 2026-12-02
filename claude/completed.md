@@ -100,6 +100,8 @@ Fixed: floppy images without boot blocks never mounted. While looking for a star
 
 Verified, no change: `SysFormat()` (`src/Unix/sys_unix.cpp`) does nothing and returns true. The Sony driver's Format (code 6) is its only caller, and an image file has no low-level format to write. Erase Disk on the 1.44 MB scratch disk called Format, Verify (code 5) and then wrote a new volume. hfsutils showed the new name, the old file gone and 1448448 bytes free. The format list offers only 1440K, so there is no size change to handle.
 
+Changed: Ethernet TX frames longer than 1514 bytes are now rejected with `eLenErr` (-92) instead of being sent cut short. The audit fix had clamped the copy in `ether_wds_to_buffer()`, which sent a truncated frame and reported success. `kENetWrite` (`src/ether.cpp`) now sums the write data structure with `ether_wds_length()` (`src/include/ether.h`) before copying. The sum stops once it passes 1514, so a list with no terminator cannot run on. The clamp stays as a backstop. ASan/UBSan harness on the helpers: 1514 bytes and a 14+1500 split were accepted. 1515 bytes, 14+1500+1, a single 65535-byte entry and an unterminated list were rejected. No copy overran the buffer. Runtime check (release build under gdb, IIci ROM, System 7, `ether slirp`): turning on AppleTalk over Ethernet sent 16 frames through `ether_do_write`, so normal frames still pass.
+
 Runtime results:
 - The ASan/UBSan HEAD boot reached the desktop. The only report is the deferred `ROL`.
 - Real hardware (user's machine): serial KillIO and close work. A StyleWriter II printed 3 pages over a USB RS-422 adapter. Cutting the printer's power raised the macOS cancel prompt, and cancel worked. Parallel printing is untested (no hardware).

@@ -390,6 +390,8 @@ int16 EtherControl(uint32 pb, uint32 dce)
 			D(bug(" EtherWrite "));
 			if (ReadMacInt16(wds) < 14)
 				return eLenErr;	// Header incomplete
+			if (ether_wds_length(wds) > 1514)
+				return eLenErr;	// Larger than an Ethernet frame
 
 			// Set source address
 			uint32 hdr = ReadMacInt32(wds + 2);
