@@ -1642,7 +1642,8 @@ static void gen_opcode (unsigned long int opcode)
 	    printf ("\tif (cnt > 0) {\n");
 	printf ("\tuae_u32 loval;\n");
 	printf ("\tcnt &= %d;\n", bit_size (curi->size) - 1);
-	printf ("\tloval = val >> (%d - cnt);\n", bit_size (curi->size));
+	/* A register count of 32 leaves cnt at 0 here; the mask keeps the shift below 32. */
+	printf ("\tloval = val >> ((%d - cnt) & 31);\n", bit_size (curi->size));
 	printf ("\tval <<= cnt;\n");
 	printf ("\tval |= loval;\n");
 	printf ("\tval &= %s;\n", bit_mask (curi->size));

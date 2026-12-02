@@ -35,7 +35,6 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 
 ## Open audit items (2.0)
 
-- Generated 68k core: `ROL.L` shifts by 32, which is undefined in C. UBSan reports it on the ASan boot at `cpuemu.cpp:31625` (generated from `src/uae_cpu/gencpu.c:1703`). The user deferred the fix.
 - The gdb-stub fuzz has not been rerun on HEAD. The 64 KiB packet cap was tested live earlier.
 - Live-guest checks are not done for the Ethernet TX, sparse-bundle and extfs fixes; they were checked with harnesses only. The SCSI scatter/gather fix is compile-only (no SCSI device).
 - Parallel printing (`lp`) is untested. It needs hardware.

@@ -91,7 +91,7 @@ Fixed (13):
 
 Retracted: the `find_hfs_partition` strcmp over-read, and the video blit fallthroughs (intentional).
 
-Deferred by the user: `ROL.L` shifts by 32 in the generated 68k core (`gencpu.c:1703`, emitted at `cpuemu.cpp:31625`). See `plan.md`, Open audit items.
+Fixed, not yet committed: `ROL.L` with a register count of 32 shifted by 32, which is undefined in C (`src/uae_cpu/gencpu.c:1645`, generated at `cpuemu.cpp:31625`). The shift is now masked with `& 31`, and the result is unchanged. Runtime check: the gdb stub ran `ROL.L D1,D0` for nine counts and values against a bit-by-bit reference. UBSan reported the shift before the fix and nothing after, and results matched both times. The release build has 0 warnings.
 
 Runtime results:
 - The ASan/UBSan HEAD boot reached the desktop. The only report is the deferred `ROL`.
