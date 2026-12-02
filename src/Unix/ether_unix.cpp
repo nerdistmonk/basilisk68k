@@ -904,14 +904,14 @@ static int slirp_add_redir(const char *redir_str, uint32_t host_addr_nbo)
 	}
 
 	if (!slirp_glue_add_hostfwd(is_udp, host_addr_nbo, host_port, guest_addr.s_addr, guest_port)) {
-		sprintf(str, "could not set up host forwarding rule '%s'", redir_str);
+		snprintf(str, sizeof(str), "could not set up host forwarding rule '%s'", redir_str);
 		WarningAlert(str);
 		return -1;
 	}
 	return 0;
 
  fail_syntax:
-	sprintf(str, "invalid host forwarding rule '%s'", redir_str);
+	snprintf(str, sizeof(str), "invalid host forwarding rule '%s'", redir_str);
 	WarningAlert(str);
 	return -1;
 }

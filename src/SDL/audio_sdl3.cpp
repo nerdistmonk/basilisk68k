@@ -31,6 +31,7 @@
 
 #include <atomic>
 #include <queue>
+#include <vector>
 
 #define DEBUG 0
 #include "debug.h"
@@ -69,6 +70,9 @@ SDL_AudioSpec audio_spec;
 
 // Prototypes
 static void SDLCALL stream_func(void *arg, SDL_AudioStream *stream, int additional_amount, int total_amount);
+
+// Largest guest sound block accepted; bigger sizes come from corrupt or hostile guest data
+static const uint64 MAX_AUDIO_BLOCK_SIZE = 1 << 20;
 static float get_audio_volume();
 static void start_threads();
 static void stop_threads();
@@ -337,11 +341,13 @@ static int interrupt_thread_func(void *data)
 
 				uint16 source_channels = ReadMacInt16(apple_stream_info + scd_numChannels);
 
-				int work_size = ReadMacInt32(apple_stream_info + scd_sampleCount) * (source_sample_size >> 3) * source_channels;
-				if (work_size == 0)
+				// The block size comes from guest memory, so bound it before allocating
+				uint64 block_size = (uint64)ReadMacInt32(apple_stream_info + scd_sampleCount) * (source_sample_size >> 3) * source_channels;
+				if (block_size == 0 || block_size > MAX_AUDIO_BLOCK_SIZE)
 					break; // no more audio available right now
+				int work_size = (int)block_size;
 
-				uint8 buf[work_size];
+				std::vector<uint8> buf(work_size);
 
 				uint32 source_sample_rate = ReadMacInt32(apple_stream_info + scd_sampleRate);
 
@@ -351,12 +357,12 @@ static int interrupt_thread_func(void *data)
 				SDL_SetAudioStreamFormat(interrupt_stream, &current_scd_spec, NULL);
 
 				if (known_audio_format && !main_mute && !speaker_mute) {
-					Mac2Host_memcpy(buf, ReadMacInt32(apple_stream_info + scd_buffer), work_size);
+					Mac2Host_memcpy(buf.data(), ReadMacInt32(apple_stream_info + scd_buffer), work_size);
 				} else {
-					memset(buf, SDL_GetSilenceValueForFormat(source_format), work_size);
+					memset(buf.data(), SDL_GetSilenceValueForFormat(source_format), work_size);
 				}
 
-				SDL_PutAudioStreamData(interrupt_stream, buf, work_size);
+				SDL_PutAudioStreamData(interrupt_stream, buf.data(), work_size);
 			}
 			else {
 				SDL_ClearAudioStream(interrupt_stream);

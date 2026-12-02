@@ -186,6 +186,15 @@ bool scsi_send_cmd(size_t data_length, bool reading, int sg_size, uint8 **sg_ptr
 {
 	static int pack_id = 0;
 
+	// The scatter/gather entries come from guest memory and must fit the buffer sized from data_length
+	uint64 sg_sum = 0;
+	for (int i = 0; i < sg_size; i++)
+		sg_sum += sg_len[i];
+	if (sg_sum > data_length) {
+		fprintf(stderr, "WARNING: SCSI scatter/gather list is longer than its data length\n");
+		return false;
+	}
+
 	// Check if buffer is large enough, allocate new buffer if needed
 	if (!try_buffer(data_length)) {
 		char str[256];

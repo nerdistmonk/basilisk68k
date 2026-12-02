@@ -251,7 +251,8 @@ void SysAddDiskPrefs(void)
 			int len = strlen(line);
 			if (len == 0 || line[0] == '#')
 				continue;
-			line[len-1] = 0;
+			if (line[len-1] == '\n')
+				line[len-1] = 0;
 
 			// Parse line
 			char *dev = NULL, *mnt_point = NULL, *fstype = NULL;

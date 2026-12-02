@@ -376,8 +376,10 @@ void PrefsRemoveItem(const char *name, int index)
 
 void LoadPrefsFromStream(FILE *f)
 {
-	char line[256];
-	while(fgets(line, sizeof(line), f)) {
+	// Read whole lines of any length; a fixed buffer would split long values
+	char *line = NULL;
+	size_t line_size = 0;
+	while (getline(&line, &line_size, f) != -1) {
 		// Remove newline, if present
 		int len = strlen(line);
 		if (len > 0 && line[len-1] == '\n') {
@@ -428,6 +430,7 @@ void LoadPrefsFromStream(FILE *f)
 				break;
 		}
 	}
+	free(line);
 }
 
 
