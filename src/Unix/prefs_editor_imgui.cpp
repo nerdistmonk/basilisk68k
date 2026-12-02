@@ -65,7 +65,7 @@ struct str_item_t {
 };
 
 static const int_item_t frameskip_items[] = {
-	{ 12, "5 Hz" }, { 8, "7.5 Hz" }, { 6, "10 Hz" }, { 4, "15 Hz" }, { 2, "30 Hz" }, { 1, "60 Hz" }, { 0, "Dynamic" } };
+	{ 12, "5 Hz" }, { 8, "7.5 Hz" }, { 6, "10 Hz" }, { 4, "15 Hz" }, { 2, "30 Hz" }, { 1, "60 Hz" } };
 static const int_item_t modelid_items[] = {
 	{ 5, "Mac IIci (Mac OS 7.x)" }, { 14, "Quadra 900 (Mac OS 8.x)" } };
 static const int_item_t bootdriver_items[] = { { 0, "Any" }, { -62, "CD-ROM" } };
@@ -505,13 +505,10 @@ static void draw_video_pane(void)
 		set_screen_pref();
 
 	label("Refresh rate:");
-	combo_int_pref("##frameskip", "frameskip", frameskip_items, 7);
+	combo_int_pref("##frameskip", "frameskip", frameskip_items, 6);
 
 	label("Renderer (next launch):");
 	combo_str_pref("##sdlrender", "sdlrender", sdlrender_items, 3, "opengl");
-
-	label("Vsync (next launch):");
-	check_pref("Lock redraws to monitor refresh rate", "sdl_vsync");
 
 	label("Scale factor:");
 	if (edit_text("##mag_rate", ed.mag_rate, 80))

@@ -2059,104 +2059,6 @@ static void update_display_static_bbox(driver_base *drv)
 		update_sdl_video(drv->s, nr_boxes, boxes);
 }
 
-// Dynamic refresh (frameskip 0), ported from the X11 driver's update_display_dynamic().
-// Each tick compares one pixel row in eight, rotating through the rows, and marks the
-// 64-pixel blocks that changed. Marked blocks are drawn only while their count is within
-// a budget that grows with the tick count, so a screen that changes everywhere is
-// redrawn less often.
-static const uint32 DYN_ROW_ORDER[8] = {4, 1, 6, 3, 0, 5, 2, 7};
-static const uint32 DYN_BUDGET[6] = {1, 8, 32, 64, 128, 300};
-static std::vector<uint8> dyn_pending;
-
-static void update_display_dynamic(driver_base *drv, uint32 ticker)
-{
-	const VIDEO_MODE &mode = drv->mode;
-	// Packed modes (1, 2 and 4 bits) keep several pixels per byte. Their blocks are compared in
-	// bytes, and Screen_blit expands them to the 1-byte-per-pixel surface, as update_display_static() does.
-	bool packed = (int)VIDEO_MODE_DEPTH < (int)VIDEO_DEPTH_8BIT;
-	bool blit = packed || (int)VIDEO_MODE_DEPTH == VIDEO_DEPTH_16BIT;
-	const uint32 N_PIXELS = 64;
-	const uint32 n_x_boxes = (VIDEO_MODE_X + N_PIXELS - 1) / N_PIXELS;
-	const uint32 n_y_boxes = (VIDEO_MODE_Y + N_PIXELS - 1) / N_PIXELS;
-	const uint32 bytes_per_row = VIDEO_MODE_ROW_BYTES;
-	const uint32 pixels_per_byte = packed ? 8 / mac_depth_of_video_depth(VIDEO_MODE_DEPTH) : 1;
-	const uint32 bytes_per_pixel = packed ? 1 : bytes_per_row / VIDEO_MODE_X;
-	const uint32 dst_bytes_per_row = drv->s->pitch;
-
-	if (dyn_pending.size() != n_x_boxes * n_y_boxes)
-		dyn_pending.assign(n_x_boxes * n_y_boxes, 0);
-
-	// Mark blocks that changed in this tick's sampled rows
-	const uint32 sample = DYN_ROW_ORDER[ticker % 8];
-	for (uint32 by = 0; by < n_y_boxes; by++) {
-		const uint32 y = by * N_PIXELS;
-		const uint32 y_end = (y + N_PIXELS < VIDEO_MODE_Y) ? y + N_PIXELS : VIDEO_MODE_Y;
-		for (uint32 bx = 0; bx < n_x_boxes; bx++) {
-			uint8 &pending = dyn_pending[by * n_x_boxes + bx];
-			if (pending)
-				continue;
-			const uint32 x = bx * N_PIXELS;
-			const uint32 w = (x + N_PIXELS < VIDEO_MODE_X) ? N_PIXELS : VIDEO_MODE_X - x;
-			const uint32 xs = packed ? (w + pixels_per_byte - 1) / pixels_per_byte : w * bytes_per_pixel;
-			const uint32 xb = packed ? x / pixels_per_byte : x * bytes_per_pixel;
-			for (uint32 j = y + sample; j < y_end; j += 8) {
-				const uint32 yb = j * bytes_per_row;
-				if (memcmp(&the_buffer[yb + xb], &the_buffer_copy[yb + xb], xs) != 0) {
-					pending = 1;
-					break;
-				}
-			}
-		}
-	}
-
-	uint32 nr_pending = 0;
-	for (uint8 p : dyn_pending)
-		nr_pending += p;
-
-	// Budget for this tick: small on odd ticks, larger as the tick count becomes more divisible
-	uint32 budget = DYN_BUDGET[5];
-	for (int i = 0; i < 6; i++) {
-		budget = DYN_BUDGET[i];
-		if (ticker % (2u << i))
-			break;
-	}
-	if (nr_pending == 0 || nr_pending > budget)
-		return;
-
-	// Draw the marked blocks
-	std::vector<SDL_Rect> boxes;
-	boxes.reserve(nr_pending);
-	if (SDL_MUSTLOCK(drv->s))
-		SDL_LockSurface(drv->s);
-	for (uint32 by = 0; by < n_y_boxes; by++) {
-		for (uint32 bx = 0; bx < n_x_boxes; bx++) {
-			uint8 &pending = dyn_pending[by * n_x_boxes + bx];
-			if (!pending)
-				continue;
-			pending = 0;
-			const uint32 x = bx * N_PIXELS;
-			const uint32 y = by * N_PIXELS;
-			const uint32 w = (x + N_PIXELS < VIDEO_MODE_X) ? N_PIXELS : VIDEO_MODE_X - x;
-			const uint32 h = (y + N_PIXELS < VIDEO_MODE_Y) ? N_PIXELS : VIDEO_MODE_Y - y;
-			const uint32 xs = packed ? (w + pixels_per_byte - 1) / pixels_per_byte : w * bytes_per_pixel;
-			const uint32 xb = packed ? x / pixels_per_byte : x * bytes_per_pixel;
-			const uint32 dst_xb = x * bytes_per_pixel;
-			for (uint32 j = y; j < y + h; j++) {
-				const uint32 yb = j * bytes_per_row;
-				const uint32 dst_yb = j * dst_bytes_per_row;
-				memcpy(&the_buffer_copy[yb + xb], &the_buffer[yb + xb], xs);
-				if (blit) Screen_blit((uint8 *)drv->s->pixels + dst_yb + dst_xb, the_buffer + yb + xb, xs);
-			}
-			SDL_Rect r = {(int)x, (int)y, (int)w, (int)h};
-			boxes.push_back(r);
-		}
-	}
-	if (SDL_MUSTLOCK(drv->s))
-		SDL_UnlockSurface(drv->s);
-	if (!boxes.empty())
-		update_sdl_video(drv->s, (int)boxes.size(), boxes.data());
-}
-
 
 // We suggest the compiler to inline the next two functions so that it
 // may specialise the code according to the current screen depth and
@@ -2249,13 +2151,6 @@ static void video_refresh_window_static(void)
 {
 	// Ungrab mouse if requested
 	possibly_ungrab_mouse();
-
-	// frameskip 0 selects the dynamic variant
-	static uint32 dynamic_ticker = 0;
-	if (frame_skip == 0) {
-		update_display_dynamic(drv, dynamic_ticker++);
-		return;
-	}
 
 	// Update display (static variant)
 	static uint32 tick_counter = 0;

@@ -50,14 +50,13 @@ prefs_desc common_prefs_items[] = {
 	{"udpappletalkonly", TYPE_BOOLEAN, false, "tunnel only AppleTalk over UDP, other packets use ether"},
 	{"redir", TYPE_STRING, true,      "port forwarding for slirp"},
 	{"redir_lan", TYPE_BOOLEAN, false, "bind slirp port forwards to redir_lan_addr instead of the loopback address"},
-	{"sdl_vsync", TYPE_BOOLEAN, false, "lock SDL video redraws to the monitor's refresh rate (applies on next launch)"},
 	{"redir_lan_addr", TYPE_STRING, false, "host address for slirp port forwards when redir_lan is set"},
 	{"gdb-port", TYPE_INT32, false,   "TCP port for the gdb remote stub on 127.0.0.1 (0 = off)"},
 	{"rom", TYPE_STRING, false,       "path of ROM file"},
 	{"bootdrive", TYPE_INT32, false,  "boot drive number"},
 	{"bootdriver", TYPE_INT32, false, "boot driver number"},
 	{"ramsize", TYPE_INT32, false,    "size of Mac RAM in bytes"},
-	{"frameskip", TYPE_INT32, false,  "number of frames to skip in refreshed video modes (0 = dynamic)"},
+	{"frameskip", TYPE_INT32, false,  "number of frames to skip in refreshed video modes"},
 	{"modelid", TYPE_INT32, false,    "Mac Model ID (Gestalt Model ID minus 6)"},
 	{"cpu", TYPE_INT32, false,        "CPU type (0 = 68000, 1 = 68010 etc.)"},
 	{"fpu", TYPE_BOOLEAN, false,      "enable FPU emulation"},
@@ -108,7 +107,6 @@ void AddPrefsDefaults(void)
 	PrefsAddInt32("udpport", 6066);
 	PrefsAddBool("udpappletalkonly", false);
 	PrefsAddBool("redir_lan", false);
-	PrefsAddBool("sdl_vsync", false);
 	PrefsAddString("redir_lan_addr", "0.0.0.0");
 	PrefsAddInt32("gdb-port", 0);
 	PrefsAddInt32("bootdriver", 0);

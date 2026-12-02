@@ -10,7 +10,6 @@
 - Several old-world bugs fixed in codebase.
 - Modern build system, ported fully to cmake.
 - Support for mapping gamepads to the MacOS keyboard layout.
-- Refresh rate in the Audio/Video pane sets how often the screen is redrawn, from 5 Hz to 60 Hz. Dynamic redraws only the changed parts of the screen, within a per-tick budget, so a busy screen is redrawn less often. A Vsync checkbox in the same pane locks redraws to the monitor's refresh rate, also applied on the next launch.
 - Renderer chosen in the Audio/Video pane: OpenGL (default), Software or Vulkan. A change applies on the next launch.
 
 ## Yet to be implemented features
