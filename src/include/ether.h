@@ -85,6 +85,9 @@ static inline int ether_wds_to_buffer(uint32 wds, uint8 *p)
 		int w = ReadMacInt16(wds);
 		if (w == 0)
 			break;
+		// Clamp so a guest entry cannot write past the caller's 1514-byte buffer
+		if (w > 1514 - len)
+			w = 1514 - len;
 		Mac2Host_memcpy(p, ReadMacInt32(wds + 2), w);
 		len += w;
 		p += w;

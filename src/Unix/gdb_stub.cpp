@@ -566,6 +566,7 @@ void *reader_main(void *arg)
 	uint8 sum = 0;
 	int csum_hi = 0;
 	unsigned char buf[1024];
+	const size_t kMaxPacketBody = 64 * 1024;
 
 	for (;;) {
 		ssize_t n = recv(fd, buf, sizeof(buf), 0);
@@ -593,6 +594,13 @@ void *reader_main(void *arg)
 					sum = 0;
 				} else if (c == '#') {
 					state = CSUM_HI;
+				} else if (body.size() >= kMaxPacketBody) {
+					// Abandon the oversized packet and NAK it, so the body cannot grow without limit
+					body.clear();
+					state = IDLE;
+					pthread_mutex_lock(&state_lock);
+					send_raw_locked("-");
+					pthread_mutex_unlock(&state_lock);
 				} else {
 					body.push_back((char)c);
 					sum += c;

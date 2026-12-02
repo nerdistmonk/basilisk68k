@@ -79,7 +79,7 @@ protected:
 			ssize_t err = (this->*func)(b, band, start, segment);
 			if (err > 0)
 				done += err;
-			if (err < segment)
+			if (err < 0 || (size_t)err < segment)
 				break;
 			
 			b += segment;
@@ -141,7 +141,7 @@ protected:
 			if (lseek(band_fd, off, SEEK_SET) == -1)
 				return -1;
 			ssize_t err = ::read(band_fd, buf, want);
-			if (err < want)
+			if (err < 0 || (size_t)err < want)
 				return err;
 		}
 		memset(buf + want, 0, len - want);
@@ -168,7 +168,7 @@ protected:
 		ssize_t err = ::write(band_fd, buf, want);
 		if (err >= 0)
 			band_alloc = std::max(band_alloc, loff_t(off + err));
-		if (err < want)
+		if (err < 0 || (size_t)err < want)
 			return err;
 		return len;
 	}

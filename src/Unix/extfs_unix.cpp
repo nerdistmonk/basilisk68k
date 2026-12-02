@@ -64,11 +64,11 @@ void extfs_exit(void)
 void add_path_component(char *path, const char *component)
 {
 	int l = strlen(path);
-	if (l < MAX_PATH_LENGTH-1 && path[l-1] != '/') {
+	if (l < MAX_PATH_LENGTH-1 && l > 0 && path[l-1] != '/') {
 		path[l] = '/';
 		path[l+1] = 0;
 	}
-	strncat(path, component, MAX_PATH_LENGTH-1);
+	strncat(path, component, MAX_PATH_LENGTH-1 - strlen(path));
 }
 
 
