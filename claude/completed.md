@@ -142,6 +142,7 @@ The release blocker: the game ran in slow motion. The user confirmed on their ma
   - The hotkey toggles the limit for the session only; it does not change saved prefs. This was my assumption, and the user did not object. The window title shows " - CPU limit: 68040 25 MHz" while on.
   - The old `delay` pref now also counts JIT blocks.
   - Measured in the sandbox: 68040 at 25 MHz gave a 96–99% game clock, and 68030 at 25 MHz gave 99%.
+- **Speed calibration (`b0da99f4`).** Later, the user reported the game felt slightly slow and "warped" (68040 or 68030 at 40 MHz, 60 Hz refresh, 256 colours). The limiter turned out to run about 2.4 times too fast. After the calibration, the user reports the game is noticeably smoother on a 68040 at 40 MHz, close to the best expected. Resolved.
 
 ### 2.0 bug sweep (`84de1cb9`)
 
