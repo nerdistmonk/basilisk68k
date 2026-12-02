@@ -6,7 +6,7 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 
 ## Status
 
-- The last code change is the "System" tab rename and the `delay` pref removal (see `completed.md`, Settings tab rename and `delay` pref removal). Nothing is in progress.
+- The last code change is `3395fed8` (the "System" tab rename and the `delay` pref removal, see `completed.md`). Nothing is in progress.
 - Next: the warning cleanup (see Planned work).
 
 ## Resume
