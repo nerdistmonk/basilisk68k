@@ -56,7 +56,7 @@ These move into a per-window structure. `SDL_monitor_desc` (`:247`) already exis
 
 ### 1. Prove the Mac side
 - Hard-code a second `SDL_monitor_desc` that only allocates a frame buffer and draws nothing.
-- Boot System 7 on the IIci and Quadra 900 ROMs. Success: the Monitors control panel shows two screens, and windows dragged to the second screen write into the second buffer (check by dumping it).
+- Boot System 7 on the IIci and Quadra 650 ROMs. Success: the Monitors control panel shows two screens, and windows dragged to the second screen write into the second buffer (check by dumping it).
 - If the Mac does not accept two sResources on one card, stop and rethink (for example, a second emulated slot).
 
 ### 2. Per-window SDL driver
@@ -78,7 +78,7 @@ These move into a per-window structure. `SDL_monitor_desc` (`:247`) already exis
 
 ## Open questions for the user
 
-Ask one at a time with `ask_user`, recommended option first.
+Ask one at a time in the reply text, not with `ask_user`, recommended option first.
 
 1. Mouse between screens: should the pointer move between windows freely (no grab), or should grab confine it to both windows' combined area, or something else?
 2. Fullscreen (Ctrl-Return): which window goes fullscreen, or both on different host displays?

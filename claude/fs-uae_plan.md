@@ -24,7 +24,7 @@ Both fs-uae and uae4arm are GPL-2.0, the same license as this project.
 ## Phases
 
 ### 0. Decide scope (user)
-- Which CPU models are needed. Mac targets range from 68000 (Plus, SE) to 68030 and 68040 (IIci, Q900).
+- Which CPU models are needed. Mac targets range from 68000 (Plus, SE) to 68030 and 68040 (IIci, Quadra 650).
 - Whether MMU translation is needed. Mac OS 6 and 7 are not known to need it; A/UX and some PMMU software do.
 - Whether the JIT is kept. Our `fastest` build uses direct addressing with the x86 JIT (`src/uae_cpu/compiler/`).
 
@@ -53,7 +53,7 @@ Both fs-uae and uae4arm are GPL-2.0, the same license as this project.
 ### 4. Validation
 - Boot matrix, each compared against the current `master`:
   - SE and Plus ROMs. These boot only in banks mode today, and `CheckROM()` rejects the Plus ROM.
-  - IIci and Q900 ROMs in the current direct build.
+  - IIci and Quadra 650 ROMs in the current direct build.
   - System 6.0.8 and System 7.6.1 images.
 - Run an instruction-level test suite on both cores. fs-uae's `cputest/` is a starting point.
 - Measure speed, interpreter only, against the current JIT.

@@ -17,6 +17,7 @@
 ## Quirks
 
 - **`ignoresegv` defaults to true** (`src/prefs_items.cpp:145`). Real emulator faults are skipped silently by default. The SIGSEGV quit path runs only with `ignoresegv false`.
+- **The Quadra 650 reports itself as a Quadra 900.** The settings window's "Quadra 650" entry is `modelid 14`, the Quadra 900's ID, so Mac OS identifies it as a Quadra 900 (Gestalt machine type 20). Left as is for now (see `plan.md`, Open decisions).
 
 
 

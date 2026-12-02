@@ -6,7 +6,9 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 
 ## Status
 
-- The last code change is `65c31791` (the Mac model ID decides the CPU, see `completed.md`). The user reports that Full Tilt! pinball still skips around with the CPU speed limit on (see Open verification).
+- The last code change is `b0da99f4` (CPU speed limit presets calibrated against MacBench, see `completed.md`).
+- Supported machines: the IIci ROM as `modelid 5` (68030 with FPU) and the Quadra 650 ROM as `modelid 14` (68040). The settings window calls them "Mac IICI (System 7.0+)" and "Quadra 650 (System 7.1+)". `modelid 14` is the Quadra 900's ID, so Mac OS identifies it as a Quadra 900 (Gestalt machine type 20).
+- The Quadra 900 ROM is dropped by the user's choice (see `completed.md`, Closed by decision). Do not spend time on it.
 
 ## Resume
 
@@ -19,14 +21,16 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 
 ## Open decisions
 
-- None.
+- **FPU accuracy.** The FPU uses host x87 long doubles, not SoftFloat. Options given to the user: keep it and fix individual bugs; a hybrid that keeps Basilisk's FPU decoder and does the arithmetic with SoftFloat `floatx80` (from WinUAE/fs-uae, several sessions of work, slower per FPU instruction, JIT FPU compilation turned off); or the full fs-uae core (`fs-uae_plan.md`). I recommended the hybrid. Not decided. Known FPU bugs, not fixed, are listed in `completed.md` (FPU unnormal entry): `fp_do_isnan`, packed decimal, and the `wrd1 && 0x7fff0000` typo.
+- **Quadra 650 identity.** Making the second model report as a Quadra 650 needs `modelid 30` (Gestalt 36): a `case 30` in `ModelCPUType` (`src/include/mac_model.h`), the model menu and strings, and handling of saved `modelid 14` prefs. Left as `modelid 14` for now; the user leaned towards leaving it unless something depends on it (for example the alert sound item below).
 
 ## Open verification
 
 - Gamepad support was tested only with SDL's virtual gamepad under Xvfb. Test it with a real controller.
 - The controller database lookup order is verified only for the custom path (`gamecontrollerdb` prefs). The config directory, executable directory and `DATADIR` fallbacks were read in code but not run.
-- **Pinball still skips with the speed limit (user report, 2026-12-02).** On the user's machine, Full Tilt! Space Cadet "still skips around bad" with the CPU speed limit. Earlier the user confirmed it worked (`completed.md`, Pinball slowdown). The game is not in this sandbox. Settings, build and the exact symptom are not known yet.
-- CPU speed limit presets: only 68030 25 MHz and 68040 25 MHz were measured (with Space Cadet pinball). The other speeds and the 68000 and 68020 presets are untested. The instructions-per-MHz rates are estimates.
+- **Quadra 650: no alert sounds (user report, 2026-12-02).** With the Quadra 650 ROM and `modelid 14`, the user hears no alert sounds. The IIci is fine. In the sandbox (SDL dummy audio driver), both ROMs open Basilisk's sound component and reach `PlaySourceBuffer` when Quack is clicked in the Sound control panel. The Quadra 650 ROM brings its own `thng` (80 bytes, against 72) and `sift` -16563 (5024 bytes, against 5020) resources, and the Sound panel's Add… button is enabled because the ROM sees a sound input. Not yet known: whether the blocks reaching SDL are silent, muted, or in a format `src/SDL/audio_sdl3.cpp` drops (it plays only `twos` and `raw `). The user paused this. The `modelid 14`/Quadra 650 ROM mismatch may matter; untested.
+- **Pinball feels slightly slow and "warps" (user report, 2026-12-02).** Full Tilt! Space Cadet, user's settings: 68030 with FPU or 68040 at 40 MHz, 60 Hz refresh, 256 colours. It feels better in millions of colours (unexplained). The refresh rate is not the cause, since the user already uses 60 Hz. Before `b0da99f4` the speed limit ran about 2.4 times too fast, so retest with the calibrated presets. The game disk is the user's `test.bz2`, not in the repo.
+- CPU speed limit presets: calibrated in `b0da99f4` from the user's MacBench 2.0 Processor runs with the JIT off. Only 68040 33 MHz was rerun after the change (10.17, target 10.14). Not measured with the JIT on. 68030 16 MHz is the IIci scaled down, since MacBench ships no 16 MHz result. The 68000 and 68020 rates are uncalibrated estimates.
 - The standalone `basilisk68kGUI` ignores `--config`. Only `main_unix` sets `UserPrefsPath` (`src/Unix/main_unix.cpp:322-323`), and `LoadPrefs` reads it at `src/Unix/prefs_unix.cpp:184`. The standalone uses the default prefs location.
 - Re-run `--enable-vosf` (`-DENABLE_VOSF=ON`). It was last booted before the VHD and x86 FPU removals and the rebrand.
 - Check the guest-side "V2.0" slot ROM board revision. Only the banner and `--help` are checked.
@@ -53,7 +57,7 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 
 Seen during the pinball work (Full Tilt! Space Cadet).
 
-- The JIT runs little of the game: `execute_normal` ran about 73k times per second, and about 7% of CPU time was in JIT code. Likely cause: the run used IIci + 68040, where the JIT never turns on (see Open decisions). Not re-measured.
+- The JIT runs little of the game: `execute_normal` ran about 73k times per second, and about 7% of CPU time was in JIT code. Likely cause: the run used IIci + 68040, where the JIT never turns on. Since `65c31791` the IIci always gets a 68030. Not re-measured.
 - Quitting the game prints `WARNING: RmvTime(...): Descriptor not found`. A plain System 7 boot prints it at Special > Shut Down too, on builds from before and after the 2.0 bug sweep.
 - The guest crashed once after quitting the game mid-play, on the binary before `a05f11f9`. Not reproduced.
 
@@ -70,7 +74,7 @@ Features:
 - Sound in. Not implemented; only constants exist in `src/include/audio_defs.h`.
 - More accurate Time Manager. Verify what is inaccurate. The signal handshake on every `PrimeTime`/`RmvTime` was replaced in `a05f11f9`; nothing else is known to be wrong.
 - Serial driver: XOn/XOff handshaking. Not implemented; host `IXON` is cleared (`src/Unix/serial_unix.cpp:66`).
-- Classic ROM: mouse button and movement are broken with the ROM mouse handler. Verify. No Classic ROM is in the test set. Classic ROMs load only in an `ADDRESSING=banks` build: `CheckROM()` accepts only 32-bit-clean ROMs with direct or real addressing (`src/rom_patches.cpp:832-837`). The settings window offers only the IIci and Quadra 900 models.
+- Classic ROM: mouse button and movement are broken with the ROM mouse handler. Verify. No Classic ROM is in the test set. Classic ROMs load only in an `ADDRESSING=banks` build: `CheckROM()` accepts only 32-bit-clean ROMs with direct or real addressing (`src/rom_patches.cpp:832-837`). The settings window offers only the IIci and Quadra 650 models.
 - Classic ROM: sound output. Verify. No Classic ROM is in the test set.
 - Fix the video mode switch to cope with a different `mac_frame_base`. The `CrsrBase` override is no longer in the code, but direct-addressing builds still use the host buffer base (`src/SDL/video_sdl3.cpp:369`). Verify.
 
@@ -91,7 +95,10 @@ None of these is started. The original steps 1–8 are finished, moot or dropped
 
 These come from the user's instructions. Follow them in every session.
 
-- Ask before any behaviour change. Use `ask_user`, one question per call, recommended option first.
+- Ask before any behaviour change, one question at a time, in the reply text. Do not use `ask_user`: the user cannot see text written before its prompt.
+- Answer discussion questions in plain prose. Explain things in plain terms; the user is not a programmer.
+- Before blaming a cause for a user-reported bug, confirm the settings the user actually uses. Do not assume defaults.
+- Stop promptly when told, and do not keep working on topics the user has dropped.
 - Do not delegate work to sub-agents. Do the work directly.
 - Toolchain: GCC and CMake only. No Clang tooling (clang-format, clang-tidy).
 - Platform: Linux only. Do not add macOS or Windows code paths.
@@ -123,7 +130,8 @@ These come from the user's instructions. Follow them in every session.
 - Screenshot: Xvfb `import -window root -display :99 <file>`. Headless sway: `grim -o HEADLESS-1 <file>`. `swaymsg seat seat0 cursor` does not give the seat a pointer (`swaymsg -t get_seats` shows `capabilities: 0`), so clicks need a `zwlr_virtual_pointer_v1` client. `wlrctl pointer` moves are relative, and its virtual pointer lasts only as long as its process.
 - Xvfb input: use `xdotool` with separate `mousedown`/`mouseup` and a short sleep. `xdotool click` and the first press after boot are often lost. With a 640x480 Mac screen centred on a 1280x1024 Xvfb, Special is at (552,281) and Shut Down at (568,411). Press on Special, move a pixel, check that the menu is open (the area under it turns white), drag down to Shut Down and release. Retry if the menu did not open.
 - gdb on a running emulator: attach as root with `gdb -p <pid>`, then `p/x ReadMacInt32(<mac addr>)`. In gdb scripts, don't name a convenience variable `$pc`, `$sp` or `$fp`: they are host registers, and setting `$pc` crashes the emulator. Handle the emulator's signals with `handle SIGSEGV SIGUSR1 SIGUSR2 SIGALRM SIGPIPE SIGBUS nostop noprint pass`.
-- ROMs are in `/home/macemutest/roms/`: `IICI.ROM`, `Q900.ROM`, `mac_oldworld_rom4mb.rom`, `newworld86.rom`. HDD images are in `/home/macemutest/bii-hdd/`. Boot from a copy of `system7-fresh.img`. A boot writes to the disk, and a booted image may stop booting.
+- ROMs are in `/home/macemutest/roms/`: `IICI.ROM`, `Q650.ROM` (run as `modelid 14`), `Q900.ROM` (dropped), `mac_oldworld_rom4mb.rom`, `newworld86.rom`. HDD images are in `/home/macemutest/bii-hdd/`. Boot from a copy of `system7-fresh.img`. A boot writes to the disk, and a booted image may stop booting.
+- Benchmark: MacBench 2.0, uploaded by the user as `MacBench_2_0.sit` (extract with `unar`). Its `Results` folder holds real-machine scores (Processor: IIci 2.05, PowerBook 150 2.99, IIfx 4.60, Quadra 700 7.61, Quadra 950 10.14, Quadra 840AV 12.13). Copy the app onto an HFS image with `hcopy -m` (hfsutils) from MacBinary. The Processor test takes a few minutes with the speed limit on.
 - The sandbox has no ALSA device. With `nosound false`, the emulator fails with "No audio device found".
 - Full GUI testing needs Xorg and Wayland (sway). PipeWire is the preferred sound system. Xvfb is used for boot tests. Headless sway works for Wayland runs: `WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman sway -c /dev/null`, with `XDG_RUNTIME_DIR` set. The socket is created root-only, so `chmod` it for `macemutest`. Xwayland is not installed here. Synthetic pointer input does not exercise pointer confinement reliably (see `completed.md`, Video, audio, network and input).
 - Sandbox results are not the user's results. The user tests on another machine with their own build.

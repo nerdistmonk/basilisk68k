@@ -31,6 +31,11 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 - `7a523241`: model menu reads "Mac IICI (System 7.0+)" and "Quadra 650 (System 7.1+)"; readme names the Quadra 650.
 - `5cf45aa7`: JIT block checksums depend on word order, so reloaded code with swapped words is recompiled (68030 crash during a desktop rebuild).
 - `b5e615fa`: FPU normalizes unnormalized extended operands on load (MacBench -NAN00); JIT .X loads and FMOVEM restores go to the interpreter.
+- `65c31791`: the Mac model ID decides the CPU (IIci 68030 with FPU, `modelid 14` 68040); the settings window shows the CPU type read-only.
+- `c2ccd830`: FPU integer rounding and INEX2 corrected (upstream fixes); the JIT hands integer stores to the interpreter.
+- `e58eaa73`: the project's own code builds warning-free with `-Wall -Wextra`; `ENABLE_WERROR` option.
+- `3395fed8`: Memory/Misc tab renamed to System; `delay` pref removed.
+- `84de1cb9`: 2.0 bug-sweep fixes (timer, CD-ROM, bincue, extfs, prefs, keycodes, RPC, auto-unmount, root runs).
 - `76d35dda`: Ethernet TX frames over 1514 bytes return `eLenErr` instead of being sent truncated.
 - `935cf427`: floppy images ejected by the Start Manager during startup are re-inserted.
 - `a9a4a797`: optional CPU speed limit with a live toggle hotkey.
@@ -573,3 +578,7 @@ These are accepted, and no further work is planned. The user made each decision.
 - **Keyboard and gamepad share one Mac key state.** A release from either source can end a key the other still holds. Accepted as is on 2026-12-02, with no code change (`7e92fe8b`).
 - **`test` branch deleted (2026-12-02).** The user chose "Delete it locally and on origin". It held one untested commit, `c80885d9` ("Experiment: redraw thread at 90 Hz instead of 60 Hz"), on top of `715415d6`. `origin/test` is deleted. There was no local branch in this clone.
 - **Quadra 900 ModelID note deleted (2026-12-02).** The inherited TODO said that System 7.1 with the Quadra 900 ModelID (1 MB ROM) put a strange value in 0x108 (`MemTop`). No System 7.1 image is available. The user chose to test with 7.6.1 and delete the note if 0x108 looked normal. Debug build, Q900.ROM, `modelid 14`, 64 MB, with a gdb hardware watchpoint on 0x108 from `Start680x0`: the ROM writes `0x04000000` (= `RAMBaseMac + RAMSize`) at PC `0x400016e`. Early boot code at `0x2ff9aec`/`0x2ff977c` writes `0x06000800` and restores `0x04000000` 70 times. Mac OS code in RAM then sets `0x002B7BD0` (PC `0x41104`) and keeps switching between that and `0x04000000` (PCs `0x361ce`/`0x361e0`). On the desktop it reads `0x002B7BD0`. The IIci ROM with `modelid 5` reads `0x002AA3D0` on the desktop, so the value below top-of-RAM comes from Mac OS on both models and is not specific to the Quadra 900. The emulator's own write is correct. System 7.1 itself is not tested.
+- **Quadra 900 ROM dropped (2026-12-02).** The user moved to the Quadra 650 ROM and asked to stop all Quadra 900 work. Nothing below was committed. Findings, for the record:
+  - The Q900 ROM waits about 4 s at the grey screen at every boot, and MacBench reports a divide-by-zero error (#126) with its Quadra 630 row at 0.00.
+  - PRAM was reinitialised at every boot: the `CLKNOMEM` emulop (`src/emul_op.cpp`) clobbers D2 on reads, so the ROM's 'NuMc' validity check failed. A scratch fix that keeps D2's other bytes made the check pass, but the wait and the MacBench error stayed.
+  - Theory, not confirmed: every XPRAM write from this ROM decodes as register 0x01 (D1 = `0x00008438`), overwriting the byte that holds the wait flag.
