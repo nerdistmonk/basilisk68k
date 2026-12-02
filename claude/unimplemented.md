@@ -16,7 +16,7 @@
 
 ## Quirks
 
-- **`ignoresegv` defaults to true** (`src/prefs_items.cpp:137`). Real emulator faults are skipped silently by default. The SIGSEGV quit path runs only with `ignoresegv false`.
+- **`ignoresegv` defaults to true** (`src/prefs_items.cpp:139`). Real emulator faults are skipped silently by default. The SIGSEGV quit path runs only with `ignoresegv false`.
 
 
 

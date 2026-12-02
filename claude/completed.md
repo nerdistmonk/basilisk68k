@@ -1,6 +1,6 @@
 # basilisk68k completed work
 
-Finished work, moved out of `plan.md`. Open items stay in `plan.md`. Commit hashes are on `origin/master`.
+Finished work, moved out of `plan.md`. Open items stay in `plan.md`. Commit hashes are on `origin/master`. Line numbers are as of the commit named in each entry, so they may not match the current HEAD. Entries that mention `gcc:16.2.0` containers are historical, since Docker is no longer used.
 
 ## Steps
 
@@ -26,6 +26,14 @@ Kept from step 2, in `909e4c44`:
 Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 config with sound on (PipeWire). Those runs were not repeated.
 
 ## Commit index (cleanup, newest first)
+
+- `60652178`: Release builds without the forced `-g -O2`, so `build_release` no longer includes debug info. Binary 23 MB to about 4 MB. Debug builds are unchanged.
+- `e4790c09`: `rpc_message_skip_arg` rejects a negative string length (`src/Unix/rpc_unix.cpp`).
+- `50203a16`: five audit fixes: audio block cap, prefs `getline`, slirp redirect `snprintf`, fstab last line, SCSI scatter/gather sum check.
+- `63937f5f`: four audit fixes: Ethernet TX clamp, sparse-bundle error comparison, gdb 64 KiB packet cap, extfs path bound.
+- `be3a3936`: audit fixes: SDL init check, init exit status, CD-ROM `O_NONBLOCK`.
+- `03b9ae8e`: serial KillIO and close hangs fixed with a wake pipe. The parent now closes the pty slave fd.
+- `f8b63ab7`: SDL renderer dropdown in the Audio/Video tab.
 
 - `a5e34237`: unused `PACKAGE_BUGREPORT` and the unused About strings (`STR_ABOUT_COPYRIGHT`, `STR_ABOUT_LICENSE`, `STR_ABOUT_COMMENTS`, `STR_ABOUT_WEBSITE_LABEL`) removed.
 - `58f36400`: version 2.0 and the About dialog text.
@@ -70,6 +78,28 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 - `61865f96`: README, INSTALL and man page updates.
 - `f080b489`: `unimplemented.md` and `gdb-unimplemented.md` created (later merged into one `unimplemented.md`).
 - `25aca163`: non-Linux platforms dropped (step 1).
+
+## 2.0 audit and hardening
+
+Method: GCC 16.2.0 with `-Wall -Wextra` and `-fanalyzer`. An ASan/UBSan HEAD build (JIT off, standalone GUI on) booted System 7 to the desktop on a scratch disk copy. Each fix was checked with a harness (kept in `/tmp/audit`, not the repo). Sign-compare sites in owned code were reviewed.
+
+Fixed (13):
+- `be3a3936`: `SDL_Init` return checked as a bool. An init failure exits 1, not 0. `cdrom_open` passed `O_NONBLOCK` as the `open()` mode. A missing audio device stays non-fatal.
+- `63937f5f`: Ethernet TX could write past a 1516-byte stack buffer. Sparse-bundle compared an error with an unsigned type. The gdb stub had no packet cap, now 64 KiB. extfs had a `strncat` overflow.
+- `50203a16`: `slirp_add_redir` used `sprintf`, now bounded. Prefs `fgets(256)` split long lines, now `getline`. The last line of `/etc/fstab` lost a character. A guest-controlled VLA in audio is now a heap buffer capped at 1 MiB. SCSI scatter/gather had no length check.
+- `e4790c09`: a negative RPC string length made the skip read until the socket errored. The harness now returns `-1000` with 8000 bytes unread, where it used to read to EOF and return `-1001`.
+
+Retracted: the `find_hfs_partition` strcmp over-read, and the video blit fallthroughs (intentional).
+
+Deferred by the user: `ROL.L` shifts by 32 in the generated 68k core (`gencpu.c:1703`, emitted at `cpuemu.cpp:31625`). See `plan.md`, Open audit items.
+
+Runtime results:
+- The ASan/UBSan HEAD boot reached the desktop. The only report is the deferred `ROL`.
+- Real hardware (user's machine): serial KillIO and close work. A StyleWriter II printed 3 pages over a USB RS-422 adapter. Cutting the printer's power raised the macOS cancel prompt, and cancel worked. Parallel printing is untested (no hardware).
+
+Other 2.0 changes:
+- Renderer dropdown (`f8b63ab7`): OpenGL (default), Software, Vulkan. Verified under Xvfb. `software`, `opengl` and `opengles2` run in the sandbox. `vulkan` and `gpu` fail here because there is no Vulkan ICD.
+- Documentation review: `readme.md` (renderer, Release without debug info, JIT and `banks`), `plan.md` (status, environment without Docker, line citations, open audit items), `unimplemented.md` (one citation), `credits.md` (contributor email addresses removed).
 
 ## Decisions implemented
 

@@ -10,7 +10,7 @@
 - Several old-world bugs fixed in codebase.
 - Modern build system, ported fully to cmake.
 - Support for mapping gamepads to the MacOS keyboard layout.
-- Supports Software/OpenGL/Vulkan rendering.
+- Renderer chosen in the Audio/Video pane: OpenGL (default), Software or Vulkan. A change applies on the next launch.
 
 ## Yet to be implemented features
 - Update UAE 68k vendor code to 2026 standards, this one is akin to the Cubs winning a world series, it's a stretch goal/miracle given the UAE code in Basilisk68k dates from 1996, it'll be a massive undertaking to accomplish.
@@ -27,14 +27,14 @@
 - SDL3 3.0 or newer, found through pkg-config. Set `PKG_CONFIG_PATH` if SDL3 is installed outside the default paths.
 
 ## Build Instructions
-- `./build_release` does a clean Release build in `build/release/`, with the emulator at `build/release/basilisk68k`.
+- `./build_release` does a clean optimised Release build in `build/release/`, with the emulator at `build/release/basilisk68k`. The Release binary has no debug info, so use `build_debug` for gdb backtraces.
 - `./build_debug` does a clean unoptimised debug build (`-O0 -g`) in `build/debug/`, with the emulator at `build/debug/basilisk68k`.
 - From the repository root, run `cmake -S src/Unix -B build` and then `cmake --build build -j$(nproc)`. The emulator is `build/basilisk68k`.
 - Options are set with `-D`, for example `-DENABLE_STANDALONE_GUI=ON`:
   - `ENABLE_STANDALONE_GUI` (OFF): also build `basilisk68kGUI`, the settings window on its own.
   - `ENABLE_JIT_COMPILER` (ON), `ENABLE_VOSF` (OFF), `WITH_BINCUE` (OFF).
   - `FPE` (auto): `auto`, `ieee` or `uae`. The JIT always uses `ieee`.
-  - `ADDRESSING` (fastest): `fastest`, `real`, `direct` or `banks`. The JIT needs direct addressing.
+  - `ADDRESSING` (fastest): `fastest`, `real`, `direct` or `banks`. The JIT needs direct addressing, so `banks` turns it off.
 - Install with `cmake --install build`. The default prefix is `/usr/local`.
 
 ## Gamepads

@@ -1,24 +1,24 @@
 Basilisk II originally developed by Christian Bauer.
 
 Contributions by (in alphabetical order):
- - Orlando Bassotto <future@powercube.mediabit.net>: FreeBSD support
- - Gwenolé Beauchesne <gb@dial.oleane.com>: SPARC assembly optimizations,
+ - Orlando Bassotto: FreeBSD support
+ - Gwenolé Beauchesne: SPARC assembly optimizations,
    lots of work on the Unix video code, fixes and improvements to the
    JIT compiler
- - Marc Chabanas <Marc.Chabanas@france.sun.com>: Solaris sound support
- - Marc Hellwig <Marc.Hellwig@uni-mainz.de>: audio output, BeOS video code
+ - Marc Chabanas: Solaris sound support
+ - Marc Hellwig: audio output, BeOS video code
    and networking
- - Bill Huey <billh@mag.ucsd.edu>: 15/16 bit DGA and 15/16/32 bit X11
+ - Bill Huey: 15/16 bit DGA and 15/16/32 bit X11
    window support
- - Brian J. Johnson <bjohnson@sgi.com>: IRIX support
- - Jürgen Lachmann <juergen_lachmann@t-online.de>: AmigaOS CyberGraphX support
- - Samuel Lander <blair_sp@hotmail.com>: tile-based window refresh code
- - David Lawrence <davidl@jlab.org>: incremental window refresh code
- - Bernie Meyer <bmeyer@csse.monash.edu.au>: original UAE-JIT code
- - Nigel Pearson <nigel@ind.tansu.com.au>: Mac OS X port
- - Lauri Pesonen <lpesonen@nic.fi>: Windows NT port
- - Bernd Schmidt <crux@pool.informatik.rwth-aachen.de>: UAE 68k emulation
- - Michael Z. Sliczniak <msliczniak@comcast.net>: Mach memory fault recovery
+ - Brian J. Johnson: IRIX support
+ - Jürgen Lachmann: AmigaOS CyberGraphX support
+ - Samuel Lander: tile-based window refresh code
+ - David Lawrence: incremental window refresh code
+ - Bernie Meyer: original UAE-JIT code
+ - Nigel Pearson: Mac OS X port
+ - Lauri Pesonen: Windows NT port
+ - Bernd Schmidt: UAE 68k emulation
+ - Michael Z. Sliczniak: Mach memory fault recovery
  - and others...
 
 Special thanks to:
