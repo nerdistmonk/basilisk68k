@@ -25,8 +25,9 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 
 ## Open verification
 
+- Dynamic refresh (`frameskip 0`) is tested only in black-and-white (1-bit) mode, on a boot to the desktop and a Special menu redraw. Not yet tested in colour.
 - Space Cadet pinball runs slow at 60 Hz and 30 Hz. The flippers and the table lights both lag, so the whole game runs slow. Not reproduced: the sandbox has no copy of the game. The refresh setting (frameskip) only gates the display update in `src/SDL/video_sdl3.cpp`, so the cause is not yet known.
-- The Vsync checkbox (`sdl_vsync`) is not yet checked in the settings window.
+- The Vsync checkbox (`sdl_vsync`) is not yet checked in the settings window. With vsync on, each screen update in `VideoInterrupt()` waits for the monitor, which can stall the emulated Mac. Vsync was off during the pinball reports.
 
 - Gamepad support was tested only with SDL's virtual gamepad under Xvfb. Test it with a real controller.
 - The controller database lookup order is verified only for the custom path (`gamecontrollerdb` prefs). The config directory, executable directory and `DATADIR` fallbacks were read in code but not run.
