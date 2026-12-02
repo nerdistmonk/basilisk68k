@@ -27,6 +27,14 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
+- `76d35dda`: Ethernet TX frames over 1514 bytes return `eLenErr` instead of being sent truncated.
+- `935cf427`: floppy images ejected by the Start Manager during startup are re-inserted.
+- `a9a4a797`: optional CPU speed limit with a live toggle hotkey.
+- `a05f11f9`: Time Manager uses a condition variable instead of the signal handshake.
+- `715415d6`: reverts `8e4a9b26` (Vsync checkbox), `c10d3e3b` (Dynamic refresh) and `b7806fde` (its docs), at the user's request. The tree equals `723472d6`.
+- `723472d6`: audio blocks over 1 MiB or outside Mac RAM are dropped with a one-time warning.
+- `b25649f4`: `ROL.L` shift masked with `& 31`.
+- `24c21a10`, `633360ea`, `2fd44bba`: documentation for 2.0, contributor emails removed, readme credits and renderer note.
 - `60652178`: Release builds without the forced `-g -O2`, so `build_release` no longer includes debug info. Binary 23 MB to about 4 MB. Debug builds are unchanged.
 - `e4790c09`: `rpc_message_skip_arg` rejects a negative string length (`src/Unix/rpc_unix.cpp`).
 - `50203a16`: five audit fixes: audio block cap, prefs `getline`, slirp redirect `snprintf`, fstab last line, SCSI scatter/gather sum check.
@@ -91,24 +99,40 @@ Fixed (13):
 
 Retracted: the `find_hfs_partition` strcmp over-read, and the video blit fallthroughs (intentional).
 
-Fixed, not yet committed: `ROL.L` with a register count of 32 shifted by 32, which is undefined in C (`src/uae_cpu/gencpu.c:1645`, generated at `cpuemu.cpp:31625`). The shift is now masked with `& 31`, and the result is unchanged. Runtime check: the gdb stub ran `ROL.L D1,D0` for nine counts and values against a bit-by-bit reference. UBSan reported the shift before the fix and nothing after, and results matched both times. The release build has 0 warnings.
+Fixed (`b25649f4`): `ROL.L` with a register count of 32 shifted by 32, which is undefined in C (`src/uae_cpu/gencpu.c:1645`, generated at `cpuemu.cpp:31625`). The shift is now masked with `& 31`, and the result is unchanged. Runtime check: the gdb stub ran `ROL.L D1,D0` for nine counts and values against a bit-by-bit reference. UBSan reported the shift before the fix and nothing after, and results matched both times. The release build has 0 warnings.
 
-Fixed: floppy images without boot blocks never mounted. While looking for a startup disk, the Start Manager reads the floppy's boot blocks and ejects a disk it cannot start from. An image file could not be put back, so the later mount failed with `offLinErr` (-65) and nothing showed on the desktop. Upstream `sony.cpp` has the same eject code. The removed Ctrl-F1 hotkey was the only way to re-insert one. Now a floppy ejected before the driver's first accRun is put back when accRun runs, if the media is still present (`src/sony.cpp`, `reinsert_after_boot`). An eject after startup is not undone. Runtime check (release build under gdb, IIci ROM, System 7, two floppies: the 800K game disk Quelle and a 1.44 MB scratch disk):
+Changed (`723472d6`): audio blocks are now also dropped when their source range is outside Mac RAM, and a dropped block prints a one-time warning. The copy uses the checked address, so the guest cannot change it between the check and the copy (`src/SDL/audio_sdl3.cpp`). Not verified with sound (see `plan.md`).
+
+Fixed (`935cf427`): floppy images without boot blocks never mounted. While looking for a startup disk, the Start Manager reads the floppy's boot blocks and ejects a disk it cannot start from. An image file could not be put back, so the later mount failed with `offLinErr` (-65) and nothing showed on the desktop. Upstream `sony.cpp` has the same eject code. The removed Ctrl-F1 hotkey was the only way to re-insert one. Now a floppy ejected before the driver's first accRun is put back when accRun runs, if the media is still present (`src/sony.cpp`, `reinsert_after_boot`). An eject after startup is not undone. Runtime check (release build under gdb, IIci ROM, System 7, two floppies: the 800K game disk Quelle and a 1.44 MB scratch disk):
 - Before the fix, the trace showed: boot-block read, eject (code 7), accRun (code 65), then volume-header reads on an empty drive. Neither disk mounted.
 - After the fix, both disks mounted after boot and again after Special > Restart.
 - Special > Eject Disk left the grey offline icon, and drag to Trash unmounted the disk. Both drives stayed empty afterwards.
 
 Verified, no change: `SysFormat()` (`src/Unix/sys_unix.cpp`) does nothing and returns true. The Sony driver's Format (code 6) is its only caller, and an image file has no low-level format to write. Erase Disk on the 1.44 MB scratch disk called Format, Verify (code 5) and then wrote a new volume. hfsutils showed the new name, the old file gone and 1448448 bytes free. The format list offers only 1440K, so there is no size change to handle.
 
-Changed: Ethernet TX frames longer than 1514 bytes are now rejected with `eLenErr` (-92) instead of being sent cut short. The audit fix had clamped the copy in `ether_wds_to_buffer()`, which sent a truncated frame and reported success. `kENetWrite` (`src/ether.cpp`) now sums the write data structure with `ether_wds_length()` (`src/include/ether.h`) before copying. The sum stops once it passes 1514, so a list with no terminator cannot run on. The clamp stays as a backstop. ASan/UBSan harness on the helpers: 1514 bytes and a 14+1500 split were accepted. 1515 bytes, 14+1500+1, a single 65535-byte entry and an unterminated list were rejected. No copy overran the buffer. Runtime check (release build under gdb, IIci ROM, System 7, `ether slirp`): turning on AppleTalk over Ethernet sent 16 frames through `ether_do_write`, so normal frames still pass.
+Changed (`76d35dda`): Ethernet TX frames longer than 1514 bytes are now rejected with `eLenErr` (-92) instead of being sent cut short. The audit fix had clamped the copy in `ether_wds_to_buffer()`, which sent a truncated frame and reported success. `kENetWrite` (`src/ether.cpp`) now sums the write data structure with `ether_wds_length()` (`src/include/ether.h`) before copying. The sum stops once it passes 1514, so a list with no terminator cannot run on. The clamp stays as a backstop. ASan/UBSan harness on the helpers: 1514 bytes and a 14+1500 split were accepted. 1515 bytes, 14+1500+1, a single 65535-byte entry and an unterminated list were rejected. No copy overran the buffer. Runtime check (release build under gdb, IIci ROM, System 7, `ether slirp`): turning on AppleTalk over Ethernet sent 16 frames through `ether_do_write`, so normal frames still pass.
 
 Runtime results:
-- The ASan/UBSan HEAD boot reached the desktop. The only report is the deferred `ROL`.
+- The ASan/UBSan HEAD boot reached the desktop. The only report was the `ROL` shift, since fixed in `b25649f4`.
 - Real hardware (user's machine): serial KillIO and close work. A StyleWriter II printed 3 pages over a USB RS-422 adapter. Cutting the printer's power raised the macOS cancel prompt, and cancel worked. Parallel printing is untested (no hardware).
 
 Other 2.0 changes:
 - Renderer dropdown (`f8b63ab7`): OpenGL (default), Software, Vulkan. Verified under Xvfb. `software`, `opengl` and `opengles2` run in the sandbox. `vulkan` and `gpu` fail here because there is no Vulkan ICD.
 - Documentation review: `readme.md` (renderer, Release without debug info, JIT and `banks`), `plan.md` (status, environment without Docker, line citations, open audit items), `unimplemented.md` (one citation), `credits.md` (contributor email addresses removed).
+
+### Pinball slowdown (Full Tilt! Space Cadet)
+
+The release blocker: the game ran in slow motion. The user confirmed on their machine that it now works ("pinball works great now").
+
+- **Vsync and Dynamic refresh, reverted (`715415d6`).** A Vsync checkbox (`8e4a9b26`) and a port of the old Dynamic refresh (`frameskip 0`, `c10d3e3b`, docs in `b7806fde`) were tried first. The user asked for a revert to `723472d6`. The revert also dropped a pinball note from `plan.md`, which is moot now.
+- **Time Manager (`a05f11f9`, `src/timer.cpp`).** The game uses the Time Manager as a microsecond stopwatch, about 8–13k `PrimeTime`/`RmvTime` pairs per second. Every `PrimeTime`, `RmvTime` and `TimerInterrupt` sent SIGSUSPEND to the timer thread, waited on a semaphore, then sent SIGRESUME (the upstream design). That was about 313k signals per second. The timer thread now waits on a condition variable (`pthread_cond_timedwait`, CLOCK_REALTIME to match `timer_current_time`). The three calls lock, recompute the earliest wakeup and signal the condition. Shutdown sets a cancel flag and joins instead of `pthread_cancel`. Measured: 0 signals per second during play.
+- **CPU speed limit (`a9a4a797`).** Unthrottled, the emulated CPU is far faster than a real 68k Mac, so the game's millisecond-rounded frame timer saw about 0 ms per frame. The user rejected a game-specific patch and chose an optional speed limit, toggleable live, with per-CPU presets, a configurable hotkey (Ctrl+F12 by default) and a title suffix. It is off by default.
+  - Prefs: `cpulimit` (false), `cpuspeed` (MHz, 25, snapped to a preset), `speedhotkey` (`ctrl+f12`, `esc+f12`, `ctrl+f11`, `ctrl+f10` or `none`). GUI controls are in the Memory/Misc pane, and the hotkey is listed in Keyboard Shortcuts.
+  - Presets (`src/include/cpu_speed.h`), in instructions per second per MHz, my estimates: 68000 0.10M (8, 16 MHz), 68020 0.17M (16), 68030 0.25M (16, 25, 33, 40), 68040 0.80M (25, 33, 40). The user kept the 68000 and 68020 presets, though only the IIci and Quadra 900 are offered.
+  - Throttle (`src/cpu_speed.cpp`): a countdown in the interpreter and in each JIT block (now always emitted) calls `cpu_do_check_ticks` about every 2 ms of instructions. When ahead, it sleeps to an absolute `CLOCK_MONOTONIC` deadline. When more than 20 ms behind, it rebases instead of catching up. Coarse slices are required: fine-grained sleeps gave the game a 0% clock.
+  - The hotkey toggles the limit for the session only; it does not change saved prefs. This was my assumption, and the user did not object. The window title shows " - CPU limit: 68040 25 MHz" while on.
+  - The old `delay` pref now also counts JIT blocks.
+  - Measured in the sandbox: 68040 at 25 MHz gave a 96–99% game clock, and 68030 at 25 MHz gave 99%.
 
 ## Decisions implemented
 
@@ -133,14 +157,14 @@ These are the user's decisions. Do not reverse them without asking.
 - **Ethernet.** The `ether` dropdown lists `tap*` names, plus `slirp` when built with it. An unknown device prints a warning, not a dialog. sheep_net was removed rather than also listing `tun` and `vde`.
 - **Port forwards.** `redir` listens on `127.0.0.1` by default. The old code bound `0.0.0.0`, so this is a behaviour change. `redir_lan` opts into the LAN: it binds to `redir_lan_addr`, which defaults to `0.0.0.0` (`src/prefs_items.cpp:52-53,109`; bind logic at `src/Unix/ether_unix.cpp:837-844`). Added in `f451a745`. `README` documents both prefs.
 - **Hotkeys.** The Ctrl-Tab suspend hotkey is removed. Ctrl-Tab now sends Tab (0x30) to the guest. The suspend and resume stubs are gone. Under SDL, `frameskip 0` behaves like 1.
-- **All keyboard hotkeys removed (`02bc9299`).** Hotkeys interfere with macOS. Removed: Ctrl-Esc emergency quit, Ctrl-F1 floppy mount (`SysMountFirstFloppy` and `first_floppy`), Ctrl-F5 grab toggle, the `hotkey` pref and its GTK widgets (`ctrl-hotkey`, `super-hotkey`, `alt-hotkey`). Ctrl-Return fullscreen toggle is the only exception, by the user's choice. Left-click grabs the mouse and middle-click releases it. The grabbing press is consumed, so the guest does not see it. The grab-state title suffix is `STR_WINDOW_TITLE_GRABBED`. Help overlay gains a "Grab Mouse" entry. An old prefs file with `hotkey` prints `WARNING: Unknown preferences keyword` until the next save. The Ctrl-Esc latch from `be4fc12c` is superseded.
+- **All keyboard hotkeys removed (`02bc9299`).** Hotkeys interfere with macOS. Removed: Ctrl-Esc emergency quit, Ctrl-F1 floppy mount (`SysMountFirstFloppy` and `first_floppy`), Ctrl-F5 grab toggle, the `hotkey` pref and its GTK widgets (`ctrl-hotkey`, `super-hotkey`, `alt-hotkey`). Ctrl-Return fullscreen toggle is the only exception, by the user's choice. (Later, by the user's request, the CPU speed limit added an optional toggle hotkey, Ctrl+F12 by default, in `a9a4a797`.) Left-click grabs the mouse and middle-click releases it. The grabbing press is consumed, so the guest does not see it. The grab-state title suffix is `STR_WINDOW_TITLE_GRABBED`. Help overlay gains a "Grab Mouse" entry. An old prefs file with `hotkey` prints `WARNING: Unknown preferences keyword` until the next save. The Ctrl-Esc latch from `be4fc12c` is superseded.
 - **Pointer grab (`6748389b`, then `6c460448`).** Click-to-grab used SDL relative mouse mode, so ADB received host deltas. On sway, small moves jumped and large sweeps lagged. `6748389b` split large deltas across ADB packets, but a headless debug run still lost motion: the guest lost 113 of 390 px, and the first packet of each burst jumped. `6c460448` removes relative mode, `ADBSetRelMouseMode` and the delta split. Click-to-grab now calls `SDL_SetWindowMouseGrab`, which confines the pointer to the window. The guest gets absolute positions, as in the default mode. Middle-click still releases. Confirmed by the user on sway.
 - **Bug pass (`02bc9299`).** Help overlay: `<alt>` is now "⌥ Option" and `<super>` is "⌘ Command", matching `event2keycode` (`video_sdl3.cpp:1583-1584`). The prefs keyboard grid has rows 0-5 with no gap or overlap, and its comment now reads `n-rows=6`. Both `.ui` files load in GTK3 under Xvfb (GtkBuilder loader check).
 - **Distribution files removed (`02bc9299`).** The root `Makefile` and `BasiliskII.spec` are deleted, by the user's choice: "We don't use CVS at all, so i guess get rid of that stuff." Their `tarball` and `rpm` targets ran `cvs export`, which is not installed here, and this git repo has no CVS module. The removed spec's `%doc` also named `README`, which was renamed to `readme.md` in `4c7c8dbc`. Both files are in git history.
 - **Mouse and ADB.** The `#ifdef POWERPC_ROM` arm in `src/adb.cpp` is removed (`f86ccd6b`). The header it included does not exist, and the macro was defined nowhere.
 - **Keycodes.** `src/SDL/keycodes` is one SDL scancode to Mac keycode table, used by every SDL driver (`9c586a4d`). It was keyed by X11 codes before, so keys were mistranslated (f, F10 and Escape were wrong).
 - **sshpty.** `openpty` is now required. The `_getpty`, `/dev/ptc`, `_CRAY` and `HAVE_NEWS4` arms are removed. Build only.
-- **Version string.** "Basilisk II V1.0 SDL3" (`src/include/version.h:27`).
+- **Version string.** "Basilisk II V1.0 SDL3" (`src/include/version.h:27`). Superseded: it is now "Basilisk68k V2.0 SDL3" (see Version 2.0).
 
 ### Settings window (step 8)
 
@@ -258,7 +282,7 @@ The user chose the options below. The A/B/X/Y order and the 50% stick threshold 
 - **Database.** `gamecontrollerdb.txt` from SDL_GameControllerDB (zlib). Lookup order: the `gamecontrollerdb` prefs path, then `$XDG_CONFIG_HOME/basilisk68k/`, the executable's directory, then `DATADIR`. A custom path that cannot be read prints a warning and the search continues.
 - **Timing.** Remap changes apply on the next emulator start. The GUI-to-emulator RPC carries no prefs updates, so a live update would need a new method.
 - **Focus loss.** SDL does not report gamepad releases while the window is in the background, so all held gamepad keys are released on `SDL_EVENT_WINDOW_FOCUS_LOST`.
-- **Mac key overlap.** Keys held by a gamepad and by the keyboard share one Mac key state. A gamepad release can end a key still held on the keyboard. This is not fixed.
+- **Mac key overlap.** Keys held by a gamepad and by the keyboard share one Mac key state. A gamepad release can end a key still held on the keyboard. Accepted as is on 2026-12-02 (see Closed by decision).
 - **Verified at runtime.** Under Xvfb, with an SDL virtual gamepad driven from a FIFO in a scratch copy of the source (the harness is not in the repository). The Key Caps desk accessory confirmed each default binding, each saved binding, the axis threshold at 16000 (no key) and 17000 (key), a shared Space key held until both sources release, a held key released on hot-unplug, and a reattached pad working again. Focus loss released a held key. Remap > Save Settings wrote the changed entry and kept 36 entries. A missing custom database path printed the warning, and an existing one loaded silently.
 - **Not verified.** A real controller. The lookup order beyond the custom path was not observed at runtime, only read in the code. The GUI-saved binding was not tested end to end in the emulator.
 
@@ -409,3 +433,4 @@ These are accepted, and no further work is planned. The user made each decision.
 - **`--with-sdl1` error guard** in `configure.ac` is kept, so an old script gets a clear message. `--with-gtk` went with GTK3. `--with-gtk=3` now prints the unrecognized-option warning.
 - **`--enable-fpe=x86`**: superseded. The option is removed in the CMake port (see the CMake port verification entry above). The earlier claim that it was valid on x86-64 was wrong.
 - **Relative mouse mode removed (`6c460448`).** The user chose this after I explained that relative mode only served click-to-grab and caused the jumps. The user asked whether the pointer could stay in the window, and then said "yes, let's do it." Confinement uses `SDL_SetWindowMouseGrab`.
+- **Keyboard and gamepad share one Mac key state.** A release from either source can end a key the other still holds. Accepted as is on 2026-12-02, with no code change (`7e92fe8b`).

@@ -5,7 +5,7 @@
 - **Sony and Disk driver codes.** These driver calls are not handled, so they print a warning and return an error to the guest:
   - `SonyStatus(43)` and `SonyControl(100)` come from emulops `0x710f` and `0x710e` (`SONY_STATUS` and `SONY_CONTROL`). The calls come from the ROM Sony driver near `0x0406c3fc`.
   - `DiskControl(100)` is not seen in the traced run, but comes from the same unknown-code path.
-  - Source: `src/sony.cpp:471-472` and `:537-538`, `src/disk.cpp:434-435`.
+  - Source: `src/sony.cpp:486` and `:552`, `src/disk.cpp:434`.
   - The meaning of codes 43 and 100 is unknown.
   - No problems were seen in daily use. The warnings were left as-is by user choice, not silenced.
 
@@ -16,7 +16,7 @@
 
 ## Quirks
 
-- **`ignoresegv` defaults to true** (`src/prefs_items.cpp:139`). Real emulator faults are skipped silently by default. The SIGSEGV quit path runs only with `ignoresegv false`.
+- **`ignoresegv` defaults to true** (`src/prefs_items.cpp:145`). Real emulator faults are skipped silently by default. The SIGSEGV quit path runs only with `ignoresegv false`.
 
 
 
