@@ -63,7 +63,7 @@ Features:
 - Add support for 2MB ROMs (Quadra 840AV). `src/Unix/main_unix.cpp:523` accepts only up to 1MB.
 - Add support for System 6.0.x. Declined: `readme.md` lists it under "Never to be implemented". The `system6` branch (`origin/system6`) has the earlier attempt.
 - Sound in. Not implemented; only constants exist in `src/include/audio_defs.h`.
-- Video: multiple monitor support. Not implemented.
+- Video: multiple monitor support. Not implemented. Plan in `multimon_plan.md`.
 - More accurate Time Manager. Verify what is inaccurate. The signal handshake on every `PrimeTime`/`RmvTime` was replaced in `a05f11f9`; nothing else is known to be wrong.
 - Serial driver: XOn/XOff handshaking. Not implemented; host `IXON` is cleared (`src/Unix/serial_unix.cpp:66`).
 - Classic ROM: mouse button and movement are broken with the ROM mouse handler. Verify. No Classic ROM is in the test set. Classic ROMs load only in an `ADDRESSING=banks` build: `CheckROM()` accepts only 32-bit-clean ROMs with direct or real addressing (`src/rom_patches.cpp:832-837`). The settings window offers only the IIci and Quadra 900 models.
