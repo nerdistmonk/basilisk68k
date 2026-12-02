@@ -341,10 +341,27 @@ static int interrupt_thread_func(void *data)
 
 				uint16 source_channels = ReadMacInt16(apple_stream_info + scd_numChannels);
 
-				// The block size comes from guest memory, so bound it before allocating
+				// The block size and address come from guest memory, so check both before copying
 				uint64 block_size = (uint64)ReadMacInt32(apple_stream_info + scd_sampleCount) * (source_sample_size >> 3) * source_channels;
-				if (block_size == 0 || block_size > MAX_AUDIO_BLOCK_SIZE)
+				if (block_size == 0)
 					break; // no more audio available right now
+				uint32 block_addr = ReadMacInt32(apple_stream_info + scd_buffer);
+				if (block_size > MAX_AUDIO_BLOCK_SIZE) {
+					static bool warned_oversized = false;
+					if (!warned_oversized) {
+						fprintf(stderr, "WARNING: Dropping audio block of %llu bytes (limit %llu)\n", (unsigned long long)block_size, (unsigned long long)MAX_AUDIO_BLOCK_SIZE);
+						warned_oversized = true;
+					}
+					break;
+				}
+				if (block_addr < RAMBaseMac || (uint64)block_addr + block_size > (uint64)RAMBaseMac + RAMSize) {
+					static bool warned_outside_ram = false;
+					if (!warned_outside_ram) {
+						fprintf(stderr, "WARNING: Dropping audio block outside Mac RAM (address %08x, %llu bytes)\n", block_addr, (unsigned long long)block_size);
+						warned_outside_ram = true;
+					}
+					break;
+				}
 				int work_size = (int)block_size;
 
 				std::vector<uint8> buf(work_size);
@@ -357,7 +374,7 @@ static int interrupt_thread_func(void *data)
 				SDL_SetAudioStreamFormat(interrupt_stream, &current_scd_spec, NULL);
 
 				if (known_audio_format && !main_mute && !speaker_mute) {
-					Mac2Host_memcpy(buf.data(), ReadMacInt32(apple_stream_info + scd_buffer), work_size);
+					Mac2Host_memcpy(buf.data(), block_addr, work_size);
 				} else {
 					memset(buf.data(), SDL_GetSilenceValueForFormat(source_format), work_size);
 				}

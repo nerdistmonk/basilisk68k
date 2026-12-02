@@ -6,7 +6,7 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 
 ## Status
 
-- `origin/master` is at `60652178`. Doc and `credits.md` edits from the documentation review are uncommitted (see `git status`). Nothing is in progress. Finished work is in `completed.md`.
+- `origin/master` is at `b25649f4` (the ROL.L fix). Doc edits from this session may be uncommitted (see `git status`). Nothing is in progress. Finished work is in `completed.md`.
 
 ## Resume
 
@@ -20,7 +20,7 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 ## Open decisions
 
 - Keyboard and gamepad share one Mac key state. A release from either source can end a key that the other source still holds. Decided 2026-12-02: accepted as is, no code change. The design is in `completed.md` (Gamepad support).
-- Audio blocks over 1 MiB are dropped silently (`MAX_AUDIO_BLOCK_SIZE`, `src/SDL/audio_sdl3.cpp`). Chosen during the 2.0 audit and not confirmed by the user. Confirm or change.
+- Decided: audio blocks over 1 MiB are dropped with a warning, and blocks whose address is outside Mac RAM are dropped with a warning (`src/SDL/audio_sdl3.cpp`). Not yet tested with sound.
 - Ethernet TX frames longer than 1514 bytes are truncated, not rejected (`ether_wds_to_buffer()`, `src/include/ether.h`). Chosen during the 2.0 audit and not confirmed by the user. Confirm or change.
 
 ## Open verification
@@ -30,13 +30,13 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 
 - The standalone `basilisk68kGUI` ignores `--config`. Only `main_unix` sets `UserPrefsPath` (`src/Unix/main_unix.cpp:333`), and `LoadPrefs` reads it at `src/Unix/prefs_unix.cpp:184`. The standalone uses the default prefs location.
 - Re-run `--enable-vosf` (`-DENABLE_VOSF=ON`). It was last booted before the VHD and x86 FPU removals and the rebrand.
-- Test with the user's GCC 16.2.1, which has not been tested. The sandbox has only GCC 16.2.0 (`/opt/gcc-16.2.0`).
 - Check the guest-side "V2.0" slot ROM board revision. Only the banner and `--help` are checked.
 
 ## Open audit items (2.0)
 
 - The gdb-stub fuzz has not been rerun on HEAD. The 64 KiB packet cap was tested live earlier.
-- Live-guest checks are not done for the Ethernet TX, sparse-bundle and extfs fixes; they were checked with harnesses only. The SCSI scatter/gather fix is compile-only (no SCSI device).
+- Live-guest checks for the sparse-bundle fix are not done; it was checked with a harness only. The user reports Ethernet (internet) and the shared folder (extfs) working on `b25649f4`, the latest commit. The SCSI scatter/gather fix is compile-only (no SCSI device).
+- Audio output is not verified with sound. No run has produced an audio block yet: the PipeWire null sink hangs SDL's audio open without a session manager (WirePlumber fails here, no logind), and the dummy driver's test Mac never played a sound. MpegDec (on the user's uploaded disk) did not open a window.
 - Parallel printing (`lp`) is untested. It needs hardware.
 
 ## Inherited TODO items

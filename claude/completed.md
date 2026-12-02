@@ -259,7 +259,7 @@ The user chose the options below. The A/B/X/Y order and the 50% stick threshold 
 
 ### User report (user's machine, not the sandbox)
 
-- The user built basilisk68k with no issues (GCC 16.2.1 per an earlier log) and reports sound working with SDL3 audio. Not reproduced in the sandbox.
+- The user built basilisk68k with no issues on GCC 16.2.1 and reports sound working with SDL3 audio. Not reproduced in the sandbox. On the latest commit (`b25649f4`), the user reports that the build compiles on GCC 16.2.1, and that internet (Ethernet) and the shared folder (extfs) work.
 - The user ran `0e28a4bb` on their machine. It boots, sound works, guest internet works, and Bryce 3D renders graphics repeatedly with no sign of instability. Bryce is the user's chosen 68040 stress test.
 - Keyboard in the SDL3 build, on the user's machine: "fully functional".
 - Click-to-grab, middle-click release and Ctrl-Return fullscreen (`02bc9299`), on the user's machine: "Mouse grab and ctrl-return both work." Then, "it works too," which I took to mean middle-click release.
@@ -381,7 +381,7 @@ Run as `macemutest` under Xvfb unless stated.
 - **Volume drag reorder.** With two volumes, dragging the second row onto the first swapped them. File > Save Settings wrote the `disk` lines in the new order. The first save failed with "Permission denied" because the test prefs file was root-owned. That was a test setup error, not a product bug.
 - **About dialog.** Checked at `58f36400`. The later string removal touches none of its code.
 - **Odd PC (`unimplemented.md`).** Reproduced with the gdb stub, JIT off, from reset with SR `0x2700`. `BRA.s *` (`60 FE`) at odd `0x11001` ran across three stop samples with PC `0x11001` and A7 `0x2000` unchanged. An even-address control at `0x11010` behaved the same way.
-- **Not checked.** The guest-side "V2.0" board revision, and the user's GCC 16.2.1.
+- **Not checked.** The guest-side "V2.0" board revision. GCC 16.2.1 was built by the user (see User report).
 
 ## Closed by decision
 
