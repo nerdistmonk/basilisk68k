@@ -27,7 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
-- `HASH`: JIT block checksums depend on word order, so reloaded code with swapped words is recompiled (68030 crash during a desktop rebuild).
+- `5cf45aa7`: JIT block checksums depend on word order, so reloaded code with swapped words is recompiled (68030 crash during a desktop rebuild).
 - `b5e615fa`: FPU normalizes unnormalized extended operands on load (MacBench -NAN00); JIT .X loads and FMOVEM restores go to the interpreter.
 - `76d35dda`: Ethernet TX frames over 1514 bytes return `eLenErr` instead of being sent truncated.
 - `935cf427`: floppy images ejected by the Start Manager during startup are re-inserted.
@@ -392,7 +392,7 @@ MacBench 2.0 showed every score, including its built-in Quadra 630 baseline of 1
   - Packed decimal (`make_packed`, `extract_packed`) ignores the k-factor, misreads NaN/Inf encodings and drops the fourth exponent digit.
   - `make_extended_no_normalize` tests `wrd1 && 0x7fff0000` (logical, not bitwise) in its zero check.
 
-### JIT: block checksums catch reordered code (`HASH`)
+### JIT: block checksums catch reordered code (`5cf45aa7`)
 
 With the JIT on and lazy flushing on (the default), the IIci (68030) crashed while the Finder rebuilt a disk's desktop file: "Illegal instruction: 03ff at 00000378", then endless "00e0 at 03fa343a", then a segfault. The user saw it on their machine and in the kanjitalk755 build, which shares the same code. A 68040 in the kanjitalk755 build did not crash. This was not introduced here, but fusing the IIci to a 68030 (`65c31791`) made it the normal setup.
 
