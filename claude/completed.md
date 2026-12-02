@@ -325,7 +325,7 @@ The user answered two of the open decisions from `plan.md`.
 - **`delay` pref removed.** The user chose "Remove it". It slept N µs every 64k instructions, and only while the CPU speed limit was off. Removed: the prefs item, `DELAY_QUANTUM`, `delay_us` and `delay_insns` in `src/cpu_speed.cpp`, and `<unistd.h>` there (only `usleep` used it). With the limit off, the quantum is always `FREE_QUANTUM`. A prefs file that still has a `delay` line prints `WARNING: Unknown preferences keyword 'delay'` and loads normally.
 - **Verified.** GCC 16.2.0: `build_release`, `build_debug` and a `-DENABLE_STANDALONE_GUI=ON` build give 0 warnings at the default warning level. As `macemutest` under Xvfb, with `delay 100` in the prefs: the warning above is printed, the settings window shows the "System" tab with RAM, model ID, CPU type, speed limit, hotkey, ROM and the three checkboxes. With the speed limit checked, Start boots System 7.6.1 to the desktop with the title "Basilisk68k - CPU limit: 68040 25 MHz". Ctrl+F12 removes the limit (title "Basilisk68k"). Special > Shut Down exits with code 0.
 
-### Warning cleanup (`-Wall -Wextra`)
+### Warning cleanup (`-Wall -Wextra`, `e58eaa73`)
 
 The user wants the codebase "totally warning free". A first attempt at `-Wall -Wextra -Wshadow -Wconversion` was discarded unfinished. The user then chose `-Wall -Wextra` only, started again from `580d7dd7`.
 

@@ -6,7 +6,7 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 
 ## Status
 
-- The last code change is the `-Wall -Wextra` warning cleanup (see `completed.md`). Nothing is in progress.
+- The last code change is `e58eaa73` (the `-Wall -Wextra` warning cleanup, see `completed.md`). Nothing is in progress.
 
 ## Resume
 
