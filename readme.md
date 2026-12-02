@@ -42,3 +42,7 @@
 - A controller with no saved bindings uses the default layout: the D-pad sends the arrow keys, and A, B, X and Y send Space, Return, Z and X.
 - A stick or trigger holds its key while it is pushed past half its travel.
 - Controllers are read through SDL's controller database, `gamecontrollerdb.txt`. It is looked up in this order: the **Controller database** path in the Input tab, `$XDG_CONFIG_HOME/basilisk68k/`, the executable's directory, then the installed data directory. The build copies it beside the executables.
+
+## Licensing and Credit
+- Licensed under GPL2, some vendor code uses a compatible BSD license.
+- Basilisk68k is designed by R.Shaklfrd and developed alongside Claude Haiku, I only ask that our credits be maintained alongside all of the prior credits in the credits.md file, as Basilisk68k is derived from BasiliskII, which has a 30 year development history, I tried to capture the names of every person who ever contributed to it's codebase into credits.md, forgive me if I missed anyone. (This includes contributors from the 1990's, from the original git, from the cebix branch and from the kanji branch that is currently the most popular variant of BII)
