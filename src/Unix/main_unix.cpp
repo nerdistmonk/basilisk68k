@@ -548,9 +548,10 @@ int main(int argc, char **argv)
 
 	// POSIX threads available, start 60Hz thread
 	Set_pthread_attr(&tick_thread_attr, 0);
-	tick_thread_active = (pthread_create(&tick_thread, &tick_thread_attr, tick_func, NULL) == 0);
+	int tick_err = pthread_create(&tick_thread, &tick_thread_attr, tick_func, NULL);
+	tick_thread_active = (tick_err == 0);
 	if (!tick_thread_active) {
-		sprintf(str, GetString(STR_TICK_THREAD_ERR), strerror(errno));
+		sprintf(str, GetString(STR_TICK_THREAD_ERR), strerror(tick_err));
 		ErrorAlert(str);
 		quit_status = 1;
 		QuitEmulator();
@@ -677,18 +678,12 @@ void FlushCodeCache(void *start, uint32 size)
 
 void Set_pthread_attr(pthread_attr_t *attr, int priority)
 {
+	(void)priority;
 	pthread_attr_init(attr);
 #if defined(_POSIX_THREAD_PRIORITY_SCHEDULING)
-	// Some of these only work for superuser
-	if (geteuid() == 0) {
-		pthread_attr_setinheritsched(attr, PTHREAD_EXPLICIT_SCHED);
-		pthread_attr_setschedpolicy(attr, SCHED_FIFO);
-		struct sched_param fifo_param;
-		fifo_param.sched_priority = ((sched_get_priority_min(SCHED_FIFO) + 
-					      sched_get_priority_max(SCHED_FIFO)) / 2 +
-					     priority);
-		pthread_attr_setschedparam(attr, &fifo_param);
-	}
+	// Real-time (SCHED_FIFO) scheduling is deliberately not requested, even
+	// as root: many hosts deny it (containers, cgroup v2 without an RT
+	// budget), which made thread creation fail, and it isn't needed.
 	if (pthread_attr_setscope(attr, PTHREAD_SCOPE_SYSTEM) != 0) {
 #ifdef PTHREAD_SCOPE_BOUND_NP
 	    // If system scope is not available (eg. we're not running

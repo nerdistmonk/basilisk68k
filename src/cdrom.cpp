@@ -795,16 +795,20 @@ int16 CDROMControl(uint32 pb, uint32 dce)
 					uint16 buf_size = ReadMacInt16(pb + csParam + 6);
 					int track = bcd2bin[ReadMacInt8(pb + csParam + 8)];
 					
-					// Search start track in TOC
+					// Search start track in TOC, up to the lead-out
 					int i;
-					for (i=4; i<804; i+=8) {
+					for (i=4; i+8<=804; i+=8) {
 						if (info->toc[i+2] == track)
 							break;
+						if (info->toc[i+2] == 0xaa) {
+							i = 804;
+							break;
+						}
 					}
 					
-					// Fill buffer
-					if (i != 804) {
-						while (buf_size > 0) {
+					// Fill buffer, whole 4-byte entries only
+					if (i+8 <= 804) {
+						while (buf_size >= 4 && i+8 <= 804) {
 							WriteMacInt8(buf, info->toc[i+1] & 0x0f); buf++;	// Control
 							WriteMacInt8(buf, bin2bcd[info->toc[i+5]]); buf++;	// M
 							WriteMacInt8(buf, bin2bcd[info->toc[i+6]]); buf++;	// S
@@ -1176,10 +1180,11 @@ int16 CDROMStatus(uint32 pb, uint32 dce)
 						//
 						// We'll use our drive num as a SCSI ID for display purposes
 						WriteMacInt16(pb + csParam + 4, (info->num & 0x1f) << 11);
-					}
-					else
+						WriteMacInt16(pb + csParam + 6, info->driver_reference_number);
+					} else {
 						WriteMacInt16(pb + csParam + 4, 0);
-					WriteMacInt16(pb + csParam + 6, info->driver_reference_number);
+						WriteMacInt16(pb + csParam + 6, 0);
+					}
 					break;
 				case FOURCC('w','i','d','e'):	// 64-bit access supported?
 					WriteMacInt16(pb + csParam + 4, 0);

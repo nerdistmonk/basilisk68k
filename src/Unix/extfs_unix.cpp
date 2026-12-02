@@ -84,10 +84,9 @@ void add_path_component(char *path, const char *component)
  *  (16+16 bytes)
  */
 
-static void make_helper_path(const char *src, char *dest, const char *add, bool only_dir = false)
+// Returns false (dest empty, errno ENAMETOOLONG) if the result doesn't fit in MAX_PATH_LENGTH
+static bool make_helper_path(const char *src, char *dest, const char *add, bool only_dir = false)
 {
-	dest[0] = 0;
-
 	// Get pointer to last component of path
 	const char *last_part = strrchr(src, '/');
 	if (last_part)
@@ -95,22 +94,21 @@ static void make_helper_path(const char *src, char *dest, const char *add, bool 
 	else
 		last_part = src;
 
-	// Copy everything before
-	strncpy(dest, src, last_part-src);
-	dest[last_part-src] = 0;
-
-	// Add additional component
-	strncat(dest, add, MAX_PATH_LENGTH-1);
-
-	// Add last component
-	if (!only_dir)
-		strncat(dest, last_part, MAX_PATH_LENGTH-1);
+	// Everything before the last component, then the additional component, then the last component
+	int n = snprintf(dest, MAX_PATH_LENGTH, "%.*s%s%s", (int)(last_part - src), src, add, only_dir ? "" : last_part);
+	if (n < 0 || n >= MAX_PATH_LENGTH) {
+		dest[0] = 0;
+		errno = ENAMETOOLONG;
+		return false;
+	}
+	return true;
 }
 
 static int create_helper_dir(const char *path, const char *add)
 {
 	char helper_dir[MAX_PATH_LENGTH];
-	make_helper_path(path, helper_dir, add, true);
+	if (!make_helper_path(path, helper_dir, add, true))
+		return -1;
 	if (helper_dir[strlen(helper_dir) - 1] == '/')	// Remove trailing "/"
 		helper_dir[strlen(helper_dir) - 1] = 0;
 	return mkdir(helper_dir, 0777);
@@ -119,7 +117,8 @@ static int create_helper_dir(const char *path, const char *add)
 static int open_helper(const char *path, const char *add, int flag)
 {
 	char helper_path[MAX_PATH_LENGTH];
-	make_helper_path(path, helper_path, add);
+	if (!make_helper_path(path, helper_path, add))
+		return -1;
 
 	if ((flag & O_ACCMODE) == O_RDWR || (flag & O_ACCMODE) == O_WRONLY)
 		flag |= O_CREAT;
@@ -342,10 +341,10 @@ bool extfs_remove(const char *path)
 {
 	// Remove helpers first, don't complain if this fails
 	char helper_path[MAX_PATH_LENGTH];
-	make_helper_path(path, helper_path, ".finf/", false);
-	remove(helper_path);
-	make_helper_path(path, helper_path, ".rsrc/", false);
-	remove(helper_path);
+	if (make_helper_path(path, helper_path, ".finf/", false))
+		remove(helper_path);
+	if (make_helper_path(path, helper_path, ".rsrc/", false))
+		remove(helper_path);
 
 	// Now remove file or directory (and helper directories in the directory)
 	if (remove(path) < 0) {
@@ -375,14 +374,16 @@ bool extfs_rename(const char *old_path, const char *new_path)
 {
 	// Rename helpers first, don't complain if this fails
 	char old_helper_path[MAX_PATH_LENGTH], new_helper_path[MAX_PATH_LENGTH];
-	make_helper_path(old_path, old_helper_path, ".finf/", false);
-	make_helper_path(new_path, new_helper_path, ".finf/", false);
-	create_helper_dir(new_path, ".finf/");
-	rename(old_helper_path, new_helper_path);
-	make_helper_path(old_path, old_helper_path, ".rsrc/", false);
-	make_helper_path(new_path, new_helper_path, ".rsrc/", false);
-	create_helper_dir(new_path, ".rsrc/");
-	rename(old_helper_path, new_helper_path);
+	if (make_helper_path(old_path, old_helper_path, ".finf/", false) &&
+	    make_helper_path(new_path, new_helper_path, ".finf/", false)) {
+		create_helper_dir(new_path, ".finf/");
+		rename(old_helper_path, new_helper_path);
+	}
+	if (make_helper_path(old_path, old_helper_path, ".rsrc/", false) &&
+	    make_helper_path(new_path, new_helper_path, ".rsrc/", false)) {
+		create_helper_dir(new_path, ".rsrc/");
+		rename(old_helper_path, new_helper_path);
+	}
 
 	// Now rename file
 	return rename(old_path, new_path) == 0;

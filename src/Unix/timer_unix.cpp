@@ -164,9 +164,10 @@ void timer_mac2host_time(tm_time_t &res, int32 mactime)
 		res.tv_sec = mactime / 1000;
 		res.tv_nsec = (mactime % 1000) * 1000000;
 	} else {
-		// Time in negative microseconds
-		res.tv_sec = -mactime / 1000000;
-		res.tv_nsec = (-mactime % 1000000) * 1000;
+		// Time in negative microseconds; negate in 64 bits so INT32_MIN doesn't overflow
+		int64 us = -(int64)mactime;
+		res.tv_sec = us / 1000000;
+		res.tv_nsec = (us % 1000000) * 1000;
 	}
 #else
 	if (mactime > 0) {
@@ -174,9 +175,10 @@ void timer_mac2host_time(tm_time_t &res, int32 mactime)
 		res.tv_sec = mactime / 1000;
 		res.tv_usec = (mactime % 1000) * 1000;
 	} else {
-		// Time in negative microseconds
-		res.tv_sec = -mactime / 1000000;
-		res.tv_usec = -mactime % 1000000;
+		// Time in negative microseconds; negate in 64 bits so INT32_MIN doesn't overflow
+		int64 us = -(int64)mactime;
+		res.tv_sec = us / 1000000;
+		res.tv_usec = us % 1000000;
 	}
 #endif
 }

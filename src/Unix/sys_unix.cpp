@@ -22,7 +22,10 @@
 
 #include <sys/ioctl.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <errno.h>
+#include <unistd.h>
+#include <string>
 
 #ifdef __linux__
 #include <sys/mount.h>
@@ -354,33 +357,61 @@ void cdrom_close(mac_file_handle *fh)
  *  Check if device is a mounted HFS volume, get mount name
  */
 
-static bool is_drive_mounted(const char *dev_name, char *mount_name)
+// /proc/mounts escapes space, tab, newline and backslash as \ooo octal
+static std::string unescape_mount_field(const char *f)
+{
+	std::string out;
+	for (; *f; f++) {
+		if (f[0] == '\\' && f[1] >= '0' && f[1] <= '7' && f[2] >= '0' && f[2] <= '7' && f[3] >= '0' && f[3] <= '7') {
+			out += (char)(((f[1] - '0') << 6) | ((f[2] - '0') << 3) | (f[3] - '0'));
+			f += 3;
+		} else
+			out += *f;
+	}
+	return out;
+}
+
+static bool is_drive_mounted(const char *dev_name, std::string &mount_name)
 {
 #ifdef __linux__
 	FILE *f = fopen("/proc/mounts", "r");
 	if (f) {
-		char line[256];
-		while(fgets(line, 255, f)) {
-			// Read line
-			int len = strlen(line);
-			if (len == 0)
-				continue;
-			line[len-1] = 0;
-
-			// Parse line
-			if (strncmp(line, dev_name, strlen(dev_name)) == 0) {
-				mount_name[0] = 0;
-				char *dummy;
-				sscanf(line, "%ms %s", &dummy, mount_name);
-				free(dummy);
-				fclose(f);
-				return true;
+		char *line = NULL;
+		size_t cap = 0;
+		bool found = false;
+		while (!found && getline(&line, &cap, f) > 0) {
+			char *dev = NULL, *dir = NULL;
+			if (sscanf(line, "%ms %ms", &dev, &dir) == 2 && unescape_mount_field(dev) == dev_name) {
+				mount_name = unescape_mount_field(dir);
+				found = true;
 			}
+			free(dev);
+			free(dir);
 		}
+		free(line);
 		fclose(f);
+		return found;
 	}
 #endif
 	return false;
+}
+
+// Runs umount on the mount point without a shell; returns true on success
+static bool unmount_volume(const std::string &mount_name)
+{
+	pid_t pid = fork();
+	if (pid < 0)
+		return false;
+	if (pid == 0) {
+		execlp("umount", "umount", "--", mount_name.c_str(), (char *)NULL);
+		_exit(127);
+	}
+	int status;
+	while (waitpid(pid, &status, 0) < 0) {
+		if (errno != EINTR)
+			return false;
+	}
+	return WIFEXITED(status) && WEXITSTATUS(status) == 0;
 }
 
 
@@ -415,14 +446,13 @@ void *Sys_open(const char *name, bool read_only, bool is_cdrom)
 		read_only = true;
 
 	// Print warning message and eventually unmount drive when this is an HFS volume mounted under Linux (double mounting will corrupt the volume)
-	char mount_name[256];
+	std::string mount_name;
 	if (!is_file && !read_only && is_drive_mounted(name, mount_name)) {
 		char str[512];
-		sprintf(str, GetString(STR_VOLUME_IS_MOUNTED_WARN), mount_name);
+		snprintf(str, sizeof(str), GetString(STR_VOLUME_IS_MOUNTED_WARN), mount_name.c_str());
 		WarningAlert(str);
-		sprintf(str, "umount %s", mount_name);
-		if (system(str)) {
-			sprintf(str, GetString(STR_CANNOT_UNMOUNT_WARN), mount_name, strerror(errno));
+		if (!unmount_volume(mount_name)) {
+			snprintf(str, sizeof(str), GetString(STR_CANNOT_UNMOUNT_WARN), mount_name.c_str());
 			WarningAlert(str);
 			return NULL;
 		}

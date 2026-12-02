@@ -455,6 +455,8 @@ int16 EtherControl(uint32 pb, uint32 dce)
 			int16 size = ReadMacInt16(pb + eBuffSize);
 			if (size > 18)
 				size = 18;
+			else if (size < 0)
+				size = 0;
 			WriteMacInt16(pb + eDataSize, size);	// Number of bytes actually written
 			Host2Mac_memcpy(ReadMacInt32(pb + ePointer), buf, size);
 			return noErr;

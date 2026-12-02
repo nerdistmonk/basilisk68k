@@ -6,7 +6,7 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 
 ## Status
 
-- `origin/master` is at `8c46c85b` (multiple monitor plan). The last code change is `76d35dda` (Ethernet TX `eLenErr`). Nothing is in progress.
+- The last committed code change is `76d35dda` (Ethernet TX `eLenErr`). The 2.0 bug-sweep fixes (`completed.md`, 2.0 bug sweep) are verified in the sandbox and uncommitted until the user says so.
 
 ## Resume
 
@@ -37,7 +37,17 @@ These were raised with the user and are not answered yet.
 
 ## Open audit items (2.0)
 
-- The gdb-stub fuzz has not been rerun on HEAD. The 64 KiB packet cap was tested live earlier.
+- Suspected in the bug sweep, not confirmed at runtime, not fixed:
+  - `SysCDReadTOC` (`src/Unix/sys_unix.cpp`): the track loop may not bound the TOC buffer.
+  - `try_buffer` (`src/Unix/Linux/scsi_linux.cpp`): size arithmetic may wrap.
+  - The standalone GUI copies `argv[0]` into `g_app_path` with unbounded `strcpy` (`src/Unix/prefs_editor_imgui.cpp`).
+- Policy items from the sweep, left as they are until the user decides:
+  - Guest pointers passed to drivers are not range-checked against Mac RAM.
+  - extfs does not stop `..` from leaving the shared folder root.
+  - `add_path_component` (`src/Unix/extfs_unix.cpp`) silently truncates long paths.
+  - `Sys_write` can grow an image file past its end.
+  - `SysGetFileSize(NULL)` returns true.
+  - The `TM_QUEUE` code in `src/timer.cpp` is dead.
 - Live-guest checks for the sparse-bundle fix are not done; it was checked with a harness only. The user reports Ethernet (internet) and the shared folder (extfs) working on `b25649f4`. The SCSI scatter/gather fix is compile-only (no SCSI device).
 - Audio output is not verified with sound. This includes the warn-and-drop of oversized and out-of-RAM blocks (`723472d6`). No run has produced an audio block yet: the PipeWire null sink hangs SDL's audio open without a session manager (WirePlumber fails here, no logind), and the dummy driver's test Mac never played a sound. MpegDec (on the user's uploaded disk) did not open a window.
 - Parallel printing (`lp`) is untested. It needs hardware.
@@ -47,7 +57,7 @@ These were raised with the user and are not answered yet.
 Seen during the pinball work (Full Tilt! Space Cadet).
 
 - The JIT runs little of the game: `execute_normal` ran about 73k times per second, and about 7% of CPU time was in JIT code. Cause unknown (`src/uae_cpu/compiler/compemu_support.cpp`).
-- Quitting the game prints `WARNING: RmvTime(...): Descriptor not found`.
+- Quitting the game prints `WARNING: RmvTime(...): Descriptor not found`. A plain System 7 boot prints it at Special > Shut Down too, on builds from before and after the 2.0 bug sweep.
 - The guest crashed once after quitting the game mid-play, on the binary before `a05f11f9`. Not reproduced.
 
 ## Inherited TODO items
@@ -106,7 +116,7 @@ These come from the user's instructions. Follow them in every session.
 - A normal build runs against the system libstdc++: it needs `GLIBCXX_3.4.31`, and the system library has up to 3.4.33. Sanitizer builds need GCC 16's `libasan` and `libubsan`, so run them with `LD_LIBRARY_PATH=/opt/gcc-16.2.0/lib64`.
 - CMake writes `config.h` and the generated CPU sources (`cpudefs.cpp`, `cpuemu.cpp`, `cputbl.h`, `cpustbl.cpp`, `compemu.cpp`, `compstbl.cpp`, `comptbl.h`) into the build directory. A `config.h` left in `src/Unix` by an old autotools build stops configure with an error. Delete it.
 - Option probes (`src/Unix/cmake/tests/`) are run during configure and cached. Delete the build directory to rerun them.
-- Run as `macemutest`. The SCHED_FIFO tick thread fails as root, and `chrt -f` is refused even as root in this sandbox.
+- Run as `macemutest`. Root runs work since the real-time scheduling removal (see `completed.md`, 2.0 bug sweep), but `macemutest` cannot read `/root` and a non-root run is the normal case.
 - Start Xvfb on `:99` before any run. A killed emulator makes the next boot print "may not have been shut down properly". That is expected.
 - Boot with audio off:
   `runuser -u macemutest -- env DISPLAY=:99 HOME=/home/macemutest/bii-home XDG_RUNTIME_DIR=/tmp/runtime-macemutest /home/macemutest/b68k/basilisk68k --config <prefs>`. Copy `build/release/` into `/home/macemutest/b68k` first. `macemutest` cannot read `/root`.

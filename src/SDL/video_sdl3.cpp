@@ -989,7 +989,7 @@ static void keycode_init(void)
 		int n_keys = 0;
 		while (fgets(line, sizeof(line), f)) {
 			int scancode, mac_code;
-			if (sscanf(line, "%d %d", &scancode, &mac_code) == 2 && scancode >= 0 && scancode < 256)
+			if (sscanf(line, "%d %d", &scancode, &mac_code) == 2 && scancode >= 0 && scancode < 256 && mac_code >= 0 && mac_code < 128)
 				keycode_table[scancode] = mac_code, n_keys++;
 		}
 

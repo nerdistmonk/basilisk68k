@@ -24,6 +24,8 @@
 #include "main.h"
 #include "cpu_emulation.h"
 
+#include <vector>
+
 #if PRECISE_TIMING_POSIX
 #include <pthread.h>
 #endif
@@ -231,6 +233,9 @@ int16 InsTime(uint32 tm, uint16 trap)
 	else {
 		TMDesc *desc = new TMDesc;
 		desc->task = tm;
+		// A re-inserted extended task still has tmWakeUp set, so PrimeTime() schedules
+		// relative to this; the previous descriptor's wakeup was freed by RmvTime()
+		timer_current_time(desc->wakeup);
 		desc->next = tmDescList;
 		tmDescList = desc;
 	}
@@ -315,7 +320,7 @@ int16 PrimeTime(uint32 tm, int32 time)
 			// then re-installed using InsXTime(). Since tmWakeUp was set, this is case (b).
 			// The remaining time was saved in tmCount by RmvTime().
 			if (time == 0) {
-				timer_mac2host_time(delay, ReadMacInt16(tm + tmCount));
+				timer_mac2host_time(delay, (int32)ReadMacInt32(tm + tmCount));
 			}
 
 			// Yes, calculate wakeup time relative to last scheduled time
@@ -397,11 +402,16 @@ void TimerInterrupt(void)
 	// Look for active TMTasks that have expired
 	tm_time_t now;
 	timer_current_time(now);
-	TMDesc *desc = tmDescList;
-	while (desc) {
-		TMDesc *next = desc->next;
-		uint32 tm = desc->task;
-		if ((ReadMacInt16(tm + qType) & 0x8000) && timer_cmp_time(desc->wakeup, now) <= 0) {
+
+	// A TimeTask may RmvTime() any task and free its descriptor, so walk a snapshot
+	// of task addresses and look each descriptor up again before using it
+	std::vector<uint32> tasks;
+	for (TMDesc *d = tmDescList; d; d = d->next)
+		tasks.push_back(d->task);
+	for (size_t i = 0; i < tasks.size(); i++) {
+		uint32 tm = tasks[i];
+		TMDesc *desc = find_desc(tm);
+		if (desc && (ReadMacInt16(tm + qType) & 0x8000) && timer_cmp_time(desc->wakeup, now) <= 0) {
 
 			// Found one, mark as inactive and remove it from the Time Manager queue
 			WriteMacInt16(tm + qType, ReadMacInt16(tm + qType) & 0x7fff);
@@ -418,7 +428,6 @@ void TimerInterrupt(void)
 				D(bug(" returned from TimeTask\n"));
 			}
 		}
-		desc = next;
 	}
 
 #if PRECISE_TIMING_POSIX

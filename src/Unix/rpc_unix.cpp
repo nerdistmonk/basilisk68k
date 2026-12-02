@@ -34,6 +34,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <stdarg.h>
+#include <stdint.h>
 #include <unistd.h>
 #include <sys/types.h>
 #include <sys/socket.h>
@@ -785,6 +786,8 @@ int rpc_message_recv_string(rpc_message_t *message, char **ret)
   if ((error = _rpc_message_recv_bytes(message, (unsigned char *)&r_value, sizeof(r_value))) < 0)
 	return error;
   length = ntohl(r_value);
+  if (length < 0 || length == INT32_MAX)	// length + 1 must fit for the terminator
+	return RPC_ERROR_GENERIC;
   if (length == 0) {
 	str = NULL;
   } else {

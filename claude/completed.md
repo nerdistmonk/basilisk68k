@@ -134,6 +134,37 @@ The release blocker: the game ran in slow motion. The user confirmed on their ma
   - The old `delay` pref now also counts JIT blocks.
   - Measured in the sandbox: 68040 at 25 MHz gave a 96–99% game clock, and 68030 at 25 MHz gave 99%.
 
+### 2.0 bug sweep (uncommitted)
+
+A second full audit, since the first was not trusted as complete. Each bug was confirmed at runtime first, with an ASan/UBSan harness (in `/tmp/audit`, not the repo) or the ASan emulator build. Each fix was rechecked the same way. The ASan build has no warnings on changed lines.
+
+Fixed (17):
+- Timer, use-after-free (`src/timer.cpp`, `TimerInterrupt`): a task routine that removed another task freed a descriptor still being walked. The loop now walks a snapshot of task addresses and looks each one up again before use.
+- Timer, uninitialised wakeup (`InsTime`): `desc->wakeup` is now set to the current time.
+- Timer, `PrimeTime` read `tmCount` as 16 bits. It now reads the 32-bit field, so a count of -500000 (500000 µs) fires at 500 ms.
+- Timer, `timer_mac2host_time` (`src/Unix/timer_unix.cpp`) negated `INT32_MIN` in 32 bits. It now negates in 64 bits.
+- CD-ROM ReadTOC type 3 (`src/cdrom.cpp`) read and wrote past the 804-byte TOC. Both loops are now bounded, and the fill stops when the buffer has less than 4 bytes.
+- CD-ROM 'boot' status wrote through the end iterator when no drive matched. It now writes 0.
+- bincue: more than 99 tracks overflowed the track array and the TOC buffer. Such a cue is now rejected. Exactly 99 tracks load (TOC 804 bytes).
+- bincue: truncated cue lines (bare `TRACK`, `FILE` without a type, `INDEX 01` without a time, `PREGAP` or `POSTGAP` without a value) crashed on a NULL `strtok` result. Such a cue is now rejected.
+- Ethernet GetInfo (`src/ether.cpp`): a negative size was used as a copy length. It is now treated as 0.
+- extfs helper paths (`src/Unix/extfs_unix.cpp`, `make_helper_path`) overflowed a fixed buffer. A path that does not fit now fails with `ENAMETOOLONG`, and remove and rename skip that helper file. Normal paths are unchanged.
+- Prefs: `PrefsRemoveItem` on the first item left the list head pointing at freed memory (`src/prefs.cpp`). Latent: no caller removes the head today.
+- Keycodes (`src/SDL/video_sdl3.cpp`): a keycode file line with a Mac code outside 0–127 indexed past ADB tables. Such lines are skipped.
+- Resources (`src/rsrc_patches.cpp`, `find_rsrc_data`): a resource smaller than the search pattern underflowed the search length. It is now skipped.
+- RPC (`src/Unix/rpc_unix.cpp`, `rpc_message_recv_string`): a length of 0xFFFFFFFF gave `malloc(0)` and a large `recv`, a heap overflow. Negative and `INT32_MAX` lengths are now rejected. Only the opt-in standalone GUI uses RPC.
+- Auto-unmount (`src/Unix/sys_unix.cpp`): the mount check matched a device by prefix, so `/dev/loop1` matched `/dev/loop10`, and the unmount ran `umount` through `system()` with the mount point unquoted, so a mount point name could run shell commands. The device must now match exactly, `\ooo` escapes in `/proc/mounts` are decoded, and `umount -- <mountpoint>` runs with `fork`/`execlp` and no shell.
+- Root runs (`src/Unix/main_unix.cpp`, `Set_pthread_attr`): as root, the 60Hz, Ethernet and serial threads asked for `SCHED_FIFO`. Hosts that deny real-time scheduling (containers, cgroup v2 without an RT budget) made `pthread_create` fail with EPERM, and the emulator quit. The user chose to never request real-time scheduling, so root behaves like a normal user.
+- The 60Hz thread error printed `errno`, which `pthread_create` does not set, so EPERM showed as "Resource temporarily unavailable". It now prints the return value.
+
+Runtime checks in the emulator (ASan build, IIci ROM, System 7):
+- Auto-unmount as `macemutest`: a mount at `/tmp/audit/injm/x;id>/tmp/pwned.txt` gave the mounted warning, then "could not be unmounted". No file was created. `/dev/loop1` gave no false warning.
+- Auto-unmount as root: a mount at `/tmp/audit/injm/a b` showed as `a b` and was unmounted.
+- Keycode file with `4 200`: the line was skipped, and typing `a` worked.
+- Root boot to the desktop and shutdown via the menu, with no ASan or UBSan reports.
+
+Checked, no bug: the gdb stub (semantic fuzz: 26 edge cases and 3000 random packets, ASan clean), extfs 31-character names, and the settings window string buffers.
+
 ## Decisions implemented
 
 These are the user's decisions. Do not reverse them without asking.

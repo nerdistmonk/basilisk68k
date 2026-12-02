@@ -40,6 +40,8 @@
 
 static uint32 find_rsrc_data(const uint8 *rsrc, uint32 max, const uint8 *search, uint32 search_len, uint32 ofs = 0)
 {
+	if (search_len > max)
+		return 0;
 	while (ofs < max - search_len) {
 		if (!memcmp(rsrc + ofs, search, search_len))
 			return ofs;
