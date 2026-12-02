@@ -952,6 +952,8 @@ static int rpc_message_skip_arg(rpc_message_t *message, int type)
 	int32_t length;
 	if ((error = rpc_message_recv_int32(message, &length)) < 0)
 	  return error;
+	if (length < 0)
+	  return RPC_ERROR_GENERIC;
 	while (length >= sizeof(dummy)) {
 	  if ((error = _rpc_message_recv_bytes(message, dummy, sizeof(dummy))) < 0)
 		return error;
