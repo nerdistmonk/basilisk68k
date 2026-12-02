@@ -27,7 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
-- `HASH`: model menu reads "Mac IICI (System 7.0+)" and "Quadra 650 (System 7.1+)"; readme names the Quadra 650.
+- `7a523241`: model menu reads "Mac IICI (System 7.0+)" and "Quadra 650 (System 7.1+)"; readme names the Quadra 650.
 - `5cf45aa7`: JIT block checksums depend on word order, so reloaded code with swapped words is recompiled (68030 crash during a desktop rebuild).
 - `b5e615fa`: FPU normalizes unnormalized extended operands on load (MacBench -NAN00); JIT .X loads and FMOVEM restores go to the interpreter.
 - `76d35dda`: Ethernet TX frames over 1514 bytes return `eLenErr` instead of being sent truncated.
@@ -403,7 +403,7 @@ With the JIT on and lazy flushing on (the default), the IIci (68030) crashed whi
 - **Verified.** A standalone check with the captured bytes: the old checksum gives the same values for both versions, the new one does not. Release build: 0 warnings. As `macemutest` under Xvfb, IIci ROM, `modelid 5`, JIT on with default settings, a fresh MacBench disk copy (forces a desktop rebuild): desktop with MacBench mounted after 150 s, no illegal instructions, Special > Shut Down exits.
 - **Not changed:** code ranges longer than `MAX_CHECKSUM_LEN` (2048 bytes) or with a negative length still add nothing to the checksum. The instrumented run reported none.
 
-### Model menu names the Quadra 650 (`HASH`)
+### Model menu names the Quadra 650 (`7a523241`)
 
 The user moved from the Quadra 900 ROM to the Quadra 650 ROM, which runs much faster here and passes MacBench. The Quadra 900 ROM waits about 4 s at the grey screen and MacBench reports a divide-by-zero with it; the user chose to drop it rather than chase those.
 
