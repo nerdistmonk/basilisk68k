@@ -19,7 +19,7 @@
 - MMU support for AU/X, this is mostly tied to updating UAE vendor code as the newest FS-UAE has a working MMU.
 
 ## Never to be implemented
-- System 6 support, I feel minivmac covers this better than I could, and I do not have the resources to conduct proper quality assurance on such fragile code. You can find a 'system6' branch on this repo that did get Basilisk68k to the point where it can boot System 6.0.8 (assuming you have a Mac SE to get a rom copy from), however I can tell you right off the bat it will have no sound, no networking, no color, no shared folder support just for starters, it's a lot of the same things that haunted attempts at System 6 support over 20 years ago in early builds of Basilisk II that tried to do it before dropping the support altogether.
+- System 6 support, I feel minivmac covers this better than I could, and System 7 comfortably runs most System 6 games/software.
 - PowerPC Support (and sheepshaver in general), I have no interest in PowerPC personally, and as such, no inspiration to work on the sheepshaver codebase, ideally, it would be beneficial to strip it down, clean it up, then merge it into Basilisk68k since both products share so much code DNA between them.
 
 ## Build Requirements
