@@ -12,10 +12,10 @@
 - Support for mapping gamepads to the MacOS keyboard layout.
 - Renderer chosen in the Audio/Video pane: OpenGL (default), Software or Vulkan. A change applies on the next launch.
 - Focused on supporting the IICI and Quadra 650 specifically, with the correct CPU auto selected for which machine you choose. (Both systems work in 7.6.1)
-- Optional CPU speed limit (System pane) that runs the Mac at the speed of a real 68020, 68030 or 68040 at the clock speeds those Macs shipped with, for software that misbehaves on an unrealistically fast CPU (e.g. Full Tilt! Pinball running in slow motion). A hotkey (Ctrl+F12 by default, configurable) toggles it while the Mac runs, and the window title shows when it is on. Prefs: `cpulimit`, `cpuspeed` (MHz), `speedhotkey`.
+- Optional CPU speed limit (System pane) that runs the Mac at the speed of a real 68030 or 68040 at historically accurate clockspeeds, for software that misbehaves on an unrealistically fast CPU (e.g. Full Tilt! Pinball running in slow motion). A hotkey (Ctrl+F12 by default, configurable) toggles it while the Mac runs, and the window title shows when it is on. Prefs: `cpulimit`, `cpuspeed` (MHz), `speedhotkey`.
 
 ## Yet to be implemented features
-- Update UAE 68k vendor code to 2026 standards, this one is akin to the Cubs winning a world series, it's a stretch goal/miracle given the UAE code in Basilisk68k dates from 1996, it'll be a massive undertaking to accomplish.
+- Update UAE 68k vendor code to 2026 standards, in progress.
 - MMU support for AU/X, this is mostly tied to updating UAE vendor code as the newest FS-UAE has a working MMU.
 
 ## Never to be implemented
@@ -48,4 +48,4 @@
 
 ## Licensing and Credit
 - Licensed under GPL2, some vendor code uses a compatible BSD license.
-- Basilisk68k is designed by R.Shaklfrd and developed alongside Claude Haiku, I only ask that our credits be maintained alongside all of the prior credits in the credits.md file, as Basilisk68k is derived from BasiliskII, which has a 30 year development history, I tried to capture the names of every person who ever contributed to it's codebase into credits.md, forgive me if I missed anyone. (This includes contributors from the 1990's, from the original git, from the cebix branch and from the kanji branch that is currently the most popular variant of BII)
+- Basilisk68k is designed by R.Shaklfrd and developed alongside Claude, I only ask that the credits.md file be kept with any forks, as Basilisk68k is derived from BasiliskII, which has a 30 year development history, I tried to capture the names of every person who ever contributed to it's codebase into credits.md, forgive me if I missed anyone. (This includes contributors from the 1990's, from the original git, from the cebix branch and from the kanji branch that is currently the most popular variant of BII)
