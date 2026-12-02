@@ -59,6 +59,11 @@ struct preset_t {
 	std::string label;
 };
 
+struct str_item_t {
+	const char *value;
+	const char *label;
+};
+
 static const int_item_t frameskip_items[] = {
 	{ 12, "5 Hz" }, { 8, "7.5 Hz" }, { 6, "10 Hz" }, { 4, "15 Hz" }, { 2, "30 Hz" }, { 1, "60 Hz" } };
 static const int_item_t modelid_items[] = {
@@ -66,6 +71,8 @@ static const int_item_t modelid_items[] = {
 static const int_item_t bootdriver_items[] = { { 0, "Any" }, { -62, "CD-ROM" } };
 static const int_item_t cpu_items[] = {
 	{ 4, "68020" }, { 5, "68020 with FPU" }, { 6, "68030" }, { 7, "68030 with FPU" }, { 9, "68040 with FPU" } };
+static const str_item_t sdlrender_items[] = {
+	{ "opengl", "OpenGL (default)" }, { "software", "Software" }, { "vulkan", "Vulkan" } };
 
 static const char *screen_res_values[] = {
 	"512 x 384", "640 x 480", "800 x 600", "1024 x 768", "1280 x 800",
@@ -159,6 +166,32 @@ static void combo_int_pref(const char *id, const char *pref, const int_item_t *i
 		ImGui::EndCombo();
 	}
 	ImGui::EndDisabled();
+}
+
+// String-valued pref dropdown. An unset pref shows default_value. Choosing
+// default_value removes the pref, so an unset pref is never written back.
+static void combo_str_pref(const char *id, const char *pref, const str_item_t *items, int count, const char *default_value)
+{
+	const char *pref_value = PrefsFindString(pref);
+	std::string current = pref_value ? pref_value : default_value;
+	std::string preview = current;
+	for (int i = 0; i < count; i++) {
+		if (current == items[i].value)
+			preview = items[i].label;
+	}
+	ImGui::SetNextItemWidth(260);
+	if (ImGui::BeginCombo(id, preview.c_str())) {
+		for (int i = 0; i < count; i++) {
+			bool selected = (current == items[i].value);
+			if (ImGui::Selectable(items[i].label, selected) && !selected) {
+				if (std::string(items[i].value) == default_value)
+					PrefsRemoveItem(pref);
+				else
+					PrefsReplaceString(pref, items[i].value);
+			}
+		}
+		ImGui::EndCombo();
+	}
 }
 
 // Text entry with a drop-down of presets.
@@ -473,6 +506,9 @@ static void draw_video_pane(void)
 
 	label("Refresh rate:");
 	combo_int_pref("##frameskip", "frameskip", frameskip_items, 6);
+
+	label("Renderer (next launch):");
+	combo_str_pref("##sdlrender", "sdlrender", sdlrender_items, 3, "opengl");
 
 	label("Scale factor:");
 	if (edit_text("##mag_rate", ed.mag_rate, 80))

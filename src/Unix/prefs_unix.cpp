@@ -33,7 +33,7 @@ using std::string;
 prefs_desc platform_prefs_items[] = {
 	{"idlewait", TYPE_BOOLEAN, false,      "sleep when idle"},
 #ifdef USE_SDL_VIDEO
-	{"sdlrender", TYPE_STRING, false,      "SDL_Renderer driver (\"auto\", \"software\" (may be faster), etc.)"},
+	{"sdlrender", TYPE_STRING, false,      "SDL_Renderer driver (\"opengl\" (default), \"software\" (may be faster), \"vulkan\", etc.)"},
 #endif
 	{NULL, TYPE_END, false, NULL} // End of list
 };
