@@ -730,7 +730,7 @@ fsdat_error:
  *  FS communications function
  */
 
-int16 ExtFSComm(uint16 message, uint32 paramBlock, uint32 globalsPtr)
+int16 ExtFSComm(uint16 message, uint32 paramBlock, [[maybe_unused]] uint32 globalsPtr)
 {
 	D(bug("ExtFSComm(%d, %08lx, %08lx)\n", message, paramBlock, globalsPtr));
 
@@ -1127,7 +1127,7 @@ static int16 fs_get_vol_info(uint32 pb, bool hfs, uint32 vcb)
 }
 
 // Change volume information (HVolumeParam)
-static int16 fs_set_vol_info(uint32 pb)
+static int16 fs_set_vol_info([[maybe_unused]] uint32 pb)
 {
 	D(bug(" fs_set_vol_info(%08lx)\n", pb));
 
@@ -1408,7 +1408,7 @@ read_next_de:
 	if (stat(full_path, &st) < 0) {
 		if (errno == ENOENT || errno == ENOTDIR)
 			retire_fsitem(fs_item);
-		return (dir_index < 0) ? dirNFErr : errno2oserr();
+		return (dir_index < 0) ? (int16)dirNFErr : errno2oserr();
 	}
 	if (dir_index < 0 && !S_ISDIR(st.st_mode))
 		return dirNFErr;
@@ -1918,7 +1918,7 @@ static int16 fs_read(uint32 pb)
 	WriteMacInt32(fcb + fcbCrPs, pos);
 	WriteMacInt32(pb + ioPosOffset, pos);
 	if (actual != (ssize_t)ReadMacInt32(pb + ioReqCount))
-		return actual < 0 ? read_err : eofErr;
+		return actual < 0 ? read_err : (int16)eofErr;
 	else
 		return noErr;
 }
@@ -2198,7 +2198,7 @@ static int16 fs_get_wd_info(uint32 pb, uint32 vcb)
 }
 
 // Main dispatch routine
-int16 ExtFSHFS(uint32 vcb, uint16 selectCode, uint32 paramBlock, uint32 globalsPtr, int16 fsid)
+int16 ExtFSHFS(uint32 vcb, uint16 selectCode, uint32 paramBlock, [[maybe_unused]] uint32 globalsPtr, [[maybe_unused]] int16 fsid)
 {
 	uint16 trapWord = selectCode & 0xf0ff;
 	bool hfs = (selectCode & kHFSMask) != 0;

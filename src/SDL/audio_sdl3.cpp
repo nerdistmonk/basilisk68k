@@ -284,7 +284,7 @@ static int time_to_stream_bytes(int time_ms) {
 	return time_samples * sample_size;
 }
 
-static int interrupt_thread_func(void *data)
+static int interrupt_thread_func([[maybe_unused]] void *data)
 {
 	while (!interrupt_thread_quit) {
 
@@ -397,7 +397,7 @@ static int interrupt_thread_func(void *data)
 	return 0;
 }
 
-static void SDLCALL stream_func(void *, SDL_AudioStream *stream, int stream_len, int total_amount)
+static void SDLCALL stream_func(void *, SDL_AudioStream *stream, int stream_len, [[maybe_unused]] int total_amount)
 {
 	int target_queue_size;
 	int margin;
@@ -559,7 +559,7 @@ static float get_audio_volume() {
 	return (float) main_volume * speaker_volume / (MAC_MAX_VOLUME * MAC_MAX_VOLUME);
 }
 
-static int play_startup(void *arg) {
+static int play_startup([[maybe_unused]] void *arg) {
 	SDL_AudioSpec wav_spec;
 	Uint8 *wav_buffer;
 	Uint32 wav_length;

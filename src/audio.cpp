@@ -274,7 +274,7 @@ static int32 AudioSetInfo(uint32 infoPtr, uint32 selector, uint32 sourceID)
  *  Sound output component dispatch
  */
 
-int32 AudioDispatch(uint32 params, uint32 globals)
+int32 AudioDispatch(uint32 params, [[maybe_unused]] uint32 globals)
 {
 	D(bug("AudioDispatch params %08lx (size %d), what %d\n", params, ReadMacInt8(params + cp_paramSize), (int16)ReadMacInt16(params + cp_what)));
 	M68kRegisters r;
@@ -543,7 +543,7 @@ delegate:	// Delegate call to Apple Mixer
  *  Sound input driver Open() routine
  */
 
-int16 SoundInOpen(uint32 pb, uint32 dce)
+int16 SoundInOpen([[maybe_unused]] uint32 pb, [[maybe_unused]] uint32 dce)
 {
 	D(bug("SoundInOpen\n"));
 	return noErr;
@@ -554,7 +554,7 @@ int16 SoundInOpen(uint32 pb, uint32 dce)
  *  Sound input driver Prime() routine
  */
 
-int16 SoundInPrime(uint32 pb, uint32 dce)
+int16 SoundInPrime(uint32 pb, [[maybe_unused]] uint32 dce)
 {
 	D(bug("SoundInPrime\n"));
 	//!!
@@ -579,7 +579,7 @@ int16 SoundInPrime(uint32 pb, uint32 dce)
  *  Sound input driver Control() routine
  */
 
-int16 SoundInControl(uint32 pb, uint32 dce)
+int16 SoundInControl(uint32 pb, [[maybe_unused]] uint32 dce)
 {
 	uint16 code = ReadMacInt16(pb + csCode);
 	D(bug("SoundInControl %d\n", code));
@@ -635,7 +635,7 @@ int16 SoundInControl(uint32 pb, uint32 dce)
  *  Sound input driver Status() routine
  */
 
-int16 SoundInStatus(uint32 pb, uint32 dce) // A0 points to Device Manager parameter block (pb) and A1 to device control entry (dce)
+int16 SoundInStatus(uint32 pb, [[maybe_unused]] uint32 dce) // A0 points to Device Manager parameter block (pb) and A1 to device control entry (dce)
 {
 	uint16 code = ReadMacInt16(pb + csCode);
 	D(bug("SoundInStatus %d\n", code));
@@ -826,7 +826,7 @@ int16 SoundInStatus(uint32 pb, uint32 dce) // A0 points to Device Manager parame
  *  Sound input driver Close() routine
  */
 
-int16 SoundInClose(uint32 pb, uint32 dce)
+int16 SoundInClose([[maybe_unused]] uint32 pb, [[maybe_unused]] uint32 dce)
 {
 	D(bug("SoundInClose\n"));
 	return noErr;

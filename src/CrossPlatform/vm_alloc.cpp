@@ -239,9 +239,9 @@ int vm_protect(void * addr, size_t size, int prot)
    specified range [ ADDR, ADDR + SIZE [ since the last reset of the watch
    bits. Returns 0 if successful, -1 for errors.  */
 
-int vm_get_write_watch(void * addr, size_t size,
-					   void ** pages, unsigned int * n_pages,
-					   int options)
+int vm_get_write_watch([[maybe_unused]] void * addr, [[maybe_unused]] size_t size,
+					   [[maybe_unused]] void ** pages, [[maybe_unused]] unsigned int * n_pages,
+					   [[maybe_unused]] int options)
 {
 	// Unsupported
 	return -1;
@@ -250,7 +250,7 @@ int vm_get_write_watch(void * addr, size_t size,
 /* Reset the write-tracking state for the specified range [ ADDR, ADDR
    + SIZE [. Returns 0 if successful, -1 for errors.  */
 
-int vm_reset_write_watch(void * addr, size_t size)
+int vm_reset_write_watch([[maybe_unused]] void * addr, [[maybe_unused]] size_t size)
 {
 	// Unsupported
 	return -1;

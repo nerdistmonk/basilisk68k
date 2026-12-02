@@ -214,7 +214,6 @@ static void build_insn (int insn)
     const char *opcstr;
     int i, n;
 
-    int flaglive = 0, flagdead = 0;
 	int cflow = 0;
 
     id = defs68k[insn];
@@ -237,27 +236,6 @@ static void build_insn (int insn)
 		}
 	}
 	
-    for (i = 0; i < 5; i++) {
-	switch (id.flaginfo[i].flagset){
-	 case fa_unset: break;
-	 case fa_zero: flagdead |= 1 << i; break;
-	 case fa_one: flagdead |= 1 << i; break;
-	 case fa_dontcare: flagdead |= 1 << i; break;
-	 case fa_unknown: flagdead = -1; goto out1;
-	 case fa_set: flagdead |= 1 << i; break;
-	}
-    }
-
-    out1:
-    for (i = 0; i < 5; i++) {
-	switch (id.flaginfo[i].flaguse) {
-	 case fu_unused: break;
-	 case fu_unknown: flaglive = -1; goto out2;
-	 case fu_used: flaglive |= 1 << i; break;
-	}
-    }
-    out2:
-
     opcstr = id.opcstr;
     for (variants = 0; variants < (1 << id.n_variable); variants++) {
 	int bitcnt[lastbit];

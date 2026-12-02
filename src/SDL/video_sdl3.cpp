@@ -165,7 +165,6 @@ static void (*video_refresh)(void);
 static int redraw_func(void *arg);
 static int present_sdl_video();
 static bool SDLCALL on_sdl_event_generated(void *userdata, SDL_Event *event);
-static bool is_fullscreen(SDL_Window *);
 
 
 /*
@@ -300,7 +299,7 @@ static int sdl_depth_of_video_depth(int video_depth)
 // Get screen dimensions
 static void sdl_display_dimensions(int &width, int &height)
 {
-	SDL_Rect rect = { 0 };
+	SDL_Rect rect = {};
 	SDL_DisplayID displayID = SDL_GetPrimaryDisplay();
 	if (displayID) SDL_GetDisplayBounds(displayID, &rect);
 	width = rect.w;
@@ -322,7 +321,7 @@ static inline int sdl_display_height(void)
 }
 
 // Check whether specified mode is available
-static bool has_mode(int type, int width, int height, int depth)
+static bool has_mode([[maybe_unused]] int type, int width, int height, [[maybe_unused]] int depth)
 {
 	// Filter out out-of-bounds resolutions
 	if (width > sdl_display_width() || height > sdl_display_height())
@@ -350,7 +349,7 @@ static void add_mode(int type, int width, int height, int resolution_id, int byt
 }
 
 // Set Mac frame layout and base address (uses the_buffer/MacFrameBaseMac)
-static void set_mac_frame_buffer(SDL_monitor_desc &monitor, int depth, bool native_byte_order)
+static void set_mac_frame_buffer(SDL_monitor_desc &monitor, [[maybe_unused]] int depth, [[maybe_unused]] bool native_byte_order)
 {
 #if !REAL_ADDRESSING && !DIRECT_ADDRESSING
 	int layout = FLAYOUT_DIRECT;
@@ -745,7 +744,7 @@ static int present_sdl_video()
     return 0;
 }
 
-void update_sdl_video(SDL_Surface *s, int numrects, SDL_Rect *rects)
+void update_sdl_video([[maybe_unused]] SDL_Surface *s, int numrects, SDL_Rect *rects)
 {
     // TODO: make sure SDL_Renderer resources get displayed, if and when
     // MacsBug is running (and VideoInterrupt() might not get called)
@@ -778,6 +777,7 @@ void driver_base::init()
 	switch (VIDEO_MODE_DEPTH) {
 		case VIDEO_DEPTH_16BIT: pitch <<= 1; break;
 		case VIDEO_DEPTH_32BIT: pitch <<= 2; break;
+		default: break;
 	}
 
 	int aligned_height = (VIDEO_MODE_Y + 15) & ~15;
@@ -986,7 +986,7 @@ static void keycode_init(void)
 
 		// Read keycodes, one "<SDL scancode> <Mac keycode>" pair per line
 		char line[256];
-		int n_keys = 0;
+		[[maybe_unused]] int n_keys = 0;	// reported only in DEBUG builds
 		while (fgets(line, sizeof(line), f)) {
 			int scancode, mac_code;
 			if (sscanf(line, "%d %d", &scancode, &mac_code) == 2 && scancode >= 0 && scancode < 256 && mac_code >= 0 && mac_code < 128)
@@ -1164,7 +1164,7 @@ bool VideoInit(bool classic)
 		{ 1152,  870, 0x84 },
 		{ 1280, 1024, 0x85 },
 		{ 1600, 1200, 0x86 },
-		{ 0, }
+		{}
 	};
 	video_modes[0].w = default_width;
 	video_modes[0].h = default_height;
@@ -1204,7 +1204,7 @@ bool VideoInit(bool classic)
 	std::vector<VIDEO_MODE>::const_iterator i, end = VideoModes.end();
 	for (i = VideoModes.begin(); i != end; ++i) {
 		const VIDEO_MODE & mode = (*i);
-		if (VIDEO_MODE_X == default_width && VIDEO_MODE_Y == default_height && VIDEO_MODE_DEPTH == default_depth) {
+		if (VIDEO_MODE_X == (uint32)default_width && VIDEO_MODE_Y == (uint32)default_height && VIDEO_MODE_DEPTH == default_depth) {
 			default_id = VIDEO_MODE_RESOLUTION;
 			break;
 		}
@@ -1355,15 +1355,6 @@ static void do_toggle_fullscreen(void)
 /*
  *  Execute video VBL routine
  */
-
-static bool is_fullscreen(SDL_Window * window)
-{
-	if (!window) {
-		return false;
-	}
-	const Uint32 sdl_window_flags = SDL_GetWindowFlags(sdl_window);
-	return (sdl_window_flags & SDL_WINDOW_FULLSCREEN) != 0;
-}
 
 void VideoInterrupt(void)
 {
@@ -1686,7 +1677,7 @@ enum {
 // This function is called by SDL, whenever it generates an SDL_Event.  It has
 // the ability to process events, and optionally, to prevent them from being
 // added to SDL's event queue (and retrieve-able via SDL_PeepEvents(), etc.)
-static bool SDLCALL on_sdl_event_generated(void *userdata, SDL_Event *event)
+static bool SDLCALL on_sdl_event_generated([[maybe_unused]] void *userdata, SDL_Event *event)
 {
 	switch (event->type) {
 		case SDL_EVENT_DROP_FILE:
@@ -2250,10 +2241,10 @@ const int VIDEO_REFRESH_HZ = 60;
 const int VIDEO_REFRESH_DELAY = 1000000 / VIDEO_REFRESH_HZ;
 
 #ifndef USE_CPU_EMUL_SERVICES
-static int redraw_func(void *arg)
+static int redraw_func([[maybe_unused]] void *arg)
 {
 	uint64 start = GetTicks_usec();
-	int64 ticks = 0;
+	[[maybe_unused]] int64 ticks = 0;	// reported only in DEBUG builds
 	uint64 next = start + VIDEO_REFRESH_DELAY;
 
 	while (!redraw_thread_cancel) {

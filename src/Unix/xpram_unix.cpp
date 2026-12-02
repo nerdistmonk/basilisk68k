@@ -36,7 +36,7 @@ string xpram_name;
  *  Load XPRAM from settings file
  */
 
-void LoadXPRAM(const char* vmdir)
+void LoadXPRAM([[maybe_unused]] const char* vmdir)
 {
 	assert(!xpram_name.empty());
 	int fd;

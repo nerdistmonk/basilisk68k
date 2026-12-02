@@ -246,7 +246,7 @@ static void mount_mountable_volumes(void)
  *  Driver Open() routine
  */
 
-int16 DiskOpen(uint32 pb, uint32 dce)
+int16 DiskOpen([[maybe_unused]] uint32 pb, uint32 dce)
 {
 	D(bug("DiskOpen\n"));
 
@@ -441,7 +441,7 @@ int16 DiskControl(uint32 pb, uint32 dce)
  *  Driver Status() routine
  */
 
-int16 DiskStatus(uint32 pb, uint32 dce)
+int16 DiskStatus(uint32 pb, [[maybe_unused]] uint32 dce)
 {
 	drive_vec::iterator info = get_drive_info(ReadMacInt16(pb + ioVRefNum));
 	uint16 code = ReadMacInt16(pb + csCode);

@@ -1289,8 +1289,8 @@ void display_alert(int title_id, int prefix_id, int button_id, const char *text)
  */
 
 uint8_t XPRAM[XPRAM_SIZE];
-void MountVolume(void *fh) { }
-void FileDiskLayout(loff_t size, uint8_t *data, loff_t &start_byte, loff_t &real_size) { }
+void MountVolume([[maybe_unused]] void *fh) { }
+void FileDiskLayout([[maybe_unused]] loff_t size, [[maybe_unused]] uint8_t *data, [[maybe_unused]] loff_t &start_byte, [[maybe_unused]] loff_t &real_size) { }
 
 /*
  *  Display error alert
@@ -1340,7 +1340,7 @@ static int handle_WarningAlert(rpc_connection_t *connection)
 	return RPC_ERROR_NO_ERROR;
 }
 
-static int handle_Exit(rpc_connection_t *connection)
+static int handle_Exit([[maybe_unused]] rpc_connection_t *connection)
 {
 	gui_running = false;
 	return RPC_ERROR_NO_ERROR;
@@ -1353,7 +1353,7 @@ static int handle_Exit(rpc_connection_t *connection)
 static char g_app_path[PATH_MAX];
 static rpc_connection_t *g_gui_connection = NULL;
 
-static void sigchld_handler(int sig, siginfo_t *sip, void *)
+static void sigchld_handler([[maybe_unused]] int sig, siginfo_t *sip, void *)
 {
 	// The status is read again because sip->si_status is sometimes the raw
 	// waitpid() status rather than the exit value

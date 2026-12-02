@@ -135,7 +135,7 @@ protected:
 			return -1;
 		
 		// Unallocated bytes 
-		size_t want = (st == OPEN_NOENT || off >= band_alloc) ? 0
+		size_t want = (st == OPEN_NOENT || off >= (size_t)band_alloc) ? 0
 			: std::min(len, (size_t)band_alloc - off);
 		if (want) {
 			if (lseek(band_fd, off, SEEK_SET) == -1)
@@ -163,7 +163,7 @@ protected:
 		if (lseek(band_fd, off, SEEK_SET) == -1)
 			return -1;
 		
-		size_t space = (off >= band_alloc ? 0 : band_alloc - off);
+		size_t space = (off >= (size_t)band_alloc ? 0 : band_alloc - off);
 		size_t want = std::max(nz, std::min(space, len));
 		ssize_t err = ::write(band_fd, buf, want);
 		if (err >= 0)

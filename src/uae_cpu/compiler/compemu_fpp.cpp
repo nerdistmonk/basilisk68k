@@ -78,7 +78,7 @@
 #define delay2  nop() ;nop()   
 
 #define UNKNOWN_EXTRA 0xFFFFFFFF
-static void fpuop_illg(uae_u32 opcode, uae_u32 extra)
+static void fpuop_illg(uae_u32 opcode, [[maybe_unused]] uae_u32 extra)
 {
 /*
 	if (extra == UNKNOWN_EXTRA)
@@ -99,7 +99,6 @@ STATIC_INLINE int get_fp_value (uae_u32 opcode, uae_u16 extra)
     int size;
     int mode;
     int reg;
-    double* src;
     uae_u32 ad = 0;
     static int sz1[8] = { 4, 4, 12, 12, 2, 8, 1, 0 };
     static int sz2[8] = { 4, 4, 12, 12, 2, 8, 2, 0 };
@@ -558,7 +557,7 @@ STATIC_INLINE int get_fp_ad (uae_u32 opcode, uae_u32 * ad)
     abort();
 }
 
-void comp_fdbcc_opp (uae_u32 opcode, uae_u16 extra)
+void comp_fdbcc_opp ([[maybe_unused]] uae_u32 opcode, [[maybe_unused]] uae_u16 extra)
 {
     FAIL(1);
     return;
@@ -628,10 +627,8 @@ void comp_fscc_opp (uae_u32 opcode, uae_u16 extra)
     }
 }
 
-void comp_ftrapcc_opp (uae_u32 opcode, uaecptr oldpc)
+void comp_ftrapcc_opp ([[maybe_unused]] uae_u32 opcode, [[maybe_unused]] uaecptr oldpc)
 {
-    int cc;
-
     FAIL(1);
     return;
 }
@@ -642,7 +639,6 @@ void comp_fbcc_opp (uae_u32 opcode)
     uae_u32 off;
     uae_u32 v1;
     uae_u32 v2;
-    uae_u32 nh;
     int cc;
 
 	// comp_pc_p is expected to be bound to 32-bit addresses
@@ -927,6 +923,7 @@ static const fpu_register power10[]		= {
 #endif
 };
 
+#if USE_X86_FPUCW
 /* 128 words, indexed through the low byte of the 68k fpu control word */
 static uae_u16 x86_fpucw[]={
     0x137f, 0x137f, 0x137f, 0x137f, 0x137f, 0x137f, 0x137f, 0x137f, /* p0r0 */
@@ -949,6 +946,7 @@ static uae_u16 x86_fpucw[]={
     0x177f, 0x177f, 0x177f, 0x177f, 0x177f, 0x177f, 0x177f, 0x177f, /* p3r2 */
     0x1b7f, 0x1b7f, 0x1b7f, 0x1b7f, 0x1b7f, 0x1b7f, 0x1b7f, 0x1b7f  /* p3r3 */
 };
+#endif
 
 void comp_fpp_opp (uae_u32 opcode, uae_u16 extra)
 {
@@ -966,7 +964,7 @@ void comp_fpp_opp (uae_u32 opcode, uae_u16 extra)
      case 6:
      case 7: 
 	{
-	    uae_u32 ad, list = 0;
+	    uae_u32 list = 0;
 	    int incr = 0;
 	    if (extra & 0x2000) {
 		uae_u32 ad;
@@ -982,10 +980,8 @@ void comp_fpp_opp (uae_u32 opcode, uae_u16 extra)
 		    FAIL(1); return;
 		}
 		ad=get_fp_ad (opcode, &ad);
-		if (ad<0) {
-			abort();
-		    m68k_setpc (m68k_getpc () - 4);
-		    fpuop_illg (opcode,extra);
+		if ((uae_s32)ad < 0) { /* addressing mode not supported */
+		    FAIL(1);
 		    return;
 		}
 		switch ((extra >> 11) & 3) {
@@ -1055,11 +1051,8 @@ void comp_fpp_opp (uae_u32 opcode, uae_u16 extra)
 		    FAIL(1); return;
 		}
 		ad=get_fp_ad (opcode, &ad);
-		if (ad<0) {
-			abort();
-		    m68k_setpc (m68k_getpc () - 4);
-			write_log("no ad\n");
-		    fpuop_illg (opcode,extra);
+		if ((uae_s32)ad < 0) { /* addressing mode not supported */
+		    FAIL(1);
 		    return;
 		}
 		switch ((extra >> 11) & 3) {
@@ -1079,7 +1072,6 @@ void comp_fpp_opp (uae_u32 opcode, uae_u16 extra)
 		if (incr < 0) {
 			// not reached
 			for (reg = 7; reg >= 0; reg--) {
-				uae_u32 wrd1, wrd2, wrd3;
 				if (list & 0x80) {
 					sub_l_ri(ad,4);
 					readlong(ad,S2,S3);
@@ -1098,7 +1090,6 @@ void comp_fpp_opp (uae_u32 opcode, uae_u16 extra)
 		}
 		else {
 			for (reg = 0; reg < 8; reg++) {
-				uae_u32 wrd1, wrd2, wrd3;
 				if (list & 0x80) {
 					readword(ad,S2,S3);
 					mov_w_mr(((uintptr)temp_fp)+8,S2);
@@ -1179,7 +1170,7 @@ void comp_fpp_opp (uae_u32 opcode, uae_u16 extra)
 		    return;
 		}
 		if (extra & 0x1000) {
-		    uae_u32 val=comp_get_ilong((m68k_pc_offset+=4)-4);
+		    [[maybe_unused]] uae_u32 val=comp_get_ilong((m68k_pc_offset+=4)-4);	/* used only if HANDLE_FPCR */
 #if HANDLE_FPCR
 //		    mov_l_mi((uintptr)&regs.fpcr,val);
 			mov_l_ri(S1,val);
@@ -1302,6 +1293,7 @@ void comp_fpp_opp (uae_u32 opcode, uae_u16 extra)
 			FAIL(1);    
 			return;
 			dont_care_fflags();
+			break;
 		case 0x02:		/* FSINH */
 			FAIL(1);  
 			return;

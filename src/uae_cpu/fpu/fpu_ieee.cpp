@@ -152,7 +152,7 @@ PUBLIC void FFPU fpu_dump_flags(void)
 		(get_fpsr() & FPSR_CCB_NAN) != 0);
 }
 
-PRIVATE void FFPU dump_registers(const char * str)
+PRIVATE void FFPU dump_registers([[maybe_unused]] const char * str)
 {
 #if FPU_DEBUG && FPU_DUMP_REGISTERS
 	char temp_str[512];
@@ -167,7 +167,7 @@ PRIVATE void FFPU dump_registers(const char * str)
 #endif
 }
 
-PRIVATE void FFPU dump_first_bytes(uae_u8 * buffer, uae_s32 actual)
+PRIVATE void FFPU dump_first_bytes([[maybe_unused]] uae_u8 * buffer, [[maybe_unused]] uae_s32 actual)
 {
 #if FPU_DEBUG && FPU_DUMP_FIRST_BYTES
 	char temp_buf1[256], temp_buf2[10];

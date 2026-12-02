@@ -202,15 +202,15 @@ static inline int spin_trylock(spinlock_t *lock)
 	return !testandset(lock);
 }
 #else
-static inline void spin_lock(spinlock_t *lock)
+static inline void spin_lock([[maybe_unused]] spinlock_t *lock)
 {
 }
 
-static inline void spin_unlock(spinlock_t *lock)
+static inline void spin_unlock([[maybe_unused]] spinlock_t *lock)
 {
 }
 
-static inline int spin_trylock(spinlock_t *lock)
+static inline int spin_trylock([[maybe_unused]] spinlock_t *lock)
 {
 	return 1;
 }

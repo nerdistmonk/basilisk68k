@@ -34,6 +34,7 @@
 - Options are set with `-D`, for example `-DENABLE_STANDALONE_GUI=ON`:
   - `ENABLE_STANDALONE_GUI` (OFF): also build `basilisk68kGUI`, the settings window on its own.
   - `ENABLE_JIT_COMPILER` (ON), `ENABLE_VOSF` (OFF), `WITH_BINCUE` (OFF).
+  - `ENABLE_WERROR` (OFF): stop the build on any compiler warning. The project's own code builds with `-Wall -Wextra` and no warnings; the bundled libslirp keeps its upstream settings and is not affected.
   - `FPE` (auto): `auto`, `ieee` or `uae`. The JIT always uses `ieee`.
   - `ADDRESSING` (fastest): `fastest`, `real`, `direct` or `banks`. The JIT needs direct addressing, so `banks` turns it off.
 - Install with `cmake --install build`. The default prefix is `/usr/local`.

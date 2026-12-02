@@ -61,9 +61,9 @@ extern string xpram_name;
 static string get_xdg_config_dir(const char *subdir)
 {
 	char *env;
-	if (env = getenv("XDG_CONFIG_HOME"))
+	if ((env = getenv("XDG_CONFIG_HOME")))
 		return string(env) + subdir;
-	if (env = getenv("HOME"))
+	if ((env = getenv("HOME")))
 		return string(env) + "/.config" + subdir;
 	return "";
 }
@@ -71,14 +71,14 @@ static string get_xdg_config_dir(const char *subdir)
 static string get_home_dir(void)
 {
 	char *env;
-	if(env = getenv("HOME"))
+	if ((env = getenv("HOME")))
 		return string(env);
 	return "."; // last resort, use the current directory
 }
 
 static string get_dir(string *path)
 {
-	int pos = path->find_last_of('/');
+	std::string::size_type pos = path->find_last_of('/');
 	if (pos == 0)
 		return ""; // file is in root folder
 	if (pos == std::string::npos)
@@ -238,7 +238,7 @@ static bool create_directories(const string& path, mode_t mode)
 	{
 		case ENOENT:
 			{
-				int pos = path.find_last_of('/');
+				std::string::size_type pos = path.find_last_of('/');
 				if (pos == std::string::npos)
 					return false;
 				if (!create_directories(path.substr(0,pos),mode))

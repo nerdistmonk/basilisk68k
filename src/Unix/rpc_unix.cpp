@@ -69,9 +69,9 @@
 #undef  pthread_mutex_t
 #define pthread_mutex_t volatile int
 #undef  pthread_mutex_lock
-#define pthread_mutex_lock(m) -1
+#define pthread_mutex_lock(m) ((void)0)
 #undef  pthread_mutex_unlock
-#define pthread_mutex_unlock(m) -1
+#define pthread_mutex_unlock(m) ((void)0)
 #undef  PTHREAD_MUTEX_INITIALIZER
 #define PTHREAD_MUTEX_INITIALIZER 0
 #endif
@@ -125,7 +125,7 @@ int rpc_connection_busy(rpc_connection_t *connection)
 // Prepare socket path for addr.sun_path[]
 static int _rpc_socket_path(char **pathp, const char *ident)
 {
-  int i, len;
+  int len;
   len = strlen(ident);
 
   if (pathp == NULL)
@@ -143,7 +143,7 @@ static int _rpc_socket_path(char **pathp, const char *ident)
   if ((path = (char *)malloc(len + len_bias + 1)) == NULL)
 	return 0;
   strcpy(path, "/tmp/");
-  for (i = 0; i < len; i++) {
+  for (int i = 0; i < len; i++) {
     char ch = ident[i];
     if (ch == '/')
       ch = '_';
@@ -832,7 +832,7 @@ static int rpc_message_recv_args(rpc_message_t *message, va_list args)
 	  error = rpc_message_recv_string(message, (char **)p_value);
 	  break;
 	case RPC_TYPE_ARRAY: {
-	  int i;
+	  uint32_t i;
 	  int32_t array_type;
 	  uint32_t array_size;
 	  if ((error = rpc_message_recv_int32(message, &array_type)) < 0)
@@ -957,7 +957,7 @@ static int rpc_message_skip_arg(rpc_message_t *message, int type)
 	  return error;
 	if (length < 0)
 	  return RPC_ERROR_GENERIC;
-	while (length >= sizeof(dummy)) {
+	while ((size_t)length >= sizeof(dummy)) {
 	  if ((error = _rpc_message_recv_bytes(message, dummy, sizeof(dummy))) < 0)
 		return error;
 	  length -= sizeof(dummy);

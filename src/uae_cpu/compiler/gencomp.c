@@ -268,7 +268,7 @@ genamode (amodes mode, char *reg, wordsizes size, char *name, int getv, int move
 	if (getv == 1 || getv==2) { 
 	    /* We generate the variable even for getv==2, so we can use
 	       it as a destination for MOVE */
-	    comprintf ("\tint %s=%s;\n",name,reg);
+	    comprintf ("\t[[maybe_unused]] int %s=%s;\n",name,reg);
 	}
 	return;
 
@@ -277,7 +277,7 @@ genamode (amodes mode, char *reg, wordsizes size, char *name, int getv, int move
 	    abort ();
 	if (getv == 1 || getv==2) {
 	    /* see above */
-	    comprintf ("\tint %s=dodgy?scratchie++:%s+8;\n",name,reg);
+	    comprintf ("\t[[maybe_unused]] int %s=dodgy?scratchie++:%s+8;\n",name,reg);
 	    if (getv==1) {
 		comprintf ("\tif (dodgy) \n");
 		comprintf ("\t\tmov_l_rr(%s,%s+8);\n",name, reg);
@@ -504,15 +504,15 @@ genastore (char *from, amodes mode, char *reg, wordsizes size, char *to)
 	switch (size)
 	{
 	 case sz_byte:
-	    comprintf("\tif(%s!=%s)\n",reg,from);
+	    comprintf("\tif((uae_u32)%s!=(uae_u32)%s)\n",reg,from);
 	    comprintf ("\t\tmov_b_rr(%s,%s);\n", reg, from);
 	    break;
 	 case sz_word:
-	    comprintf("\tif(%s!=%s)\n",reg,from);
+	    comprintf("\tif((uae_u32)%s!=(uae_u32)%s)\n",reg,from);
 	    comprintf ("\t\tmov_w_rr(%s,%s);\n", reg, from);
 	    break;
 	 case sz_long:
-	    comprintf("\tif(%s!=%s)\n",reg,from);
+	    comprintf("\tif((uae_u32)%s!=(uae_u32)%s)\n",reg,from);
 	    comprintf ("\t\tmov_l_rr(%s,%s);\n", reg, from);
 	    break;
 	 default:
@@ -523,11 +523,11 @@ genastore (char *from, amodes mode, char *reg, wordsizes size, char *to)
 	switch (size)
 	{
 	 case sz_word:
-	    comprintf("\tif(%s+8!=%s)\n",reg,from);
+	    comprintf("\tif((uae_u32)%s+8!=(uae_u32)%s)\n",reg,from);
 	    comprintf ("\t\tmov_w_rr(%s+8,%s);\n", reg, from);
 	    break;
 	 case sz_long:
-	    comprintf("\tif(%s+8!=%s)\n",reg,from);
+	    comprintf("\tif((uae_u32)%s+8!=(uae_u32)%s)\n",reg,from);
 	    comprintf ("\t\tmov_l_rr(%s+8,%s);\n", reg, from);
 	    break;
 	 default:
@@ -670,7 +670,7 @@ genmovemle (uae_u16 opcode)
     comprintf ("\tuae_u16 mask = %s;\n", gen_nextiword ());
     comprintf ("\tint native=scratchie++;\n");
     comprintf ("\tint i;\n");
-    comprintf ("\tint tmp=scratchie++;\n");
+    comprintf ("\t[[maybe_unused]] int tmp=scratchie++;\n");
     comprintf ("\tsigned char offset=0;\n");
     genamode (table68k[opcode].dmode, "dstreg", table68k[opcode].size, "src", 2, 1);
 
@@ -905,7 +905,7 @@ genflags (flagtypes type, wordsizes size, char *value, char *src, char *dst)
     {
      case flag_logical_noclobber:
 	failure;
-
+	[[fallthrough]];
      case flag_and:
      case flag_or:
      case flag_eor:
@@ -1101,7 +1101,6 @@ static int  /* returns zero for success, non-zero for failure */
 gen_opcode (unsigned long int opcode)
 {
     struct instr *curi = table68k + opcode;
-    char* ssize=NULL;
 
     insn_n_cycles = 2;
     global_failure=0;
@@ -1116,7 +1115,7 @@ gen_opcode (unsigned long int opcode)
     endstr[0]=0;
 
     start_brace ();
-    comprintf("\tuae_u8 scratchie=S1;\n");
+    comprintf("\t[[maybe_unused]] uae_u8 scratchie=S1;\n");
     switch (curi->plev)
     {
      case 0:			/* not privileged */
@@ -1138,9 +1137,7 @@ gen_opcode (unsigned long int opcode)
 	break;
     }
     switch (curi->size) {
-     case sz_byte: ssize="b"; break;
-     case sz_word: ssize="w"; break;
-     case sz_long: ssize="l"; break;
+     case sz_byte: case sz_word: case sz_long: break;
      default: abort();
     }
 
@@ -1178,7 +1175,7 @@ gen_opcode (unsigned long int opcode)
 	genamode (curi->smode, "srcreg", curi->size, "src", 1, 0);
 	genamode (curi->dmode, "dstreg", sz_long, "dst", 1, 0);
 	start_brace();
-	comprintf("\tint tmp=scratchie++;\n");
+	comprintf("\t[[maybe_unused]] int tmp=scratchie++;\n");
 	switch(curi->size) {
 	 case sz_byte: comprintf("\tsign_extend_8_rr(tmp,src);\n"); break;
 	 case sz_word: comprintf("\tsign_extend_16_rr(tmp,src);\n"); break;
@@ -1209,7 +1206,7 @@ gen_opcode (unsigned long int opcode)
 	genamode (curi->smode, "srcreg", curi->size, "src", 1, 0);
 	genamode (curi->dmode, "dstreg", sz_long, "dst", 1, 0);
 	start_brace();
-	comprintf("\tint tmp=scratchie++;\n");
+	comprintf("\t[[maybe_unused]] int tmp=scratchie++;\n");
 	switch(curi->size) {
 	 case sz_byte: comprintf("\tsign_extend_8_rr(tmp,src);\n"); break;
 	 case sz_word: comprintf("\tsign_extend_16_rr(tmp,src);\n"); break;
@@ -1282,7 +1279,7 @@ gen_opcode (unsigned long int opcode)
 	genamode (curi->dmode, "dstreg", curi->size, "dst", 1, 0);
 	start_brace();
 	comprintf("\tint s=scratchie++;\n"
-		  "\tint tmp=scratchie++;\n"
+		  "\t[[maybe_unused]] int tmp=scratchie++;\n"
 		  "\tmov_l_rr(s,src);\n");
 	if (curi->size == sz_byte)
 	    comprintf("\tand_l_ri(s,7);\n");
@@ -1326,7 +1323,7 @@ gen_opcode (unsigned long int opcode)
 	genamode (curi->smode, "srcreg", curi->size, "src", 1, 0);
 	genamode (curi->dmode, "dstreg", sz_long, "dst", 1, 0);
 	start_brace();
-	comprintf("\tint tmps=scratchie++;\n");
+	comprintf("\t[[maybe_unused]] int tmps=scratchie++;\n");
 	switch(curi->size) {
 	 case sz_byte: comprintf("\tsign_extend_8_rr(tmps,src);\n"); break;
 	 case sz_word: comprintf("\tsign_extend_16_rr(tmps,src);\n"); break;
@@ -1367,7 +1364,7 @@ gen_opcode (unsigned long int opcode)
 	genamode (curi->dmode, "dstreg", curi->size, "dst", 2, 0);
 
 	start_brace();
-	comprintf("\tint tmps=scratchie++;\n");
+	comprintf("\t[[maybe_unused]] int tmps=scratchie++;\n");
 	switch(curi->size) {
 	 case sz_word: comprintf("\tsign_extend_16_rr(dst,src);\n"); break;
 	 case sz_long: comprintf("\tmov_l_rr(dst,src);\n"); break;
@@ -1395,7 +1392,7 @@ gen_opcode (unsigned long int opcode)
 	genamode (curi->smode, "srcreg", curi->size, "src", 1, 0);
 	genamode (curi->dmode, "dstreg", curi->size, "dst", 1, 0);
 	start_brace();
-	comprintf("\tint tmp=scratchie++;\n"
+	comprintf("\t[[maybe_unused]] int tmp=scratchie++;\n"
 		  "\tmov_l_rr(tmp,src);\n");
 	genastore ("dst", curi->smode, "srcreg", curi->size, "src");
 	genastore ("tmp", curi->dmode, "dstreg", curi->size, "dst");
@@ -1647,7 +1644,7 @@ gen_opcode (unsigned long int opcode)
 	comprintf("\tm68k_pc_offset=0;\n");
 
 	start_brace();
-	comprintf("\tint nsrc=scratchie++;\n");
+	comprintf("\t[[maybe_unused]] int nsrc=scratchie++;\n");
 
 	if (curi->cc>=2) {
 	    comprintf("\tmake_flags_live();\n"); /* Load the flags */
@@ -1925,8 +1922,8 @@ gen_opcode (unsigned long int opcode)
 	}
 	else {
 	    start_brace();
-	    comprintf("\tint tmp=scratchie++;\n"
-		      "\tint bp;\n"
+	    comprintf("\t[[maybe_unused]] int tmp=scratchie++;\n"
+		      "\t[[maybe_unused]] int bp;\n"
 		      "\tmov_l_rr(tmp,data);\n");
 	    switch(curi->size) {
 	     case sz_byte: comprintf("\tshra_b_ri(data,srcreg);\n"
@@ -2072,8 +2069,8 @@ gen_opcode (unsigned long int opcode)
 	}
 	else {
 	    start_brace();
-	    comprintf("\tint tmp=scratchie++;\n"
-		      "\tint bp;\n"
+	    comprintf("\t[[maybe_unused]] int tmp=scratchie++;\n"
+		      "\t[[maybe_unused]] int bp;\n"
 		      "\tmov_l_rr(tmp,data);\n");
 	    switch(curi->size) {
 	     case sz_byte: comprintf("\tshll_b_ri(data,srcreg);\n"
@@ -2210,8 +2207,8 @@ gen_opcode (unsigned long int opcode)
 	}
 	else {
 	    start_brace();
-	    comprintf("\tint tmp=scratchie++;\n"
-		      "\tint bp;\n"
+	    comprintf("\t[[maybe_unused]] int tmp=scratchie++;\n"
+		      "\t[[maybe_unused]] int bp;\n"
 		      "\tmov_l_rr(tmp,data);\n");
 	    switch(curi->size) {
 	     case sz_byte: comprintf("\tshrl_b_ri(data,srcreg);\n"
@@ -2353,8 +2350,8 @@ gen_opcode (unsigned long int opcode)
 	}
 	else {
 	    start_brace();
-	    comprintf("\tint tmp=scratchie++;\n"
-		      "\tint bp;\n"
+	    comprintf("\t[[maybe_unused]] int tmp=scratchie++;\n"
+		      "\t[[maybe_unused]] int bp;\n"
 		      "\tmov_l_rr(tmp,data);\n");
 	    switch(curi->size) {
 	     case sz_byte: comprintf("\tshll_b_ri(data,srcreg);\n"
@@ -2534,7 +2531,7 @@ gen_opcode (unsigned long int opcode)
 	}
 	comprintf("\tuae_u16 extra=%s;\n",gen_nextiword());
 	comprintf("\tint r2=(extra>>12)&7;\n"
-		  "\tint tmp=scratchie++;\n");
+		  "\t[[maybe_unused]] int tmp=scratchie++;\n");
        
 	genamode (curi->dmode, "dstreg", curi->size, "dst", 1, 0);
 	/* The two operands are in dst and r2 */
@@ -2744,9 +2741,9 @@ generate_one_opcode (int rp, int noflags)
 	if (table68k[opcode].spos == -1)
 	{
 	    if (((int) table68k[opcode].sreg) >= 128)
-		comprintf ("\tuae_s32 srcreg = (uae_s32)(uae_s8)%d;\n", (int) table68k[opcode].sreg);
+		comprintf ("\t[[maybe_unused]] uae_s32 srcreg = (uae_s32)(uae_s8)%d;\n", (int) table68k[opcode].sreg);
 	    else
-		comprintf ("\tuae_s32 srcreg = %d;\n", (int) table68k[opcode].sreg);
+		comprintf ("\t[[maybe_unused]] uae_s32 srcreg = %d;\n", (int) table68k[opcode].sreg);
 	}
 	else
 	{
@@ -2764,11 +2761,11 @@ generate_one_opcode (int rp, int noflags)
 		sprintf (source, "(opcode & %d)", smsk);
 		
 	    if (table68k[opcode].stype == 3)
-		comprintf ("\tuae_u32 srcreg = imm8_table[%s];\n", source);
+		comprintf ("\t[[maybe_unused]] uae_u32 srcreg = imm8_table[%s];\n", source);
 	    else if (table68k[opcode].stype == 1)
-		comprintf ("\tuae_u32 srcreg = (uae_s32)(uae_s8)%s;\n", source);
+		comprintf ("\t[[maybe_unused]] uae_u32 srcreg = (uae_s32)(uae_s8)%s;\n", source);
 	    else
-		comprintf ("\tuae_u32 srcreg = %s;\n", source);
+		comprintf ("\t[[maybe_unused]] uae_u32 srcreg = %s;\n", source);
 		
 	    comprintf ("#else\n");
 		
@@ -2778,13 +2775,13 @@ generate_one_opcode (int rp, int noflags)
 		sprintf (source, "(opcode & %d)", smsk);
 
 	    if (table68k[opcode].stype == 3)
-		comprintf ("\tuae_s32 srcreg = imm8_table[%s];\n", source);
+		comprintf ("\t[[maybe_unused]] uae_s32 srcreg = imm8_table[%s];\n", source);
 	    else if (table68k[opcode].stype == 1)
-		comprintf ("\tuae_s32 srcreg = (uae_s32)(uae_s8)%s;\n", source);
+		comprintf ("\t[[maybe_unused]] uae_s32 srcreg = (uae_s32)(uae_s8)%s;\n", source);
 	    else
-		comprintf ("\tuae_s32 srcreg = %s;\n", source);
+		comprintf ("\t[[maybe_unused]] uae_s32 srcreg = %s;\n", source);
 		
-		comprintf ("#endif\n");
+	    comprintf ("#endif\n");
 	}
     }
     if (table68k[opcode].duse
@@ -2797,9 +2794,9 @@ generate_one_opcode (int rp, int noflags)
 	if (table68k[opcode].dpos == -1)
 	{
 	    if (((int) table68k[opcode].dreg) >= 128)
-		comprintf ("\tuae_s32 dstreg = (uae_s32)(uae_s8)%d;\n", (int) table68k[opcode].dreg);
+		comprintf ("\t[[maybe_unused]] uae_s32 dstreg = (uae_s32)(uae_s8)%d;\n", (int) table68k[opcode].dreg);
 	    else
-		comprintf ("\tuae_s32 dstreg = %d;\n", (int) table68k[opcode].dreg);
+		comprintf ("\t[[maybe_unused]] uae_s32 dstreg = %d;\n", (int) table68k[opcode].dreg);
 	}
 	else
 	{
@@ -2808,23 +2805,23 @@ generate_one_opcode (int rp, int noflags)
 	    comprintf ("#ifdef HAVE_GET_WORD_UNSWAPPED\n");
 		
 	    if (pos < 8 && (dmsk >> (8 - pos)) != 0)
-		comprintf ("\tuae_u32 dstreg = ((opcode >> %d) | (opcode << %d)) & %d;\n",
+		comprintf ("\t[[maybe_unused]] uae_u32 dstreg = ((opcode >> %d) | (opcode << %d)) & %d;\n",
 			pos ^ 8, 8 - pos, dmsk);
 	    else if (pos != 8)
-		comprintf ("\tuae_u32 dstreg = (opcode >> %d) & %d;\n",
+		comprintf ("\t[[maybe_unused]] uae_u32 dstreg = (opcode >> %d) & %d;\n",
 			pos ^ 8, dmsk);
 	    else
-		comprintf ("\tuae_u32 dstreg = opcode & %d;\n", dmsk);
+		comprintf ("\t[[maybe_unused]] uae_u32 dstreg = opcode & %d;\n", dmsk);
 		
-		comprintf ("#else\n");
+	    comprintf ("#else\n");
 		
 	    if (pos)
-		comprintf ("\tuae_u32 dstreg = (opcode >> %d) & %d;\n",
+		comprintf ("\t[[maybe_unused]] uae_u32 dstreg = (opcode >> %d) & %d;\n",
 			   pos, dmsk);
 	    else
-		comprintf ("\tuae_u32 dstreg = opcode & %d;\n", dmsk);
+		comprintf ("\t[[maybe_unused]] uae_u32 dstreg = opcode & %d;\n", dmsk);
 		
-		comprintf ("#endif\n");
+	    comprintf ("#endif\n");
 	}
     }
 
@@ -2842,12 +2839,12 @@ generate_one_opcode (int rp, int noflags)
 	 table68k[opcode].smode==Ad16 || 
 	 table68k[opcode].smode==Ad8r) 
 	) {
-	comprintf("\tuae_u32 dodgy=(srcreg==(uae_s32)dstreg);\n");
+	comprintf("\t[[maybe_unused]] uae_u32 dodgy=((uae_u32)srcreg==(uae_u32)dstreg);\n");
     }
     else {
-	comprintf("\tuae_u32 dodgy=0;\n");
+	comprintf("\t[[maybe_unused]] uae_u32 dodgy=0;\n");
     }
-    comprintf("\tuae_u32 m68k_pc_offset_thisinst=m68k_pc_offset;\n");
+    comprintf("\t[[maybe_unused]] uae_u32 m68k_pc_offset_thisinst=m68k_pc_offset;\n");
     comprintf("\tm68k_pc_offset+=2;\n");
 
     opcode_str = get_instruction_string (opcode);
@@ -2872,12 +2869,12 @@ generate_one_opcode (int rp, int noflags)
 	    if (noflags) {
 		fprintf (stblfile, "{ op_%lx_%d_comp_nf, 0x%08x, %ld }, /* %s */\n", opcode, postfix, flags, opcode, opcode_str);
 		fprintf (headerfile, "extern compop_func op_%lx_%d_comp_nf;\n", opcode, postfix);
-		printf ("void REGPARAM2 op_%lx_%d_comp_nf(uae_u32 opcode) /* %s */\n{\n", opcode, postfix, opcode_str);
+		printf ("void REGPARAM2 op_%lx_%d_comp_nf([[maybe_unused]] uae_u32 opcode) /* %s */\n{\n", opcode, postfix, opcode_str);
 	    }
 	    else {
 		fprintf (stblfile, "{ op_%lx_%d_comp_ff, 0x%08x, %ld }, /* %s */\n", opcode, postfix, flags, opcode, opcode_str);
 		fprintf (headerfile, "extern compop_func op_%lx_%d_comp_ff;\n", opcode, postfix);
-		printf ("void REGPARAM2 op_%lx_%d_comp_ff(uae_u32 opcode) /* %s */\n{\n", opcode, postfix, opcode_str);
+		printf ("void REGPARAM2 op_%lx_%d_comp_ff([[maybe_unused]] uae_u32 opcode) /* %s */\n{\n", opcode, postfix, opcode_str);
 	    }
 	    com_flush();
 	}
@@ -2937,7 +2934,7 @@ generate_func (int noflags)
 }
 
 int 
-main (int argc, char **argv)
+main ([[maybe_unused]] int argc, [[maybe_unused]] char **argv)
 {
     read_table68k ();
     do_merges ();

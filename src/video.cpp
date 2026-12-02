@@ -189,7 +189,7 @@ vector<video_mode>::const_iterator monitor_desc::find_mode(uint16 apple_mode, ui
  *  Find maximum supported depth for given resolution ID
  */
 
-video_depth monitor_desc::max_depth_of_resolution(uint32 id) const
+video_depth monitor_desc::max_depth_of_resolution([[maybe_unused]] uint32 id) const
 {
 	video_depth m = VDEPTH_1BIT;
 	vector<video_mode>::const_iterator i, end = modes.end();
@@ -484,7 +484,7 @@ int16 monitor_desc::driver_open(void)
 	return noErr;
 }
 
-int16 VideoDriverOpen(uint32 pb, uint32 dce)
+int16 VideoDriverOpen([[maybe_unused]] uint32 pb, uint32 dce)
 {
 	uint8 slot_id = ReadMacInt8(dce + dCtlSlotId);
 	D(bug("VideoDriverOpen slot %02x\n", slot_id));

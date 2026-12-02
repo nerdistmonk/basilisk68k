@@ -344,7 +344,7 @@ int16 XSERDPort::prime_out(uint32 pb, uint32 dce)
  *	Control calls
  */
 
-int16 XSERDPort::control(uint32 pb, uint32 dce, uint16 code)
+int16 XSERDPort::control(uint32 pb, [[maybe_unused]] uint32 dce, uint16 code)
 {
 	switch (code) {
 		case 1:			// KillIO
@@ -511,7 +511,7 @@ int16 XSERDPort::control(uint32 pb, uint32 dce, uint16 code)
  *	Status calls
  */
 
-int16 XSERDPort::status(uint32 pb, uint32 dce, uint16 code)
+int16 XSERDPort::status(uint32 pb, [[maybe_unused]] uint32 dce, uint16 code)
 {
 	switch (code) {
 		case kSERDInputCount: {

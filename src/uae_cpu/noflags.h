@@ -49,24 +49,24 @@ static __inline__ void SET_CFLG_ALWAYS(uae_u32 x)
 
 #ifndef OPTIMIZED_FLAGS
 #undef SET_ZFLG
-#define SET_ZFLG(y) do {uae_u32 dummy=(y); } while (0)
+#define SET_ZFLG(y) do {[[maybe_unused]] uae_u32 dummy=(y); } while (0)
 #endif
 
 #undef SET_CFLG
-#define SET_CFLG(y) do {uae_u32 dummy=(y); } while (0)
+#define SET_CFLG(y) do {[[maybe_unused]] uae_u32 dummy=(y); } while (0)
 #undef SET_VFLG
-#define SET_VFLG(y) do {uae_u32 dummy=(y); } while (0)
+#define SET_VFLG(y) do {[[maybe_unused]] uae_u32 dummy=(y); } while (0)
 #undef SET_NFLG
-#define SET_NFLG(y) do {uae_u32 dummy=(y); } while (0)
+#define SET_NFLG(y) do {[[maybe_unused]] uae_u32 dummy=(y); } while (0)
 #undef SET_XFLG
-#define SET_XFLG(y) do {uae_u32 dummy=(y); } while (0)
+#define SET_XFLG(y) do {[[maybe_unused]] uae_u32 dummy=(y); } while (0)
 
 #undef CLEAR_CZNV
 #define CLEAR_CZNV
 #undef IOR_CZNV
-#define IOR_CZNV(y) do {uae_u32 dummy=(y); } while (0)
+#define IOR_CZNV(y) do {[[maybe_unused]] uae_u32 dummy=(y); } while (0)
 #undef SET_CZNV
-#define SET_CZNV(y) do {uae_u32 dummy=(y); } while (0)
+#define SET_CZNV(y) do {[[maybe_unused]] uae_u32 dummy=(y); } while (0)
 #undef COPY_CARRY
 #define COPY_CARRY 
 

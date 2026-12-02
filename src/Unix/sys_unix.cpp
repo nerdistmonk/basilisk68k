@@ -686,10 +686,6 @@ void SysEject(void *arg)
 
 /*
  *  Format volume (if applicable)
-
-
-/*
- *  Format volume (if applicable)
  */
 
 bool SysFormat(void *arg)
@@ -1034,7 +1030,7 @@ bool SysCDResume(void *arg)
  *  Stop CD audio
  */
 
-bool SysCDStop(void *arg, uint8 lead_out_m, uint8 lead_out_s, uint8 lead_out_f)
+bool SysCDStop(void *arg, [[maybe_unused]] uint8 lead_out_m, [[maybe_unused]] uint8 lead_out_s, [[maybe_unused]] uint8 lead_out_f)
 {
 	mac_file_handle *fh = (mac_file_handle *)arg;
 	if (!fh)
@@ -1059,7 +1055,7 @@ bool SysCDStop(void *arg, uint8 lead_out_m, uint8 lead_out_s, uint8 lead_out_f)
  *  Perform CD audio fast-forward/fast-reverse operation starting from specified address
  */
 
-bool SysCDScan(void *arg, uint8 start_m, uint8 start_s, uint8 start_f, bool reverse)
+bool SysCDScan(void *arg, [[maybe_unused]] uint8 start_m, [[maybe_unused]] uint8 start_s, [[maybe_unused]] uint8 start_f, [[maybe_unused]] bool reverse)
 {
 	mac_file_handle *fh = (mac_file_handle *)arg;
 	if (!fh)

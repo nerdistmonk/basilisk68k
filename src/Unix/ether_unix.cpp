@@ -518,7 +518,7 @@ void ether_reset(void)
  *  Add multicast address
  */
 
-static int16 ether_do_add_multicast(uint8 *addr)
+static int16 ether_do_add_multicast([[maybe_unused]] uint8 *addr)
 {
 	return noErr;
 }
@@ -528,7 +528,7 @@ static int16 ether_do_add_multicast(uint8 *addr)
  *  Delete multicast address
  */
 
-static int16 ether_do_del_multicast(uint8 *addr)
+static int16 ether_do_del_multicast([[maybe_unused]] uint8 *addr)
 {
 	return noErr;
 }
@@ -691,7 +691,7 @@ static void slirp_read_frames(uint32 packet)
 	slirp_rx_len -= pos;
 }
 
-void *slirp_receive_func(void *arg)
+void *slirp_receive_func([[maybe_unused]] void *arg)
 {
 	slirp_glue_run(slirp_input_fds[0]);
 	return NULL;
@@ -703,7 +703,7 @@ void *slirp_receive_func(void *arg)
  *  Packet reception thread
  */
 
-static void *receive_func(void *arg)
+static void *receive_func([[maybe_unused]] void *arg)
 {
 	for (;;) {
 

@@ -48,7 +48,7 @@ SERDPort *the_serd_port[2];
  *  Driver Open() routine
  */
 
-int16 SerialOpen(uint32 pb, uint32 dce, int port)
+int16 SerialOpen([[maybe_unused]] uint32 pb, [[maybe_unused]] uint32 dce, int port)
 {
 	D(bug("SerialOpen port %d, pb %08lx, dce %08lx\n", port, pb, dce));
 
@@ -198,7 +198,7 @@ int16 SerialStatus(uint32 pb, uint32 dce, int port)
  *  Driver Close() routine
  */
 
-int16 SerialClose(uint32 pb, uint32 dce, int port)
+int16 SerialClose([[maybe_unused]] uint32 pb, [[maybe_unused]] uint32 dce, int port)
 {
 	D(bug("SerialClose port %d, pb %08lx, dce %08lx\n", port, pb, dce));
 

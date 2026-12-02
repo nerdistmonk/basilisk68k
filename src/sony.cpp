@@ -254,7 +254,7 @@ static int16 set_dsk_err(int16 err)
  *  Driver Open() routine
  */
 
-int16 SonyOpen(uint32 pb, uint32 dce)
+int16 SonyOpen([[maybe_unused]] uint32 pb, uint32 dce)
 {
 	D(bug("SonyOpen\n"));
 
@@ -496,7 +496,7 @@ int16 SonyControl(uint32 pb, uint32 dce)
  *  Driver Status() routine
  */
 
-int16 SonyStatus(uint32 pb, uint32 dce)
+int16 SonyStatus(uint32 pb, [[maybe_unused]] uint32 dce)
 {
 	uint16 code = ReadMacInt16(pb + csCode);
 	D(bug("SonyStatus %d\n", code));

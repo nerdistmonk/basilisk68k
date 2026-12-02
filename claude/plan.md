@@ -6,8 +6,7 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 
 ## Status
 
-- The last code change is `3395fed8` (the "System" tab rename and the `delay` pref removal, see `completed.md`). Nothing is in progress.
-- Next: the warning cleanup (see Planned work).
+- The last code change is the `-Wall -Wextra` warning cleanup (see `completed.md`). Nothing is in progress.
 
 ## Resume
 
@@ -37,6 +36,7 @@ None. The four from the 2.0 bug sweep were answered on 2026-12-02 (see `complete
   - `SysCDReadTOC` (`src/Unix/sys_unix.cpp`): the track loop may not bound the TOC buffer.
   - `try_buffer` (`src/Unix/Linux/scsi_linux.cpp`): size arithmetic may wrap.
   - The standalone GUI copies `argv[0]` into `g_app_path` with unbounded `strcpy` (`src/Unix/prefs_editor_imgui.cpp`).
+  - `ix86_skip_instruction` (`src/CrossPlatform/sigsegv.cpp`, the `x86_reg_map` bound check): it uses `sizeof(x86_reg_map)/sizeof(x86_reg_map[0]) - 1`, so register R15 is rejected. Seen during the warning cleanup, which only added a cast and kept the check as it was. It errs on the safe side: a fault on R15 is not skipped and the emulator crashes as it would without the handler.
 - Policy items from the sweep, left as they are until the user decides:
   - Guest pointers passed to drivers are not range-checked against Mac RAM.
   - extfs does not stop `..` from leaving the shared folder root.
@@ -82,12 +82,6 @@ Driver codes:
 
 None of these is started. The original steps 1–8 are finished, moot or dropped (see `completed.md`). Known limits left by the user's choice are in `unimplemented.md`.
 
-- Warning cleanup. The user wants the codebase "totally warning free". Decided on 2026-12-02:
-  - Level: `-Wall -Wextra -Wshadow -Wconversion`, set in `src/Unix/CMakeLists.txt`.
-  - Vendored code is exempt: build `src/libslirp` and `src/imgui` without the extra flags, and include their headers as system headers. Do not edit `src/imgui`.
-  - Add `-Werror` only once the build is clean.
-  - Fixes must not change behaviour. A warning that points to a real bug is confirmed at runtime and asked about before it is fixed.
-  - Survey (GCC 16.2.0, release, 2026-12-02): about 10,200 unique warnings. About 8,800 are in the generated CPU code (`compemu.cpp`, `cpuemu.cpp`, fixed in the generators `gencpu`/`gencomp`), 494 in `src/uae_cpu`, 401 in the rest of our code, 515 in libslirp and 7 in ImGui. Largest groups: unused variable (5,166), conversion (2,445), sign-compare (1,167), unused parameter (995), sign-conversion (235). Smaller groups to read closely: shadow (32), implicit fallthrough (14), unused function (13), and from the `-Wall -Wextra` run maybe-uninitialized (7), misleading indentation (6) and unhandled switch case (7).
 - Replace the vendored UAE CPU core with fs-uae's. Planning only: `fs-uae_plan.md`. `readme.md` calls it a stretch goal.
 - A/UX MMU support. It depends on the fs-uae core, which has a working MMU (`readme.md`, "Yet to be implemented features").
 - Multiple monitors: a second window with its own resolution. Planning only: `multimon_plan.md`. Its open questions are not answered yet.

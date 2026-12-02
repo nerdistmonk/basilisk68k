@@ -49,7 +49,7 @@ void ClipExit(void)
  *  Mac application reads clipboard
  */
 
-void GetScrap(void **handle, uint32 type, int32 offset)
+void GetScrap([[maybe_unused]] void **handle, [[maybe_unused]] uint32 type, [[maybe_unused]] int32 offset)
 {
 	D(bug("GetScrap handle %p, type %08x, offset %d\n", handle, type, offset));
 }
@@ -67,7 +67,7 @@ void ZeroScrap()
  *  Mac application wrote to clipboard
  */
 
-void PutScrap(uint32 type, void *scrap, int32 length)
+void PutScrap(uint32 type, [[maybe_unused]] void *scrap, int32 length)
 {
 	D(bug("PutScrap type %08lx, data %08lx, length %ld\n", type, scrap, length));
 	if (length <= 0)

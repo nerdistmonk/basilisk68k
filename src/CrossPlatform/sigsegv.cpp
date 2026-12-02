@@ -97,7 +97,7 @@ enum transfer_size_t {
 #if HAVE_SIGINFO_T
 // Generic extended signal handler
 #define SIGSEGV_ALL_SIGNALS				FAULT_HANDLER(SIGSEGV)
-#define SIGSEGV_FAULT_HANDLER_ARGLIST	int sig, siginfo_t *sip, void *scp
+#define SIGSEGV_FAULT_HANDLER_ARGLIST	[[maybe_unused]] int sig, siginfo_t *sip, void *scp
 #define SIGSEGV_FAULT_HANDLER_ARGLIST_1	siginfo_t *sip, void *scp
 #define SIGSEGV_FAULT_HANDLER_ARGS		sip, scp
 #define SIGSEGV_FAULT_ADDRESS			sip->si_addr
@@ -367,7 +367,7 @@ static bool ix86_skip_instruction(SIGSEGV_REGISTER_TYPE * regs)
 #endif
 		};
 		
-		if (reg < 0 || reg >= (sizeof(x86_reg_map)/sizeof(x86_reg_map[0]) - 1))
+		if (reg < 0 || (size_t)reg >= (sizeof(x86_reg_map)/sizeof(x86_reg_map[0]) - 1))
 			return false;
 
 		// Set 0 to the relevant register part

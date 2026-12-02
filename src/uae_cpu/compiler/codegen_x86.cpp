@@ -448,19 +448,19 @@ LOWFUNC(WRITE,NONE,2,raw_shra_b_ri,(RW1 r, IMM i))
 }
 LENDFUNC(WRITE,NONE,2,raw_shra_b_ri,(RW1 r, IMM i))
 
-LOWFUNC(WRITE,NONE,1,raw_sahf,(R2 dummy_ah))
+LOWFUNC(WRITE,NONE,1,raw_sahf,([[maybe_unused]] R2 dummy_ah))
 {
 	SAHF();
 }
 LENDFUNC(WRITE,NONE,1,raw_sahf,(R2 dummy_ah))
 
-LOWFUNC(NONE,NONE,1,raw_cpuid,(R4 dummy_eax))
+LOWFUNC(NONE,NONE,1,raw_cpuid,([[maybe_unused]] R4 dummy_eax))
 {
 	CPUID();
 }
 LENDFUNC(NONE,NONE,1,raw_cpuid,(R4 dummy_eax))
 
-LOWFUNC(READ,NONE,1,raw_lahf,(W2 dummy_ah))
+LOWFUNC(READ,NONE,1,raw_lahf,([[maybe_unused]] W2 dummy_ah))
 {
 	LAHF();
 }
@@ -576,7 +576,7 @@ LOWFUNC(NONE,NONE,2,raw_mul_64_32,(RW4 d, RW4 s))
 }
 LENDFUNC(NONE,NONE,2,raw_mul_64_32,(RW4 d, RW4 s))
 
-LOWFUNC(NONE,NONE,2,raw_mul_32_32,(RW4 d, R4 s))
+LOWFUNC(NONE,NONE,2,raw_mul_32_32,([[maybe_unused]] RW4 d, [[maybe_unused]] R4 s))
 {
 	abort(); /* %^$&%^$%#^ x86! */
 }
@@ -1806,7 +1806,7 @@ static bool target_check_bsf(void)
 			int ZF = (flags >>  6) & 1;
 			int CF = flags & 1;
 			tmp = (value == 0);
-			if (ZF != tmp || SF != g_SF || OF != g_OF || CF != g_CF)
+			if ((unsigned long)ZF != tmp || SF != g_SF || OF != g_OF || CF != g_CF)
 				mismatch = true;
 		}
 	}}}}

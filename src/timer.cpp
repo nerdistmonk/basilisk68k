@@ -105,7 +105,7 @@ inline static TMDesc *find_desc(uint32 tm)
  *  Enqueue task in Time Manager queue
  */
 
-static void enqueue_tm(uint32 tm)
+static void enqueue_tm([[maybe_unused]] uint32 tm)
 {
 #if TM_QUEUE
 	uint32 tm_var = ReadMacInt32(0xb30);
@@ -119,7 +119,7 @@ static void enqueue_tm(uint32 tm)
  *  Remove task from Time Manager queue
  */
 
-static void dequeue_tm(uint32 tm)
+static void dequeue_tm([[maybe_unused]] uint32 tm)
 {
 #if TM_QUEUE
 	uint32 p = ReadMacInt32(0xb30);
@@ -367,7 +367,7 @@ int16 PrimeTime(uint32 tm, int32 time)
  */
 
 #if PRECISE_TIMING_POSIX
-static void *timer_func(void *arg)
+static void *timer_func([[maybe_unused]] void *arg)
 {
 	pthread_mutex_lock(&wakeup_time_lock);
 	while (!timer_thread_cancel) {

@@ -55,7 +55,7 @@ static uint32 find_rsrc_data(const uint8 *rsrc, uint32 max, const uint8 *search,
  *  Install SynchIdleTime() patch
  */
 
-static void patch_idle_time(uint8 *p, uint32 size, int n = 1)
+static void patch_idle_time(uint8 *p, uint32 size, [[maybe_unused]] int n = 1)
 {
 	if (!PrefsFindBool("idlewait"))
 		return;

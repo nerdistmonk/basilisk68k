@@ -168,8 +168,9 @@ void EmulOp(uint16 opcode, M68kRegisters *r)
 						case 3: b = t >> 24; break;
 					}
 					r->d[2] = b;
-				} else
+				} else {
 					D(bug("RTC %s op %d, d1 %08lx d2 %08lx\n", is_read ? "read" : "write", reg, r->d[1], r->d[2]));
+				}
 			}
 			r->d[0] = 0;
 			r->d[1] = r->d[2];

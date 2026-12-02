@@ -162,7 +162,7 @@ bool scsi_is_target_present(int id)
  *  Set SCSI target (returns false on error)
  */
 
-bool scsi_set_target(int id, int lun)
+bool scsi_set_target(int id, [[maybe_unused]] int lun)
 {
 	int new_fd = fds[id];
 	if (new_fd < 0)

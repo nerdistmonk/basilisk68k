@@ -325,6 +325,31 @@ The user answered two of the open decisions from `plan.md`.
 - **`delay` pref removed.** The user chose "Remove it". It slept N µs every 64k instructions, and only while the CPU speed limit was off. Removed: the prefs item, `DELAY_QUANTUM`, `delay_us` and `delay_insns` in `src/cpu_speed.cpp`, and `<unistd.h>` there (only `usleep` used it). With the limit off, the quantum is always `FREE_QUANTUM`. A prefs file that still has a `delay` line prints `WARNING: Unknown preferences keyword 'delay'` and loads normally.
 - **Verified.** GCC 16.2.0: `build_release`, `build_debug` and a `-DENABLE_STANDALONE_GUI=ON` build give 0 warnings at the default warning level. As `macemutest` under Xvfb, with `delay 100` in the prefs: the warning above is printed, the settings window shows the "System" tab with RAM, model ID, CPU type, speed limit, hotkey, ROM and the three checkboxes. With the speed limit checked, Start boots System 7.6.1 to the desktop with the title "Basilisk68k - CPU limit: 68040 25 MHz". Ctrl+F12 removes the limit (title "Basilisk68k"). Special > Shut Down exits with code 0.
 
+### Warning cleanup (`-Wall -Wextra`)
+
+The user wants the codebase "totally warning free". A first attempt at `-Wall -Wextra -Wshadow -Wconversion` was discarded unfinished. The user then chose `-Wall -Wextra` only, started again from `580d7dd7`.
+
+- **Flags.** `src/Unix/CMakeLists.txt` adds `-Wall -Wextra` per target to `build68k`, `gencpu`, `gencomp`, the generated-CPU object libraries, `basilisk68k` and `basilisk68kGUI`. Vendored libslirp (`bii_slirp`) keeps its upstream settings. `src/imgui` is untouched and compiles clean at this level.
+- **`ENABLE_WERROR` (OFF).** By the user's choice, an opt-in switch adds `-Werror` to the same targets. It is off so a newer GCC with new warnings cannot break a normal build. Documented in `readme.md`.
+- **Generated CPU code.** Fixed in the generators (`gencpu.c`, `gencomp.c`), not in their output. `cpuemu.cpp` and `compemu.cpp` have 0 warnings, and every object built from them is byte-identical to before.
+- **Dead code deleted** after a whole-tree search, including `#if`-disabled code and generated sources (the user's rule: "delete the unused code, but be sure it's truly unused"):
+  - `compemu_support.cpp`: `ru_fill`, `ru_fill_ea`, `regusage`, the `ru_set*` helpers, `may_trap`, `nextused`, `flush_keepflags`.
+  - `newcpu.cpp`: `m68k_verify`, `verify_ea`, `regs_backup`, `backup_pointer`, `n_insns`, `n_spcinsns`.
+  - `video_sdl3.cpp`: `is_fullscreen`.
+  - Declarations with no definition or no caller: the FPU control-register accessors in `fpu/core.h` and `fast_scale` in `fpu/fpu_ieee.h`.
+  - `build68k.c` `patbits` and `readcpu.cpp` `flaglive`/`flagdead`, plus unused locals across the JIT.
+- **Kept, because another configuration uses them.** `fp_do_pow`/`fp_do_log1p` in `fpu/mathlib.cpp` (used when `FPU_USE_ISO_C99` is 0, and their guard now matches), `x86_fpucw` (now inside `#if USE_X86_FPUCW`), and variables used only in DEBUG builds or kept for a side effect (`[[maybe_unused]]`).
+- **Unused parameters.** The 113 parameters that callback signatures require but the bodies don't use are marked `[[maybe_unused]]`. This changes no machine code.
+- **Other fixes.** `[[fallthrough]]` on intended switch fall-throughs (Duff's device in `video_blit.h`, `scsi.cpp`, `tinyxml2.cpp`, `gencomp.c`), braces and indentation that matched what the code does, explicit casts on signed/unsigned comparisons that keep the old result, and `{}` initialisers.
+- **Proof of no behaviour change.** Every object was compared with a baseline build. 8 of 146 differed, and each difference was explained:
+  - the three generator tools;
+  - `rpc_unix` and `prefs_unix`: loop and position variables now use the matching unsigned types, with the same results for every possible input (`prefs_unix`: paths shorter than 2 GB);
+  - `compemu_support`: with inlining disabled, the only differences are a removed dead comparison and an equivalent instruction order.
+- **Two real bugs, confirmed at runtime and fixed by the user's choice:**
+  - `compiler_use_jit` (`compemu_support.cpp`): a negative `jitcachesize` passed the "less than 1 MB" check because of a signed/unsigned comparison, so the JIT came on with a 512 MB cache. The check now compares signed values, and the JIT is off for such values. Verified: `jitcachesize -1` gave a 512 MB executable mapping before and none after.
+  - FMOVEM in the JIT FPU (`comp_fpp_opp`, `compemu_fpp.cpp`): `get_fp_ad` returns -1 for addressing modes the JIT cannot handle, but the result was stored in an unsigned variable, so `if (ad < 0)` never fired and -1 would be used as a JIT register number. The check now works and hands the instruction to the interpreter (`FAIL(1)`), as the same function does for its other unsupported cases. A System 7 boot under gdb with the JIT FPU compiled no FMOVEM, so the path was not exercised at runtime.
+- **Verified.** GCC 16.2.0: `build_release`, `build_debug`, a `-DENABLE_STANDALONE_GUI=ON` build and that build with `-DENABLE_WERROR=ON` all give 0 warnings and 0 errors. `-Wall -Wextra` reaches all 114 project source files (the GUI build) and none of libslirp's 32. As `macemutest` under Xvfb, the release build with `jit true` and `jitfpu true` boots System 7.6.1 to the desktop with the default 8 MB translation cache, and Special > Shut Down exits cleanly.
+
 ## Verification log (completed work)
 
 "Runtime" means run under Xvfb as `macemutest`. "Build" means compile-only.

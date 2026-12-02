@@ -38,7 +38,8 @@
 #undef	FPU
 #define	FPU		fpu.
 
-#if defined(FPU_IEEE) && defined(USE_X87_ASSEMBLY)
+/* Only used by mathlib.h when the ISO C99 math functions are disabled */
+#if !FPU_USE_ISO_C99 && defined(FPU_IEEE) && defined(USE_X87_ASSEMBLY)
 
 PRIVATE fpu_extended fp_do_pow(fpu_extended x, fpu_extended y)
 {

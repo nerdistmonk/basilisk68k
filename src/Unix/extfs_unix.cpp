@@ -254,7 +254,7 @@ void get_finfo(const char *path, uint32 finfo, uint32 fxinfo, bool is_dir)
 	}
 }
 
-void set_finfo(const char *path, uint32 finfo, uint32 fxinfo, bool is_dir)
+void set_finfo(const char *path, uint32 finfo, uint32 fxinfo, [[maybe_unused]] bool is_dir)
 {
 	struct utimbuf times;
 	times.actime = MacTimeToTime(ReadMacInt32(finfo - ioFlFndrInfo + ioFlCrDat));
@@ -304,7 +304,7 @@ int open_rfork(const char *path, int flag)
 	return open_rsrc(path, flag);
 }
 
-void close_rfork(const char *path, int fd)
+void close_rfork([[maybe_unused]] const char *path, int fd)
 {
 	close(fd);
 }

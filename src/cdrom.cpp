@@ -501,7 +501,7 @@ uint16 InsertNewDriverUnit(uint32 handle) {
  *  Driver Open() routine
  */
 
-int16 CDROMOpen(uint32 pb, uint32 dce)
+int16 CDROMOpen([[maybe_unused]] uint32 pb, uint32 dce)
 {
 	D(bug("CDROMOpen\n"));
 	
@@ -1143,7 +1143,7 @@ int16 CDROMControl(uint32 pb, uint32 dce)
  *  Driver Status() routine
  */
 
-int16 CDROMStatus(uint32 pb, uint32 dce)
+int16 CDROMStatus(uint32 pb, [[maybe_unused]] uint32 dce)
 {
 	drive_vec::iterator info = get_drive_info(ReadMacInt16(pb + ioVRefNum), ReadMacInt16(pb + ioRefNum));
 	uint16 code = ReadMacInt16(pb + csCode);

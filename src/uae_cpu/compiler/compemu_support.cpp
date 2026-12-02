@@ -148,11 +148,6 @@ static inline bool is_const_jump(uae_u32 opcode)
 	return (prop[opcode].cflow == fl_const_jump);
 }
 
-static inline bool may_trap(uae_u32 opcode)
-{
-	return (prop[opcode].cflow & fl_trap) != 0;
-}
-
 static inline unsigned int cft_map (unsigned int f)
 {
 #ifndef HAVE_GET_WORD_UNSWAPPED
@@ -242,8 +237,6 @@ static int writereg_specific(int r, int size, int spec);
 static void prepare_for_call_1(void);
 static void prepare_for_call_2(void);
 static void align_target(uae_u32 a);
-
-static uae_s32 nextused[VREGS];
 
 uae_u32 m68k_pc_offset;
 
@@ -494,7 +487,7 @@ static __inline__ void mark_callers_recompile(blockinfo * bi)
   }
 }
 
-static __inline__ blockinfo* get_blockinfo_addr_new(void* addr, int setstate)
+static __inline__ blockinfo* get_blockinfo_addr_new(void* addr, [[maybe_unused]] int setstate)
 {
     blockinfo*  bi=get_blockinfo_addr(addr);
     int i;
@@ -502,8 +495,6 @@ static __inline__ blockinfo* get_blockinfo_addr_new(void* addr, int setstate)
     if (!bi) {
 	for (i=0;i<MAX_HOLD_BI && !bi;i++) {
 	    if (hold_bi[i]) {
-		uae_u32 cl=cacheline(addr);
-		
 		bi=hold_bi[i];
 		hold_bi[i]=NULL;
 		bi->pc_p=(uae_u8 *)addr;
@@ -793,231 +784,6 @@ static __inline__ void flush_flags(void)
 int touchcnt;
 
 /********************************************************************
- * Partial register flushing for optimized calls                    *
- ********************************************************************/
-
-struct regusage {
-	uae_u16 rmask;
-	uae_u16 wmask;
-};
-
-static inline void ru_set(uae_u16 *mask, int reg)
-{
-#if USE_OPTIMIZED_CALLS
-	*mask |= 1 << reg;
-#endif
-}
-
-static inline bool ru_get(const uae_u16 *mask, int reg)
-{
-#if USE_OPTIMIZED_CALLS
-	return (*mask & (1 << reg));
-#else
-	/* Default: instruction reads & write to register */
-	return true;
-#endif
-}
-
-static inline void ru_set_read(regusage *ru, int reg)
-{
-	ru_set(&ru->rmask, reg);
-}
-
-static inline void ru_set_write(regusage *ru, int reg)
-{
-	ru_set(&ru->wmask, reg);
-}
-
-static void ru_fill_ea(regusage *ru, int reg, amodes mode,
-					   wordsizes size, int write_mode)
-{
-	switch (mode) {
-	case Areg:
-		reg += 8;
-		/* fall through */
-	case Dreg:
-		ru_set(write_mode ? &ru->wmask : &ru->rmask, reg);
-		break;
-	case Ad16:
-		/* skip displacement */
-		m68k_pc_offset += 2;
-	case Aind:
-	case Aipi:
-	case Apdi:
-		ru_set_read(ru, reg+8);
-		break;
-	case Ad8r:
-		ru_set_read(ru, reg+8);
-		/* fall through */
-	case PC8r: {
-		uae_u16 dp = comp_get_iword((m68k_pc_offset+=2)-2);
-		reg = (dp >> 12) & 15;
-		ru_set_read(ru, reg);
-		if (dp & 0x100)
-			m68k_pc_offset += (((dp & 0x30) >> 3) & 7) + ((dp & 3) * 2);
-		break;
-	}
-	case PC16:
-	case absw:
-	case imm0:
-	case imm1:
-		m68k_pc_offset += 2;
-		break;
-	case absl:
-	case imm2:
-		m68k_pc_offset += 4;
-		break;
-	case immi:
-		m68k_pc_offset += (size == sz_long) ? 4 : 2;
-		break;
-	}
-}
-
-/* TODO: split into a static initialization part and a dynamic one
-   (instructions depending on extension words) */
-static void ru_fill(regusage *ru, uae_u32 opcode)
-{
-	m68k_pc_offset += 2;
-
-	/* Default: no register is used or written to */
-	ru->rmask = 0;
-	ru->wmask = 0;
-
-	uae_u32 real_opcode = cft_map(opcode);
-	struct instr *dp = &table68k[real_opcode];
-
-	bool rw_dest = true;
-	bool handled = false;
-
-	/* Handle some instructions specifically */
-	uae_u16 ext;
-	switch (dp->mnemo) {
-	case i_BFCHG:
-	case i_BFCLR:
-	case i_BFEXTS:
-	case i_BFEXTU:
-	case i_BFFFO:
-	case i_BFINS:
-	case i_BFSET:
-	case i_BFTST:
-		ext = comp_get_iword((m68k_pc_offset+=2)-2);
-		if (ext & 0x800) ru_set_read(ru, (ext >> 6) & 7);
-		if (ext & 0x020) ru_set_read(ru, ext & 7);
-		ru_fill_ea(ru, dp->dreg, (amodes)dp->dmode, (wordsizes)dp->size, 1);
-		if (dp->dmode == Dreg)
-			ru_set_read(ru, dp->dreg);
-		switch (dp->mnemo) {
-		case i_BFEXTS:
-		case i_BFEXTU:
-		case i_BFFFO:
-			ru_set_write(ru, (ext >> 12) & 7);
-			break;
-		case i_BFINS:
-			ru_set_read(ru, (ext >> 12) & 7);
-			/* fall through */
-		case i_BFCHG:
-		case i_BFCLR:
-		case i_BSET:
-			if (dp->dmode == Dreg)
-				ru_set_write(ru, dp->dreg);
-			break;
-		}
-		handled = true;
-		rw_dest = false;
-		break;
-
-	case i_BTST:
-		rw_dest = false;
-		break;
-
-	case i_CAS:
-	{
-		ext = comp_get_iword((m68k_pc_offset+=2)-2);
-		int Du = ext & 7;
-		ru_set_read(ru, Du);
-		int Dc = (ext >> 6) & 7;
-		ru_set_read(ru, Dc);
-		ru_set_write(ru, Dc);
-		break;
-	}
-	case i_CAS2:
-	{
-		int Dc1, Dc2, Du1, Du2, Rn1, Rn2;
-		ext = comp_get_iword((m68k_pc_offset+=2)-2);
-		Rn1 = (ext >> 12) & 15;
-		Du1 = (ext >> 6) & 7;
-		Dc1 = ext & 7;
-		ru_set_read(ru, Rn1);
-		ru_set_read(ru, Du1);
-		ru_set_read(ru, Dc1);
-		ru_set_write(ru, Dc1);
-		ext = comp_get_iword((m68k_pc_offset+=2)-2);
-		Rn2 = (ext >> 12) & 15;
-		Du2 = (ext >> 6) & 7;
-		Dc2 = ext & 7;
-		ru_set_read(ru, Rn2);
-		ru_set_read(ru, Du2);
-		ru_set_write(ru, Dc2);
-		break;
-	}
-	case i_DIVL: case i_MULL:
-		m68k_pc_offset += 2;
-		break;
-	case i_LEA:
-	case i_MOVE: case i_MOVEA: case i_MOVE16:
-		rw_dest = false;
-		break;
-	case i_PACK: case i_UNPK:
-		rw_dest = false;
-		m68k_pc_offset += 2;
-		break;
-	case i_TRAPcc:
-		m68k_pc_offset += (dp->size == sz_long) ? 4 : 2;
-		break;
-	case i_RTR:
-		/* do nothing, just for coverage debugging */
-		break;
-	/* TODO: handle EXG instruction */
-	}
-
-	/* Handle A-Traps better */
-	if ((real_opcode & 0xf000) == 0xa000) {
-		handled = true;
-	}
-
-	/* Handle EmulOps better */
-	if ((real_opcode & 0xff00) == 0x7100) {
-		handled = true;
-		ru->rmask = 0xffff;
-		ru->wmask = 0;
-	}
-
-	if (dp->suse && !handled)
-		ru_fill_ea(ru, dp->sreg, (amodes)dp->smode, (wordsizes)dp->size, 0);
-
-	if (dp->duse && !handled)
-		ru_fill_ea(ru, dp->dreg, (amodes)dp->dmode, (wordsizes)dp->size, 1);
-
-	if (rw_dest)
-		ru->rmask |= ru->wmask;
-
-	handled = handled || dp->suse || dp->duse;
-
-	/* Mark all registers as used/written if the instruction may trap */
-	if (may_trap(opcode)) {
-		handled = true;
-		ru->rmask = 0xffff;
-		ru->wmask = 0xffff;
-	}
-
-	if (!handled) {
-		write_log("ru_fill: %04x = { %04x, %04x }\n",
-				  real_opcode, ru->rmask, ru->wmask);
-		abort();
-	}
-}
-
-/********************************************************************
  * register allocation per block logging                            *
  ********************************************************************/
 
@@ -1108,8 +874,6 @@ static __inline__ void log_vwrite(int r)
 /* Using an n-reg to hold a v-reg */
 static __inline__ void log_isreg(int n, int r)
 {
-  static int count = 0;
-  
   if (nstate[n] == L_UNKNOWN && r < 16 && !vwritten[r] && USE_MATCH)
 	nstate[n] = r;
   else {
@@ -1461,7 +1225,6 @@ static  void setlock(int r)
 
 static void mov_nregs(int d, int s)
 {
-    int ns=live.nat[s].nholds;
     int nd=live.nat[d].nholds;
     int i;
 
@@ -1471,7 +1234,7 @@ static void mov_nregs(int d, int s)
     if (nd>0) 
 	free_nreg(d);
 
-	log_isused(d);
+    log_isused(d);
     raw_mov_l_rr(d,s);
 
     for (i=0;i<live.nat[s].nholds;i++) {
@@ -3734,8 +3497,6 @@ MENDFUNC(3,mov_b_bRr,(R4 d, R1 s, IMM offset))
 
 MIDFUNC(1,bswap_32,(RW4 r))
 {
-    int reg=r;
-
     if (isconst(r)) {
 	uae_u32 oldv=live.state[r].val;
 	live.state[r].val=reverse32(oldv);
@@ -5027,7 +4788,7 @@ bool compiler_use_jit(void)
 	}
 	
 	// Don't use JIT if translation cache size is less then MIN_CACHE_SIZE KB
-	if (PrefsFindInt32("jitcachesize") < MIN_CACHE_SIZE) {
+	if (PrefsFindInt32("jitcachesize") < (int32)MIN_CACHE_SIZE) {
 		write_log("<JIT compiler> : translation cache size is less than %d KB. Disabling JIT.\n", MIN_CACHE_SIZE);
 		return false;
 	}
@@ -5187,42 +4948,6 @@ void flush(int save_regs)
     }
 }
 
-static void flush_keepflags(void)
-{
-    int i;
-    
-    for (i=0;i<VFREGS;i++) {
-	if (live.fate[i].needflush==NF_SCRATCH || 
-	    live.fate[i].status==CLEAN) {
-	    f_disassociate(i);
-	}
-    }
-    for (i=0;i<VREGS;i++) {
-	if (live.state[i].needflush==NF_TOMEM) {
-	    switch(live.state[i].status) {
-	     case INMEM:   
-		/* Can't adjust the offset here --- that needs "add" */
-		break;
-	     case CLEAN:   
-	     case DIRTY:   
-		remove_offset(i,-1); tomem(i); break;
-	     case ISCONST: 
-		if (i!=PC_P) 
-		    writeback_const(i); 
-		break;
-	     default: break;
-	    }
-	}
-    }
-    for (i=0;i<VFREGS;i++) {
-	if (live.fate[i].needflush==NF_TOMEM && 
-	    live.fate[i].status==DIRTY) {
-	    f_evict(i);
-	}
-    }
-    raw_fp_cleanup_drop();
-}
-
 void freescratch(void)
 {
     int i;
@@ -5321,7 +5046,6 @@ void register_branch(uae_u32 not_taken, uae_u32 taken, uae_u8 cond)
 
 static uae_u32 get_handler(uae_u32 addr)
 {
-    uae_u32 cl=cacheline(addr);
     blockinfo* bi=get_blockinfo_addr_new((void*)(uintptr)addr,0);
     return (uintptr)bi->direct_handler_to_use;
 }
@@ -5391,11 +5115,6 @@ void writelong(int address, int source, int tmp)
 
 static void readmem_real(int address, int dest, int size, int tmp)
 {
-    int f=tmp; 
-
-    if (size==4 && address!=dest)
-	f=dest;
-
 	switch(size) {
 	 case 1: mov_b_brR(dest,address,MEMBaseDiff); break; 
 	 case 2: mov_w_brR(dest,address,MEMBaseDiff); bswap_16(dest); break;
@@ -5421,19 +5140,6 @@ void readlong(int address, int dest, int tmp)
 
 void get_n_addr(int address, int dest, int tmp)
 {
-	// a is the register containing the virtual address
-	// after the offset had been fetched
-	int a=tmp;
-	
-	// f is the register that will contain the offset
-	int f=tmp;
-	
-	// a == f == tmp if (address == dest)
-	if (address!=dest) {
-	a=address;
-	f=dest;
-	}
-
 #if REAL_ADDRESSING
 	mov_l_rr(dest, address);
 #elif DIRECT_ADDRESSING
@@ -5748,7 +5454,6 @@ static inline int block_check_checksum(blockinfo* bi)
 
 static int called_check_checksum(blockinfo* bi) 
 {
-    dependency* x=bi->deplist;
     int isgood=1;
     int i;
     
@@ -6037,7 +5742,6 @@ static bool merge_blacklist()
 void build_comp(void) 
 {
 	int i;
-    int jumpcount=0;
     unsigned long opcode;
     struct comptbl* tbl=op_smalltbl_0_comp_ff;
     struct comptbl* nftbl=op_smalltbl_0_comp_nf;
@@ -6172,12 +5876,12 @@ void build_comp(void)
 }
 
 
-static void flush_icache_none(int n)
+static void flush_icache_none([[maybe_unused]] int n)
 {
 	/* Nothing to do.  */
 }
     
-static void flush_icache_hard(int n)
+static void flush_icache_hard([[maybe_unused]] int n)
 {
     blockinfo* bi, *dbi;
 
@@ -6214,7 +5918,7 @@ static void flush_icache_hard(int n)
    we simply mark everything as "needs to be checked". 
 */
 
-static inline void flush_icache_lazy(int n)
+static inline void flush_icache_lazy([[maybe_unused]] int n)
 {
     blockinfo* bi;
     blockinfo* bi2;
@@ -6254,7 +5958,7 @@ static inline void flush_icache_lazy(int n)
 	active=NULL;
 }
 
-void flush_icache_range(uae_u8 *start_p, uae_u32 length)
+void flush_icache_range([[maybe_unused]] uae_u8 *start_p, [[maybe_unused]] uae_u32 length)
 {
 	if (!active)
 		return;
@@ -6339,7 +6043,7 @@ static void compile_block(cpu_history* pc_hist, int blocklen)
 	void* specflags=(void*)&regs.spcflags;
 	blockinfo* bi=NULL;
 	blockinfo* bi2;
-	int extra_len=0;
+	[[maybe_unused]] int extra_len=0;	/* used only when !USE_CHECKSUM_INFO */
 
 	redo_current_block=0;
 	if (current_compile_p>=max_compile_start)

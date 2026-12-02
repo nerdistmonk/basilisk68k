@@ -779,7 +779,7 @@ static void xpram_watchdog(void)
 }
 
 #ifdef USE_PTHREADS_SERVICES
-static void *xpram_func(void *arg)
+static void *xpram_func([[maybe_unused]] void *arg)
 {
 	while (!xpram_thread_cancel) {
 		for (int i=0; i<60 && !xpram_thread_cancel; i++)
@@ -835,10 +835,10 @@ static void one_tick(...)
 bool tick_inhibit;
 
 #ifdef USE_PTHREADS_SERVICES
-static void *tick_func(void *arg)
+static void *tick_func([[maybe_unused]] void *arg)
 {
 	uint64 start = GetTicks_usec();
-	int64 ticks = 0;
+	[[maybe_unused]] int64 ticks = 0;	// reported only in DEBUG builds
 	uint64 next = start;
 	while (!tick_thread_cancel) {
 		if (!__atomic_load_n(&tick_inhibit, __ATOMIC_SEQ_CST))
@@ -898,7 +898,7 @@ void WarningAlert(const char *text)
  *  Display choice alert
  */
 
-bool ChoiceAlert(const char *text, const char *pos, const char *neg)
+bool ChoiceAlert(const char *text, [[maybe_unused]] const char *pos, [[maybe_unused]] const char *neg)
 {
 	printf(GetString(STR_SHELL_WARNING_PREFIX), text);
 	return false;	//!!

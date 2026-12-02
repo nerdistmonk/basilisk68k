@@ -115,7 +115,7 @@ static int16 exec_tib(uint32 tib)
 		switch (cmd) {
 			case scInc:
 				WriteMacInt32(tib - 8, ptr + len);
-				// fall through to scNoInc
+				[[fallthrough]];	// to scNoInc
 			case scNoInc:
 				if ((sg_index > 0) && (Mac2HostAddr(ptr) == sg_ptr[sg_index-1] + sg_len[sg_index-1])) {
 					sg_len[sg_index-1] += len;				// Merge to previous entry

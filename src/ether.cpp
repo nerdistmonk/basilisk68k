@@ -286,7 +286,7 @@ static inline bool is_ethernet_broadcast(uint8 *p)
  *  Driver Open() routine
  */
 
-int16 EtherOpen(uint32 pb, uint32 dce)
+int16 EtherOpen([[maybe_unused]] uint32 pb, uint32 dce)
 {
 	D(bug("EtherOpen\n"));
 
@@ -330,7 +330,7 @@ int16 EtherOpen(uint32 pb, uint32 dce)
  *  Driver Control() routine
  */
 
-int16 EtherControl(uint32 pb, uint32 dce)
+int16 EtherControl(uint32 pb, [[maybe_unused]] uint32 dce)
 {
 	uint16 code = ReadMacInt16(pb + csCode);
 	D(bug("EtherControl %d\n", code));
@@ -494,7 +494,7 @@ void EtherReadPacket(uint32 &src, uint32 &dest, uint32 &len, uint32 &remaining)
  *  Read packet from UDP socket
  */
 
-void ether_udp_read(uint32 packet, int length, struct sockaddr_in *from)
+void ether_udp_read(uint32 packet, int length, [[maybe_unused]] struct sockaddr_in *from)
 {
 	// Drop packets sent by us
 	if (memcmp(Mac2HostAddr(packet) + 6, ether_addr, 6) == 0)

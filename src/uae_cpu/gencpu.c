@@ -248,13 +248,13 @@ static void genamode (amodes mode, char *reg, wordsizes size, char *name, int ge
 	if (getv == 1)
 	    switch (size) {
 	     case sz_byte:
-		printf ("\tuae_s8 %s = m68k_dreg(regs, %s);\n", name, reg);
+		printf ("\t[[maybe_unused]] uae_s8 %s = m68k_dreg(regs, %s);\n", name, reg);
 		break;
 	     case sz_word:
-		printf ("\tuae_s16 %s = m68k_dreg(regs, %s);\n", name, reg);
+		printf ("\t[[maybe_unused]] uae_s16 %s = m68k_dreg(regs, %s);\n", name, reg);
 		break;
 	     case sz_long:
-		printf ("\tuae_s32 %s = m68k_dreg(regs, %s);\n", name, reg);
+		printf ("\t[[maybe_unused]] uae_s32 %s = m68k_dreg(regs, %s);\n", name, reg);
 		break;
 	     default:
 		abort ();
@@ -266,10 +266,10 @@ static void genamode (amodes mode, char *reg, wordsizes size, char *name, int ge
 	if (getv == 1)
 	    switch (size) {
 	     case sz_word:
-		printf ("\tuae_s16 %s = m68k_areg(regs, %s);\n", name, reg);
+		printf ("\t[[maybe_unused]] uae_s16 %s = m68k_areg(regs, %s);\n", name, reg);
 		break;
 	     case sz_long:
-		printf ("\tuae_s32 %s = m68k_areg(regs, %s);\n", name, reg);
+		printf ("\t[[maybe_unused]] uae_s32 %s = m68k_areg(regs, %s);\n", name, reg);
 		break;
 	     default:
 		abort ();
@@ -342,13 +342,13 @@ static void genamode (amodes mode, char *reg, wordsizes size, char *name, int ge
 	    abort ();
 	switch (size) {
 	 case sz_byte:
-	    printf ("\tuae_s8 %s = %s;\n", name, gen_nextibyte ());
+	    printf ("\t[[maybe_unused]] uae_s8 %s = %s;\n", name, gen_nextibyte ());
 	    break;
 	 case sz_word:
-	    printf ("\tuae_s16 %s = %s;\n", name, gen_nextiword ());
+	    printf ("\t[[maybe_unused]] uae_s16 %s = %s;\n", name, gen_nextiword ());
 	    break;
 	 case sz_long:
-	    printf ("\tuae_s32 %s = %s;\n", name, gen_nextilong ());
+	    printf ("\t[[maybe_unused]] uae_s32 %s = %s;\n", name, gen_nextilong ());
 	    break;
 	 default:
 	    abort ();
@@ -357,17 +357,17 @@ static void genamode (amodes mode, char *reg, wordsizes size, char *name, int ge
      case imm0:
 	if (getv != 1)
 	    abort ();
-	printf ("\tuae_s8 %s = %s;\n", name, gen_nextibyte ());
+	printf ("\t[[maybe_unused]] uae_s8 %s = %s;\n", name, gen_nextibyte ());
 	return;
      case imm1:
 	if (getv != 1)
 	    abort ();
-	printf ("\tuae_s16 %s = %s;\n", name, gen_nextiword ());
+	printf ("\t[[maybe_unused]] uae_s16 %s = %s;\n", name, gen_nextiword ());
 	return;
      case imm2:
 	if (getv != 1)
 	    abort ();
-	printf ("\tuae_s32 %s = %s;\n", name, gen_nextilong ());
+	printf ("\t[[maybe_unused]] uae_s32 %s = %s;\n", name, gen_nextilong ());
 	return;
      case immi:
 	if (getv != 1)
@@ -402,9 +402,9 @@ static void genamode (amodes mode, char *reg, wordsizes size, char *name, int ge
 	}
 	start_brace ();
 	switch (size) {
-	 case sz_byte: printf ("\tuae_s8 %s = get_byte(%sa);\n", name, name); break;
-	 case sz_word: printf ("\tuae_s16 %s = get_word(%sa);\n", name, name); break;
-	 case sz_long: printf ("\tuae_s32 %s = get_long(%sa);\n", name, name); break;
+	 case sz_byte: printf ("\t[[maybe_unused]] uae_s8 %s = get_byte(%sa);\n", name, name); break;
+	 case sz_word: printf ("\t[[maybe_unused]] uae_s16 %s = get_word(%sa);\n", name, name); break;
+	 case sz_long: printf ("\t[[maybe_unused]] uae_s32 %s = get_long(%sa);\n", name, name); break;
 	 default: abort ();
 	}
     }
@@ -1362,7 +1362,6 @@ static void gen_opcode (unsigned long int opcode)
 	fill_prefetch_0 ();
 	printf ("return;\n");
 	printf ("didnt_jump:;\n");
-	need_endlabel = 1;
 	}
 	break;
      case i_LEA:
@@ -1396,7 +1395,6 @@ static void gen_opcode (unsigned long int opcode)
 	printf ("return;\n");
 	printf ("\t\t}\n");
 	printf ("\t}\n");
-	need_endlabel = 1;
 	break;
      case i_Scc:
 	genamode (curi->smode, "srcreg", curi->size, "src", 2, 0);
@@ -1883,6 +1881,7 @@ static void gen_opcode (unsigned long int opcode)
 	printf ("\tint regno = (src >> 12) & 15;\n");
 	printf ("\tuae_u32 *regp = regs.regs + regno;\n");
 	printf ("\tif (! m68k_movec2(src & 0xFFF, regp)) goto %s;\n", endlabelstr);
+	need_endlabel = 1;
 	break;
      case i_MOVE2C:
 	genamode (curi->smode, "srcreg", curi->size, "src", 1, 0);
@@ -1890,6 +1889,7 @@ static void gen_opcode (unsigned long int opcode)
 	printf ("\tint regno = (src >> 12) & 15;\n");
 	printf ("\tuae_u32 *regp = regs.regs + regno;\n");
 	printf ("\tif (! m68k_move2c(src & 0xFFF, regp)) goto %s;\n", endlabelstr);
+	need_endlabel = 1;
 	break;
      case i_CAS:
 	{
@@ -2309,7 +2309,7 @@ static void generate_one_opcode (int rp)
 	if (table68k[opcode].flagdead == 0)
 	printf ("#ifndef NOFLAGS\n");
 
-	printf ("void REGPARAM2 CPUFUNC(op_%lx_%d)(uae_u32 opcode) /* %s */\n{\n", opcode, postfix, opcode_str);
+	printf ("void REGPARAM2 CPUFUNC(op_%lx_%d)([[maybe_unused]] uae_u32 opcode) /* %s */\n{\n", opcode, postfix, opcode_str);
 	printf ("\tcpuop_begin();\n");
 
     switch (table68k[opcode].stype) {
@@ -2339,9 +2339,9 @@ static void generate_one_opcode (int rp)
     {
 	if (table68k[opcode].spos == -1) {
 	    if (((int) table68k[opcode].sreg) >= 128)
-		printf ("\tuae_u32 srcreg = (uae_s32)(uae_s8)%d;\n", (int) table68k[opcode].sreg);
+		printf ("\t[[maybe_unused]] uae_u32 srcreg = (uae_s32)(uae_s8)%d;\n", (int) table68k[opcode].sreg);
 	    else
-		printf ("\tuae_u32 srcreg = %d;\n", (int) table68k[opcode].sreg);
+		printf ("\t[[maybe_unused]] uae_u32 srcreg = %d;\n", (int) table68k[opcode].sreg);
 	} else {
 	    char source[100];
 	    int pos = table68k[opcode].spos;
@@ -2362,11 +2362,11 @@ static void generate_one_opcode (int rp)
 		sprintf (source, "(opcode & %d)", smsk);
 
 	    if (table68k[opcode].stype == 3)
-		printf ("\tuae_u32 srcreg = imm8_table[%s];\n", source);
+		printf ("\t[[maybe_unused]] uae_u32 srcreg = imm8_table[%s];\n", source);
 	    else if (table68k[opcode].stype == 1)
-		printf ("\tuae_u32 srcreg = (uae_s32)(uae_s8)%s;\n", source);
+		printf ("\t[[maybe_unused]] uae_u32 srcreg = (uae_s32)(uae_s8)%s;\n", source);
 	    else
-		printf ("\tuae_u32 srcreg = %s;\n", source);
+		printf ("\t[[maybe_unused]] uae_u32 srcreg = %s;\n", source);
 
 	    printf ("#else\n");
 
@@ -2376,11 +2376,11 @@ static void generate_one_opcode (int rp)
 		sprintf (source, "(opcode & %d)", smsk);
 
 	    if (table68k[opcode].stype == 3)
-		printf ("\tuae_u32 srcreg = imm8_table[%s];\n", source);
+		printf ("\t[[maybe_unused]] uae_u32 srcreg = imm8_table[%s];\n", source);
 	    else if (table68k[opcode].stype == 1)
-		printf ("\tuae_u32 srcreg = (uae_s32)(uae_s8)%s;\n", source);
+		printf ("\t[[maybe_unused]] uae_u32 srcreg = (uae_s32)(uae_s8)%s;\n", source);
 	    else
-		printf ("\tuae_u32 srcreg = %s;\n", source);
+		printf ("\t[[maybe_unused]] uae_u32 srcreg = %s;\n", source);
 
 	    printf ("#endif\n");
 	}
@@ -2393,9 +2393,9 @@ static void generate_one_opcode (int rp)
     {
 	if (table68k[opcode].dpos == -1) {
 	    if (((int) table68k[opcode].dreg) >= 128)
-		printf ("\tuae_u32 dstreg = (uae_s32)(uae_s8)%d;\n", (int) table68k[opcode].dreg);
+		printf ("\t[[maybe_unused]] uae_u32 dstreg = (uae_s32)(uae_s8)%d;\n", (int) table68k[opcode].dreg);
 	    else
-		printf ("\tuae_u32 dstreg = %d;\n", (int) table68k[opcode].dreg);
+		printf ("\t[[maybe_unused]] uae_u32 dstreg = %d;\n", (int) table68k[opcode].dreg);
 	} else {
 	    int pos = table68k[opcode].dpos;
 #if 0
@@ -2406,21 +2406,21 @@ static void generate_one_opcode (int rp)
 	    printf ("#ifdef HAVE_GET_WORD_UNSWAPPED\n");
 
 	    if (pos < 8 && (dmsk >> (8 - pos)) != 0)
-		printf ("\tuae_u32 dstreg = ((opcode >> %d) | (opcode << %d)) & %d;\n",
+		printf ("\t[[maybe_unused]] uae_u32 dstreg = ((opcode >> %d) | (opcode << %d)) & %d;\n",
 			pos ^ 8, 8 - pos, dmsk);
 	    else if (pos != 8)
-		printf ("\tuae_u32 dstreg = (opcode >> %d) & %d;\n",
+		printf ("\t[[maybe_unused]] uae_u32 dstreg = (opcode >> %d) & %d;\n",
 			pos ^ 8, dmsk);
 	    else
-		printf ("\tuae_u32 dstreg = opcode & %d;\n", dmsk);
+		printf ("\t[[maybe_unused]] uae_u32 dstreg = opcode & %d;\n", dmsk);
 
 	    printf ("#else\n");
 
 	    if (pos)
-		printf ("\tuae_u32 dstreg = (opcode >> %d) & %d;\n",
+		printf ("\t[[maybe_unused]] uae_u32 dstreg = (opcode >> %d) & %d;\n",
 			pos, dmsk);
 	    else
-		printf ("\tuae_u32 dstreg = opcode & %d;\n", dmsk);
+		printf ("\t[[maybe_unused]] uae_u32 dstreg = opcode & %d;\n", dmsk);
 
 	    printf ("#endif\n");
 	}
@@ -2431,7 +2431,7 @@ static void generate_one_opcode (int rp)
     gen_opcode (opcode);
     if (need_endlabel)
 	printf ("%s: ;\n", endlabelstr);
-	printf ("\tcpuop_end();\n");
+    printf ("\tcpuop_end();\n");
     printf ("}\n");
 	if (table68k[opcode].flagdead == 0)
 	printf ("\n#endif\n");
@@ -2494,7 +2494,7 @@ static void generate_func (void)
     }
 }
 
-int main (int argc, char **argv)
+int main ([[maybe_unused]] int argc, [[maybe_unused]] char **argv)
 {
     FILE *out;
     read_table68k ();
