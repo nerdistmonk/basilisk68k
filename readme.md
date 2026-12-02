@@ -11,7 +11,7 @@
 - Modern build system, ported fully to cmake.
 - Support for mapping gamepads to the MacOS keyboard layout.
 - Renderer chosen in the Audio/Video pane: OpenGL (default), Software or Vulkan. A change applies on the next launch.
-- Focused on supporting the IICI and Quadra 900 specifically, with the correct CPU auto selected for which machine you choose. (Both systems work in 7.6.1)
+- Focused on supporting the IICI and Quadra 650 specifically, with the correct CPU auto selected for which machine you choose. (Both systems work in 7.6.1)
 - Optional CPU speed limit (System pane) that runs the Mac at the speed of a real 68020, 68030 or 68040 at the clock speeds those Macs shipped with, for software that misbehaves on an unrealistically fast CPU (e.g. Full Tilt! Pinball running in slow motion). A hotkey (Ctrl+F12 by default, configurable) toggles it while the Mac runs, and the window title shows when it is on. Prefs: `cpulimit`, `cpuspeed` (MHz), `speedhotkey`.
 
 ## Yet to be implemented features
