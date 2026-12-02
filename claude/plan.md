@@ -19,7 +19,7 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 
 ## Open decisions
 
-- Keyboard and gamepad share one Mac key state. A release from either source can end a key that the other source still holds. Fix it, or accept it as is? The design is in `completed.md` (Gamepad support).
+- Keyboard and gamepad share one Mac key state. A release from either source can end a key that the other source still holds. Decided 2026-12-02: accepted as is, no code change. The design is in `completed.md` (Gamepad support).
 
 ## Open verification
 
