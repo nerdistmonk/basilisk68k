@@ -350,6 +350,18 @@ The user wants the codebase "totally warning free". A first attempt at `-Wall -W
   - FMOVEM in the JIT FPU (`comp_fpp_opp`, `compemu_fpp.cpp`): `get_fp_ad` returns -1 for addressing modes the JIT cannot handle, but the result was stored in an unsigned variable, so `if (ad < 0)` never fired and -1 would be used as a JIT register number. The check now works and hands the instruction to the interpreter (`FAIL(1)`), as the same function does for its other unsupported cases. A System 7 boot under gdb with the JIT FPU compiled no FMOVEM, so the path was not exercised at runtime.
 - **Verified.** GCC 16.2.0: `build_release`, `build_debug`, a `-DENABLE_STANDALONE_GUI=ON` build and that build with `-DENABLE_WERROR=ON` all give 0 warnings and 0 errors. `-Wall -Wextra` reaches all 114 project source files (the GUI build) and none of libslirp's 32. As `macemutest` under Xvfb, the release build with `jit true` and `jitfpu true` boots System 7.6.1 to the desktop with the default 8 MB translation cache, and Special > Shut Down exits cleanly.
 
+### Upstream FPU rounding fixes and the JIT integer-store handoff (uncommitted)
+
+- **Upstream port.** Two kanjitalk755/macemu commits, applied with the paths rewritten from `BasiliskII/src` to `src`:
+  - `34303ba6` replaces the fallback `fp_round_to_zero`/`fp_round_to_nearest` in `src/uae_cpu/fpu/mathlib.h`. Our x86-64 build uses these fallbacks (`FPU_USE_ISO_C99`). They were `(int)(x)` and `(int)((x)+0.5)`, so -1.0 became 0, -3.7 became -3, 2.5 became 3 instead of 2, and anything past 2^31 became -2147483648.
+  - `8aec957b`, in `src/uae_cpu/fpu/fpu_ieee.cpp`: rounding to an integer sets FPSR INEX2 and accrued INEX when the value changes, and FINT keeps the full value instead of going through a 32-bit integer.
+- **JIT handoff, by the user's choice.** In `put_fp_value` (`src/uae_cpu/compiler/compemu_fpp.cpp`), FMOVE to byte, word or long returns -1, so `comp_fpp_opp` hands the instruction to the interpreter (`FAIL(1)`). The native x87 store ignored the guest FPCR rounding mode and never set INEX2, so the same instruction gave different answers before and after the JIT compiled it. The JIT already did this for FINT, FINTRZ and all FPSR access.
+- **Verified at runtime** with a 68k test app (12 conversions, each run once and then 2000 times, with FPSR read after each). Before the change, the interpreter and JIT were both wrong, and the JIT's last pass differed from its first (round-to-zero 3.7 gave 3, then 4). After the change, the interpreter, Quadra 900 + 68040 + JIT and IIci + 68030 + JIT all give: -1, -4, 2, 3, 3 (round-to-zero), 2 (word), -2 (memory), FINT 5e9 = 5e9, FINT 2.5 = 2.0, FINTRZ -3.7 = -3.0, with INEX2 and accrued INEX set exactly when the value changed. GCC 16.2.0 Release and Debug with `-DENABLE_WERROR=ON`: 0 warnings.
+- **Left as before:**
+  - Out-of-range conversions (1e10 to long) still give -2147483648, where a real 68881 gives 0x7fffffff and sets OPERR.
+  - FINT of -0.4 gives +0.0, where real hardware gives -0.0.
+  - The IEEE core never clears the FPSR exception byte per instruction, so INEX2 stays set until the guest clears FPSR. Upstream does the same.
+
 ## Verification log (completed work)
 
 "Runtime" means run under Xvfb as `macemutest`. "Build" means compile-only.

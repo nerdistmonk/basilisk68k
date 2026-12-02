@@ -6,7 +6,7 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 
 ## Status
 
-- The last code change is `e58eaa73` (the `-Wall -Wextra` warning cleanup, see `completed.md`). Nothing is in progress.
+- The last committed code change is `e58eaa73` (the `-Wall -Wextra` warning cleanup, see `completed.md`). The upstream FPU rounding fixes and the JIT integer-store handoff are done and verified but uncommitted (see `completed.md`).
 
 ## Resume
 
@@ -19,7 +19,12 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 
 ## Open decisions
 
-None. The four from the 2.0 bug sweep were answered on 2026-12-02 (see `completed.md`).
+- **JIT is off with the IIci ROM and a 68040 CPU.** The JIT compiles only while `letit` is set, and only CACR writes set it (`m68k_move2c`, `src/uae_cpu/newcpu.cpp`). On a 68040 the CACR keeps only bits `0x80008000`. The IIci ROM writes 68030-style values (`0x8`, `0x9`), so the instruction-cache bit never sets and `compile_block` never compiles anything. Measured with temporary counters over a 40 s System 7 boot:
+  - IIci + 68040: 0 blocks compiled, about 13,000 CACR writes.
+  - IIci + 68030: about 84,000 compiles, 21,000 at full optimisation.
+  - Quadra 900 + 68040: about 84,000 compiles, 21,000 at full optimisation, with one CACR write (`0x80008000`).
+
+  The project's System 7 test prefs use IIci + `cpu 4`, so earlier JIT boots with those prefs (for example the warning-cleanup boot) ran the interpreter only. Possible fixes have not been designed. Ask the user before any change.
 
 ## Open verification
 
@@ -52,7 +57,7 @@ None. The four from the 2.0 bug sweep were answered on 2026-12-02 (see `complete
 
 Seen during the pinball work (Full Tilt! Space Cadet).
 
-- The JIT runs little of the game: `execute_normal` ran about 73k times per second, and about 7% of CPU time was in JIT code. Cause unknown (`src/uae_cpu/compiler/compemu_support.cpp`).
+- The JIT runs little of the game: `execute_normal` ran about 73k times per second, and about 7% of CPU time was in JIT code. Likely cause: the run used IIci + 68040, where the JIT never turns on (see Open decisions). Not re-measured.
 - Quitting the game prints `WARNING: RmvTime(...): Descriptor not found`. A plain System 7 boot prints it at Special > Shut Down too, on builds from before and after the 2.0 bug sweep.
 - The guest crashed once after quitting the game mid-play, on the binary before `a05f11f9`. Not reproduced.
 

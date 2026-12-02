@@ -321,6 +321,12 @@ STATIC_INLINE int put_fp_value (int val, uae_u32 opcode, uae_u16 extra)
     reg = opcode & 7;
     size = (extra >> 10) & 7;
     ad = (uae_u32)-1;
+
+    /* Integer destinations go to the interpreter: the native x87 store
+       ignores the m68k FPCR rounding mode and does not set INEX2 */
+    if (size == 0 || size == 4 || size == 6)
+	return -1;
+
     switch (mode) {
      case 0:
 	switch (size) {
