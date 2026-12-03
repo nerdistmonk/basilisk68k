@@ -91,6 +91,25 @@ static void fpuop_illg(uae_u32 opcode, [[maybe_unused]] uae_u32 extra)
 
 static uae_s32 temp_fp[4];  /* To convert between FP/integer */
 
+/* After fmov_ext_mr into temp_fp: the 68881 stores an infinity with an
+   all-zero mantissa, the x87 keeps the integer bit set. Clear it. */
+STATIC_INLINE void clear_ext_inf_integer_bit (void)
+{
+    mov_l_rm(S2,(uintptr)temp_fp+8);
+    and_l_ri(S2,0x7fff);
+    sub_l_ri(S2,0x7fff);
+    mov_l_rm(S3,(uintptr)temp_fp+4);
+    sub_l_ri(S3,0x80000000);
+    or_l(S2,S3);
+    mov_l_rm(S3,(uintptr)temp_fp);
+    or_l(S2,S3);
+    mov_l_rm(S3,(uintptr)temp_fp+4);
+    mov_l_ri(S4,0);
+    test_l_rr(S2,S2);
+    cmov_l_rr(S3,S4,4); /* equal: the value is an infinity */
+    mov_l_mr((uintptr)temp_fp+4,S3);
+}
+
 /* return register number, or -1 for failure */
 STATIC_INLINE int get_fp_value (uae_u32 opcode, uae_u16 extra)
 {
@@ -463,6 +482,7 @@ STATIC_INLINE int put_fp_value (int val, uae_u32 opcode, uae_u16 extra)
      case 2:
 	fmov_ext_mr((uintptr)temp_fp,val);
 	delay;
+	clear_ext_inf_integer_bit();
 	mov_w_rm(S2,(uintptr)temp_fp+8);
 	writeword_clobber(ad,S2,S3);
 	add_l_ri(ad,4);
@@ -1008,6 +1028,7 @@ void comp_fpp_opp (uae_u32 opcode, uae_u16 extra)
 				if (list & 0x80) {
 					fmov_ext_mr((uintptr)temp_fp,reg);
 					delay;
+					clear_ext_inf_integer_bit();
 					sub_l_ri(ad,4); 
 					mov_l_rm(S2,(uintptr)temp_fp);
 					writelong_clobber(ad,S2,S3);
@@ -1026,6 +1047,7 @@ void comp_fpp_opp (uae_u32 opcode, uae_u16 extra)
 				if (list & 0x80) {
 					fmov_ext_mr((uintptr)temp_fp,reg);
 					delay;
+					clear_ext_inf_integer_bit();
 					mov_w_rm(S2,(uintptr)temp_fp+8);
 					writeword_clobber(ad,S2,S3);
 					add_l_ri(ad,4);

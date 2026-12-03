@@ -484,6 +484,9 @@ PRIVATE inline void FFPU extract_extended(fpu_register const & src,
 	*wrd2 = 0x80000000 | (srp->ieee.mantissa0 << 11) | ((srp->ieee.mantissa1 & 0xffe00000) >> 21);
 	*wrd3 = srp->ieee.mantissa1 << 11;
 #endif
+	// the 68881 stores an infinity with an all-zero mantissa
+	if (isinf(src))
+		*wrd2 = *wrd3 = 0;
 	fpu_debug(("extract_extended (%.04f) = %X,%X,%X\n",(double)src,*wrd1,*wrd2,*wrd3));
 }
 
@@ -583,8 +586,6 @@ PRIVATE inline void FFPU extract_packed(fpu_register const & src, int k, uae_u32
 		uae_u32 w1;
 		extract_extended(src, &w1, wrd2, wrd3);
 		*wrd1 |= 0x7fff0000;
-		if (isinf(src))
-			*wrd2 = *wrd3 = 0;
 		return;
 	}
 	if (x == 0)
