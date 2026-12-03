@@ -592,7 +592,7 @@ Both found while testing packed decimal; the user asked me to fix them.
 - **Confirmed and verified** with a third guest test app (27 results, same method). The baseline (HEAD `18c30cb9`, UBSan `shift-exponent`) failed 9 signed-zero checks (FMOVE.X and FMOVEM.X stores, FTST, FMOVE.X load, FNEG, FPSR read-back, packed and FMOVEM loads followed by an .X store) and 3 infinity checks (denormal times -Inf lost N; adding 1 to either product gave NaN). FMOVE.D of -0, FMOVE.X of +0 and FTST of +0 passed. With the fix, all of them pass, and so does the packed decimal app (74 of 74), on the IIci, on the Quadra 650 with the JIT on and off, and on the Release build. No UBSan reports. Special > Shut Down exits on every run. 0 warnings with VOSF + standalone GUI + BIN/CUE (no build type and Release), JIT off, and `FPE=uae` with JIT off.
 - **Not changed:** FMOVE.X stored an infinity with the integer bit set (fixed in the next entry). The `FPE=uae` core is not changed.
 
-### FPU infinity store (`HASH`)
+### FPU infinity store (`85011018`)
 
 Found while fixing the infinity helpers; the user asked me to fix it.
 
