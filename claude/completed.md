@@ -27,6 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
+- `HASH`: the `RmvTime ... Descriptor not found` warning is debug-only; System 7 removes one timer task twice at boot.
 - `e50d7c01`: 2.0 audit policy fixes: extfs refuses `.` and `..`, extfs refuses over-long host paths, disk images do not grow on write, `SysGetFileSize(NULL)` is 0, dead `TM_QUEUE` code removed, the shared folder's own Finder info is kept inside it.
 - `dc3eed1c`: 2.0 audit fixes: CD-ROM TOC over 99 tracks, SCSI buffer size wrap, standalone GUI path length, R15 in the instruction skipper.
 - `b0da99f4`: CPU speed limit presets calibrated against MacBench 2.0 Processor scores of real Macs, one rate per speed.
@@ -452,6 +453,10 @@ Five of the six policy items, fixed on the user's word. The sixth (guest pointer
 - **Dead `TM_QUEUE` code (`src/timer.cpp`):** `enqueue_tm`/`dequeue_tm` did nothing with `TM_QUEUE` set to 0, and the disabled dequeue never moved along the queue, so turning it on would have hung. Removed with their three calls.
 - **Shared folder's own Finder info (`open_finf`, `src/Unix/extfs_unix.cpp`):** found while testing the `..` fix, and fixed at the user's request. Finder info for an item lives in a `.finf` folder next to it, so the shared folder's own info (its window position and view) was written to a `.finf` folder in the folder above the share: `/tmp/share/.finf/inner` for a share at `/tmp/share/inner`. With the share path ending in `/`, the info could not be saved at all. It is now kept inside the share as `<share>/.finf/.finf`. The only Mac item with that name is the hidden helper folder itself. Info saved by older builds is not read: the shared folder's window opens at its default place once, and the old `.finf` file above the share can be deleted.
 - **Verified:** ASan/UBSan build and release build, 0 warnings. Harnesses: path building refuses 1007 + 19 characters and 1022 + 2, accepts 1021 + 2 (exactly 1024 bytes) and short names, and leaves the path unchanged on refusal. As `macemutest` under Xvfb, IIci ROM, System 7, JIT off, shared folder on: New Folder, rename to `..` (refused, nothing on the host), rename to `renamed ok` (renamed on the host). Special > Shut Down exits. With a fresh share: moving and closing the Unix window wrote `inner/.finf/.finf` and nothing above the share; booted again with the share path ending in `/`, the window opened where it was left.
+
+### `RmvTime` warning made debug-only (`HASH`)
+
+`WARNING: RmvTime(...): Descriptor not found` was printed once on every boot (all models and ROMs, one in each of about 60 test logs). It seemed to appear on quitting Space Cadet or at Shut Down only because stdout to a file is buffered until exit. Temporary logging of `InsTime`/`RmvTime`/`PrimeTime` on a plain System 7 boot (IIci ROM, JIT off) showed System 7 code installing a task with `InsTime`, never priming it, then calling `RmvTime` on it twice in a row. The second call finds no descriptor and does nothing, as `RmvTime` on a task that is not queued does on a real Mac. The message now goes through `D(bug(...))` in `src/timer.cpp`, so it only prints with `DEBUG` on. `PrimeTime`'s "Descriptor not found" stays a printed error: priming a task that was never installed is a guest bug.
 
 ## Verification log (completed work)
 

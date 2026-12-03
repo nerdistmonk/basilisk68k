@@ -218,7 +218,8 @@ int16 RmvTime(uint32 tm)
 	// Find descriptor
 	TMDesc *desc = find_desc(tm);
 	if (!desc) {
-		printf("WARNING: RmvTime(%08x): Descriptor not found\n", tm);
+		// System 7 removes one task twice during boot; a no-op, as on a real Mac
+		D(bug("RmvTime(%08x): Descriptor not found\n", tm));
 		return 0;
 	}
 

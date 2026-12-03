@@ -47,7 +47,6 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 Seen during the pinball work (Full Tilt! Space Cadet).
 
 - The JIT runs little of the game: `execute_normal` ran about 73k times per second, and about 7% of CPU time was in JIT code. Likely cause: the run used IIci + 68040, where the JIT never turns on. Since `65c31791` the IIci always gets a 68030. Not re-measured.
-- Quitting the game prints `WARNING: RmvTime(...): Descriptor not found`. A plain System 7 boot prints it at Special > Shut Down too, on builds from before and after the 2.0 bug sweep.
 - The user found the game smoother in millions of colours than in 256 colours, before the speed calibration (`b0da99f4`). Unexplained, and not rechecked since.
 - The guest crashed once after quitting the game mid-play, on the binary before `a05f11f9`. Not reproduced.
 
