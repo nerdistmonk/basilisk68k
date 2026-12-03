@@ -27,6 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
+- `da7b41e0`: JIT FPU arithmetic follows the 68k NaN rules; e^-inf and 2^+inf fixed.
 - `31d71e63`: FPU wrong results from the bug hunt fixed (interpreter and JIT); fputest4 added.
 - `e85036a6`: the `-DENABLE_VOSF=ON` build is warning-free again.
 - `ef57a53b`: palette changes are applied at the Mac VBL, in the same frame as the pixels drawn for them.
@@ -647,7 +648,7 @@ From the FPU bug hunt (`plan.md`). The user chose to fix the wrong results first
   - Special > Shut Down exits on every run. One Quadra 650 JIT start-up crashed before the ROM loaded (the known start-up crash in `plan.md`); the retry passed.
   - 0 warnings with Release (JIT on), JIT off, and VOSF + standalone GUI + BIN/CUE (no build type and Release).
 
-### JIT NaN handling (not yet committed)
+### JIT NaN handling (`da7b41e0`)
 
 The user asked for it after the bug-hunt commit. The JIT does its FPU arithmetic natively on the x87, which picks a different default NaN and NaN operand from the 68k.
 
