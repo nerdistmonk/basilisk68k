@@ -27,6 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
+- `e9a2ad1d`: FMOVE to integer saturates, FINT keeps -0, and the basic FPU ops honour the FPCR rounding precision and mode.
 - `da7b41e0`: JIT FPU arithmetic follows the 68k NaN rules; e^-inf and 2^+inf fixed.
 - `31d71e63`: FPU wrong results from the bug hunt fixed (interpreter and JIT); fputest4 added.
 - `e85036a6`: the `-DENABLE_VOSF=ON` build is warning-free again.
@@ -670,7 +671,7 @@ The user asked for it after the bug-hunt commit. The JIT does its FPU arithmetic
   - Special > Shut Down exits on every run. 0 warnings with Release (JIT on), JIT off, and VOSF + standalone GUI + BIN/CUE (no build type and Release).
 - **Found, not changed:** the x87 `fsin` and `fcos` leave arguments of 2^63 or more unreduced (already noted). fs-uae sets N for a negative NaN result (for example FABS of a negative NaN); our interpreter and JIT never do. Not confirmed in the guest; belongs with the deferred status flags.
 
-### FPU wrong numbers: integer conversion, FINT -0, FPCR rounding (uncommitted)
+### FPU wrong numbers: integer conversion, FINT -0, FPCR rounding (`e9a2ad1d`)
 
 The user asked for the 12 `fputest4` checks that still gave a wrong number. Expected values are from the fs-uae SoftFloat oracle.
 
