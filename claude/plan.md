@@ -37,11 +37,6 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 
 ## Open audit items (2.0)
 
-- Suspected in the bug sweep, not confirmed at runtime, not fixed:
-  - `SysCDReadTOC` (`src/Unix/sys_unix.cpp`): the track loop may not bound the TOC buffer.
-  - `try_buffer` (`src/Unix/Linux/scsi_linux.cpp`): size arithmetic may wrap.
-  - The standalone GUI copies `argv[0]` into `g_app_path` with unbounded `strcpy` (`src/Unix/prefs_editor_imgui.cpp`).
-  - `ix86_skip_instruction` (`src/CrossPlatform/sigsegv.cpp`, the `x86_reg_map` bound check): it uses `sizeof(x86_reg_map)/sizeof(x86_reg_map[0]) - 1`, so register R15 is rejected. Seen during the warning cleanup, which only added a cast and kept the check as it was. It errs on the safe side: a fault on R15 is not skipped and the emulator crashes as it would without the handler.
 - Policy items from the sweep, left as they are until the user decides:
   - Guest pointers passed to drivers are not range-checked against Mac RAM.
   - extfs does not stop `..` from leaving the shared folder root.

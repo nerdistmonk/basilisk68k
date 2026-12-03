@@ -67,7 +67,7 @@ user_string_def common_strings[] = {
 	{STR_UNSUPPORTED_ROM_TYPE_ERR, "Unsupported ROM type."},
 	{STR_OPEN_WINDOW_ERR, "Cannot open Mac window."},
 	{STR_OPEN_SCREEN_ERR, "Cannot open Mac screen."},
-	{STR_SCSI_BUFFER_ERR, "Cannot allocate SCSI buffer (requested %d bytes). Giving up."},
+	{STR_SCSI_BUFFER_ERR, "Cannot allocate SCSI buffer (requested %zu bytes). Giving up."},
 	{STR_SCSI_SG_FULL_ERR, "SCSI scatter/gather table full. Giving up."},
 
 	{STR_SMALL_RAM_WARN, "Selected less than 1MB Mac RAM, using 1MB."},

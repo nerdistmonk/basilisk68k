@@ -27,6 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
+- `HASH`: 2.0 audit fixes: CD-ROM TOC over 99 tracks, SCSI buffer size wrap, standalone GUI path length, R15 in the instruction skipper.
 - `b0da99f4`: CPU speed limit presets calibrated against MacBench 2.0 Processor scores of real Macs, one rate per speed.
 - `7a523241`: model menu reads "Mac IICI (System 7.0+)" and "Quadra 650 (System 7.1+)"; readme names the Quadra 650.
 - `5cf45aa7`: JIT block checksums depend on word order, so reloaded code with swapped words is recompiled (68030 crash during a desktop rebuild).
@@ -428,6 +429,16 @@ The limiter's estimated rates ran the Mac about 2.4× too fast. The user measure
   - 68000 and 68020 keep their old, uncalibrated rates.
 - **Verified:** Release build, 0 warnings. As `macemutest` under Xvfb, Quadra 650 ROM, `modelid 14`, 68040 33 MHz, JIT off: MacBench Processor 10.17 (target 10.14). Special > Shut Down exits.
 - **Not measured:** the other presets on our side, and any preset with the JIT on.
+
+### Audit items from the 2.0 bug sweep (`HASH`)
+
+Four suspects from the bug sweep, each confirmed with ASan/UBSan or a crash before the fix and rerun after it. The tests call the real functions from small harnesses in an ASan/UBSan build, with a faked CD drive, SCSI transfer or launch path.
+
+- **CD-ROM TOC (`SysCDReadTOC`, `src/Unix/sys_unix.cpp`):** the drive's track range was trusted. A drive reporting tracks 1–255 wrote past the 804-byte TOC. A drive reporting more than 99 tracks now gets no TOC, as bin/cue sheets with more than 99 tracks are already refused. 99 tracks fill exactly 804 bytes; 100 and 255 are refused.
+- **SCSI buffer size (`try_buffer`, `src/Unix/Linux/scsi_linux.cpp`):** a transfer of `0xFFFFFFE0` bytes wrapped the 32-bit size, so a ~4 GB copy went into a small buffer. Sizes that do not fit 32 bits with the header and command are refused, and the SCSI buffer alert shows. `0xFFFFFFCF`, the largest that fits, is accepted with no overflow. The alert printed the `size_t` length with `%d`, which shows -32 for that request; it uses `%zu` now.
+- **Standalone GUI path (`src/Unix/prefs_editor_imgui.cpp`):** a 5000-byte `argv[0]` overflowed the 4096-byte `g_app_path`. A path that does not fit now shows "Could not start … (File name too long)" and quits. A full path and a bare name still give `…/basilisk68k` and `basilisk68k`.
+- **R15 in the instruction skipper (`ix86_skip_instruction`, `src/CrossPlatform/sigsegv.cpp`):** the bound check had a stray `- 1`, so a faulting load into R15 crashed while the same load into R14 was skipped. Both are skipped now. This only matters with `ignoresegv` on; ROM-write faults are stores and never reached the check.
+- **Verified:** ASan/UBSan build and release build, 0 warnings. No guest boot; none of these paths run in a normal boot without a real CD drive, SCSI device, the standalone GUI or `ignoresegv`.
 
 ## Verification log (completed work)
 

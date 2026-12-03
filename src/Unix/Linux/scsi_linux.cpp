@@ -25,6 +25,7 @@
 #include <linux/../scsi/sg.h>	// workaround for broken RedHat 6.0 /usr/include/scsi
 #include <unistd.h>
 #include <errno.h>
+#include <stdint.h>
 
 #define DRIVER_SENSE 0x08
 
@@ -122,8 +123,11 @@ void SCSIExit(void)
  *  Check if requested data size fits into buffer, allocate new buffer if needed
  */
 
-static bool try_buffer(uint32 size)
+static bool try_buffer(size_t size)
 {
+	// Room for the header and the longest (12-byte) command must not wrap buffer_size
+	if (size > UINT32_MAX - sizeof(sg_header) - 12)
+		return false;
 	size += sizeof(sg_header) + 12;
 	if (size <= buffer_size)
 		return true;
@@ -198,7 +202,7 @@ bool scsi_send_cmd(size_t data_length, bool reading, int sg_size, uint8 **sg_ptr
 	// Check if buffer is large enough, allocate new buffer if needed
 	if (!try_buffer(data_length)) {
 		char str[256];
-		sprintf(str, GetString(STR_SCSI_BUFFER_ERR), data_length);
+		snprintf(str, sizeof str, GetString(STR_SCSI_BUFFER_ERR), data_length);
 		ErrorAlert(str);
 		return false;
 	}

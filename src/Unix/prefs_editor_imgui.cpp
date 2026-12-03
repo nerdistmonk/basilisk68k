@@ -1419,11 +1419,15 @@ int main(int argc, char *argv[])
 		}
 
 		// Run the basilisk68k executable from the same directory as the GUI
-		char *p;
-		strcpy(g_app_path, argv[0]);
-		p = strrchr(g_app_path, '/');
-		p = p ? p + 1 : g_app_path;
-		strcpy(p, "basilisk68k");
+		const char *slash = strrchr(argv[0], '/');
+		int dir_len = slash ? (int)(slash - argv[0] + 1) : 0;
+		int path_len = snprintf(g_app_path, sizeof g_app_path, "%.*sbasilisk68k", dir_len, argv[0]);
+		if (path_len < 0 || (size_t)path_len >= sizeof g_app_path) {
+			char str[512];
+			snprintf(str, sizeof str, GetString(STR_NO_B2_EXE_FOUND), g_app_path, strerror(ENAMETOOLONG));
+			ErrorAlert(str);
+			return 1;
+		}
 
 		char gui_connection_path[256];
 		snprintf(gui_connection_path, sizeof gui_connection_path, "/org/basilisk68k/GUI/%d", getpid());

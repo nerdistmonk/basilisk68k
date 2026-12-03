@@ -857,6 +857,9 @@ bool SysCDReadTOC(void *arg, uint8 *toc)
 		cdrom_tochdr header;
 		if (ioctl(fh->fd, CDROMREADTOCHDR, &header) < 0)
 			return false;
+		// The drive reports the track range; the TOC buffer holds at most 99 tracks plus the lead-out
+		if (header.cdth_trk1 >= header.cdth_trk0 && header.cdth_trk1 - header.cdth_trk0 >= 99)
+			return false;
 		*p++ = header.cdth_trk0;
 		*p++ = header.cdth_trk1;
 

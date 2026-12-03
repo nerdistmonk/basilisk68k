@@ -367,7 +367,7 @@ static bool ix86_skip_instruction(SIGSEGV_REGISTER_TYPE * regs)
 #endif
 		};
 		
-		if (reg < 0 || (size_t)reg >= (sizeof(x86_reg_map)/sizeof(x86_reg_map[0]) - 1))
+		if (reg < 0 || (size_t)reg >= sizeof(x86_reg_map)/sizeof(x86_reg_map[0]))
 			return false;
 
 		// Set 0 to the relevant register part
