@@ -2152,16 +2152,18 @@ static inline void emit_fucomi_st0(int i)
     emit_byte(0xe8+i);
 }
 
-/* The basic ops round to the FPCR's precision and mode, as the interpreter
-   does: while fpu.x87_cw_fpcr is not 0, they run under that x87 control
-   word, and at single or double precision their result is then stored in
-   that format and loaded back, which gives it the format's exponent range.
-   A result below the format's smallest normal number is rounded twice, to
-   the precision and then to the denormal, so it can be one unit off in its
-   last place when rounding to nearest. These clobber the host flags. */
+/* Results round to the FPCR's precision and mode, as the interpreter does:
+   while fpu.x87_cw_fpcr is not 0 they are rounded under that x87 control
+   word, and at single or double precision they are then stored in that
+   format and loaded back, which gives them the format's exponent range.
+   These clobber the host flags. */
 #define X86_FLDCW 0xd905
+#define X86_FNSTSW 0xdd07
 static const double one=1;
 static double fpcr_format_scratch;
+static uae_u8 fpcr_odd_scratch[10];
+static uae_u16 fpcr_sw_scratch;
+static uae_u16 fpcr_cw_odd;
 
 static void fpcr_cw_set(void)
 {
@@ -2212,6 +2214,48 @@ static void fpcr_cw_reset(void)
     fpcr_format_st0();
     _FPUm(X86_FLDCW, (uintptr)&fpu.x87_cw_default, X86_NOREG, X86_NOREG, 1);
     patch_jump8(skip);
+}
+
+/* FADD, FSUB, FMUL, FDIV and FSQRT, between fpcr_op_begin and fpcr_op_end.
+   At single or double precision the op runs toward zero at extended
+   precision, and an inexact result gets its lowest bit set (round to odd),
+   so the one rounding to the format in the FPCR's mode is correct even for
+   a denormal result. Rounding to 24 or 53 bits first would make that two
+   roundings. */
+static void fpcr_op_begin(void)
+{
+    uae_u8 *ext,*done;
+    fpcr_cw_odd=fpu.x87_cw_default|0x0c00;  /* toward zero */
+    CMPLim(FPCR_PRECISION_EXTENDED, (uintptr)&fpu.fpcr.rounding_precision, X86_NOREG, X86_NOREG, 1);
+    ext=emit_jump8(0x74);  /* je: extended */
+    _FPUm(X86_FLDCW, (uintptr)&fpcr_cw_odd, X86_NOREG, X86_NOREG, 1);
+    emit_byte(0xdb);
+    emit_byte(0xe2);  /* fnclex */
+    done=emit_jump8(0xeb);
+    patch_jump8(ext);
+    fpcr_cw_set();
+    patch_jump8(done);
+}
+
+static void fpcr_op_end(void)
+{
+    uae_u8 *ext,*exact,*done;
+    CMPLim(FPCR_PRECISION_EXTENDED, (uintptr)&fpu.fpcr.rounding_precision, X86_NOREG, X86_NOREG, 1);
+    ext=emit_jump32(0x04);  /* je: extended */
+    _FPUm(X86_FNSTSW, (uintptr)&fpcr_sw_scratch, X86_NOREG, X86_NOREG, 1);
+    TESTBim(0x20, (uintptr)&fpcr_sw_scratch, X86_NOREG, X86_NOREG, 1);
+    exact=emit_jump8(0x74);  /* je: exact */
+    FSTPTm((uintptr)fpcr_odd_scratch, X86_NOREG, X86_NOREG, 1);
+    ORBim(1, (uintptr)fpcr_odd_scratch, X86_NOREG, X86_NOREG, 1);
+    FLDTm((uintptr)fpcr_odd_scratch, X86_NOREG, X86_NOREG, 1);
+    patch_jump8(exact);
+    _FPUm(X86_FLDCW, (uintptr)&fpu.x87_cw_fpcr, X86_NOREG, X86_NOREG, 1);
+    fpcr_format_st0();
+    _FPUm(X86_FLDCW, (uintptr)&fpu.x87_cw_default, X86_NOREG, X86_NOREG, 1);
+    done=emit_jump8(0xeb);
+    patch_jump32(ext);
+    fpcr_cw_restore();
+    patch_jump8(done);
 }
 
 /* Rounds st0 to the FPCR's precision and mode */
@@ -2301,18 +2345,18 @@ static void fp2_nan_op(int d, int s, uae_u8 op)
     make_tos(d);
     ds=stackpos(s);
     emit_fucomi_st0(ds);
-    nan=emit_jump8(0x7a);  /* jp: an operand is a NaN */
-    fpcr_cw_set();
+    nan=emit_jump32(0x0a);  /* jp: an operand is a NaN */
+    fpcr_op_begin();
     emit_byte(0xd8);
     emit_byte(op+ds);
-    fpcr_cw_reset();
+    fpcr_op_end();
     emit_fucomi_st0(0);
     done1=emit_jump8(0x7b);  /* jnp: not a NaN */
     emit_byte(0xdd);
     emit_byte(0xd8);  /* drop the NaN */
     raw_fldt((uintptr)m68k_default_nan);
     done2=emit_jump8(0xeb);
-    patch_jump8(nan);
+    patch_jump32(nan);
     emit_fucomi_st0(0);
     keep=emit_jump8(0x7a);  /* jp: the destination is a NaN, keep it */
     emit_byte(0xd9);
@@ -2350,10 +2394,10 @@ LOWFUNC(NONE,NONE,2,raw_fsqrt_rr,(FW d, FR s))
 {
     int ds;
     uae_u8 *nan=fp1_nan_begin(s,&ds);
-    fpcr_cw_set();
+    fpcr_op_begin();
     emit_byte(0xd9);
     emit_byte(0xfa);  /* fsqrt */
-    fpcr_cw_reset();
+    fpcr_op_end();
     fp1_nan_end(nan,ds,FP_NAN_DEFAULT);
     tos_make(d);
 }

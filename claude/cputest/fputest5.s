@@ -65,6 +65,25 @@
 	lea	16(%a1),%a1
 .endm
 
+| Two-operand op under \fpcr, then the result stored with \st (FMOVE.S or
+| FMOVE.D, exact here): FPSR after the op, then the stored value
+.macro	T2S op, dst, src, fpcr, st
+	lea	\dst(%pc),%a0
+	fmovem.x (%a0),%fp0
+	lea	\src(%pc),%a0
+	fmovem.x (%a0),%fp1
+	fmove.l	#\fpcr,%fpcr
+	fmove.l	#0,%fpsr
+	\op	%fp1,%fp0
+	fmove.l	%fpsr,(%a1)+
+	clr.l	(%a1)
+	clr.l	4(%a1)
+	clr.l	8(%a1)
+	\st	%fp0,(%a1)
+	lea	12(%a1),%a1
+	fmove.l	#0,%fpcr
+.endm
+
 | FSINCOS \src(fp1) under \fpcr: records sine (fp0), then cosine (fp2)
 .macro	TSC src, fpcr
 	lea	\src(%pc),%a0
@@ -149,6 +168,14 @@ loop:	lea	32(%a4),%a1
 	T2	fmul.x, k_2m100, k_2m100, 0x40	| S: underflow to 0
 	T2	fmul.x, k_2p600, k_2p600, 0x80	| D: overflow
 	T1	fmove.x, k_dn140, 0x40		| S: denormalized
+| Exact results just below a tie in the single/double denormal range: one
+| rounding goes down; rounding to 24/53 bits first makes a tie that goes up.
+	T2S	fmul.x, k_sdn_a, k_2m127, 0x40, fmove.s
+	T2S	fdiv.x, k_sdn_a, k_2p127, 0x40, fmove.s
+	T2S	fadd.x, k_2m127, k_sdn_b, 0x40, fmove.s
+	T2S	fmul.x, k_ddn_a, k_2m1023, 0x80, fmove.d
+	T2S	fdiv.x, k_ddn_a, k_2p1023, 0x80, fmove.d
+	T2S	fadd.x, k_2m1023, k_ddn_b, 0x80, fmove.d
 
 | ---- 68040 FS/FD operations (FPCR precision ignored)
 	cmp.b	#4,0x12f			| CPUFlag: 68040?
@@ -246,3 +273,11 @@ k_2p200:	.long	0x40c70000,0x80000000,0x00000000
 k_m2p200:	.long	0xc0c70000,0x80000000,0x00000000
 k_2p600:	.long	0x42570000,0x80000000,0x00000000
 k_dn140:	.long	0x3f730000,0x80000800,0x00000000
+k_sdn_a:	.long	0x3fff0000,0x800002ff,0xfffffc00	| 1+2^-22+2^-23-2^-53
+k_sdn_b:	.long	0x3f6a0000,0xbfffffff,0x00000000	| 2^-149(1.5-2^-31)
+k_2m127:	.long	0x3f800000,0x80000000,0x00000000
+k_2p127:	.long	0x407e0000,0x80000000,0x00000000
+k_ddn_a:	.long	0x3fff0000,0x80000000,0x000017f8	| 1+2^-51+2^-52-2^-60
+k_ddn_b:	.long	0x3bcd0000,0xbfc00000,0x00000000	| 2^-1074(1.5-2^-9)
+k_2m1023:	.long	0x3c000000,0x80000000,0x00000000
+k_2p1023:	.long	0x43fe0000,0x80000000,0x00000000

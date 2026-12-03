@@ -27,6 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
+- `PENDING`: the JIT rounds FADD, FSUB, FMUL, FDIV and FSQRT once at FPCR single or double precision, so denormal results match fs-uae; `fputest5` has 62 checks.
 - `b5dd867a`: the FPU honours the FPCR rounding precision and mode in every op (interpreter and JIT); the JIT leaves the 68040 FSxxx/FDxxx ops to the interpreter.
 - `c33e9687`: the interpreter FPU sets the FPSR exception status and accrued flags; fputest4 has 97 checks.
 - `e9a2ad1d`: FMOVE to integer saturates, FINT keeps -0, and the basic FPU ops honour the FPCR rounding precision and mode.
@@ -731,6 +732,18 @@ The user chose "Do it the right way" for the rounding gaps found by `fputest5` (
   - `cputest`, `fputest2`, `fputest3`, `fputest4`: 0 failures on the IIci and on the Quadra 650 with the JIT off; with the JIT on, 0 except `fputest4`'s 30 flag-only failures, identical to before.
   - 0 warnings with Release (JIT on), JIT off, and VOSF + standalone GUI + BIN/CUE (no build type and Release). The `-m32 -mno-sse` check was not rerun: the sandbox has no 32-bit headers, and the non-SSE code it covers is unchanged.
   - Harness flake, not from this change: in 3 of about 25 JIT runs the emulator segfaulted before reading the ROM (twice) or reached the desktop without starting the test app (once). The early segfault happened once before this work too (`fputest2`, JIT on). A rerun passes.
+
+### JIT FPU: one rounding for single and double denormals (`PENDING`)
+
+`b5dd867a` left a JIT residual in `unimplemented.md`: at FPCR single or double precision, a denormal result could be rounded twice. The user asked why it was filed as unimplemented, and approved confirming it in the guest and fixing it.
+
+- **Bug, confirmed in the guest:** 6 new `fputest5` checks (62 in all). FMUL, FDIV and FADD give an exact result just below a tie in the single or double denormal range; the result is stored with FMOVE.S/.D (exact) so the value is compared, not the register form. One rounding goes down (`00400001`, `00080000 00000001`, as fs-uae); the JIT gave `00400002` and `00080000 00000002`, rounding to 24 or 53 bits first and then to the denormal. The interpreter was already right.
+- **Fix** (`codegen_x86.cpp`): at single or double precision FADD, FSUB, FMUL, FDIV and FSQRT run toward zero at extended precision; an inexact result (the x87 PE flag) gets its lowest bit set, then it is rounded once to the format in the FPCR's mode by storing it as a float or double. This is round-to-odd, the method the interpreter uses (`odd_rounded`). Extended precision is unchanged. The jump over a compiled binary op to its NaN path is now 32-bit, as the op grew.
+- **Moved:** the extended-precision transcendentals not rounded in the FPCR mode were in the same `unimplemented.md` entry; they belong to the host long double quirk and are now part of it.
+- **Verified:**
+  - `fputest5` (Quadra 650, JIT on): the 6 new checks give the right values; the only wrong values left are checks 37 and 61 (the 2^-140 storage form); the other 25 failures are flags only. JIT off: Quadra 650 2, IIci 1 (the same storage form).
+  - `cputest`, `fputest2`, `fputest3`: 0 failures in all three configurations. `fputest4`: 0 with the JIT off; with the JIT on, 30 flag-only failures, identical to before.
+  - 0 warnings with Release (JIT on), JIT off, and VOSF + standalone GUI + BIN/CUE (no build type and Release).
 
 ## Verification log (completed work)
 
