@@ -129,7 +129,7 @@ static SDL_Rect sdl_update_video_rect = {0,0,0,0};  // Union of all rects to upd
 static SDL_Mutex * sdl_update_video_mutex = NULL;   // Mutex to protect sdl_update_video_rect
 static int screen_depth;							// Depth of current screen
 static SDL_Palette *sdl_palette = NULL;				// Color palette to be used as CLUT and gamma table
-static bool sdl_palette_changed = false;			// Flag: Palette changed, redraw thread must set new colors
+static bool sdl_palette_changed = false;			// Flag: Palette changed, new colors must be set at the next display update
 static bool force_full_update = false;				// Flag: next VBL update must treat the whole screen as changed
 static bool toggle_fullscreen = false;
 static bool did_add_event_watch = false;
@@ -1457,7 +1457,7 @@ void SDL_monitor_desc::set_palette(uint8 *pal, int num_in)
 #endif
 	}
 
-	// Tell redraw thread to change palette
+	// Have the new colors set at the next display update
 	sdl_palette_changed = true;
 
 	UNLOCK_PALETTE;
@@ -2241,6 +2241,9 @@ static void update_display_at_vbl(void)
 		return;
 	tick_counter = 0;
 
+	// Apply a new palette in the same frame as the pixels drawn for it
+	handle_palette_changes();
+
 	if (__atomic_exchange_n(&force_full_update, false, __ATOMIC_ACQ_REL))
 		invalidate_buffer_copy();
 
@@ -2285,9 +2288,11 @@ static inline void do_video_refresh(void)
 	// Update display
 	video_refresh();
 
-
-	// Set new palette if it was changed
-	handle_palette_changes();
+	// Set new palette if it was changed. Without VOSF this is done at the Mac VBL, see update_display_at_vbl()
+#ifdef ENABLE_VOSF
+	if (use_vosf)
+		handle_palette_changes();
+#endif
 }
 
 // This function is called on non-threaded platforms from a timer interrupt

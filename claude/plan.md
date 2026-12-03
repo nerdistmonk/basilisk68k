@@ -6,7 +6,7 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 
 ## Status
 
-- The last code change is `06a9a926` (screen updated at the Mac VBL, see `completed.md`).
+- The last code change is `HASH` (palette applied at the Mac VBL, see `completed.md`).
 - Supported machines: the IIci ROM as `modelid 5` (68030 with FPU) and the Quadra 650 ROM as `modelid 14` (68040). The settings window calls them "Mac IICI (System 7.0+)" and "Quadra 650 (System 7.1+)". `modelid 14` is the Quadra 900's ID, so Mac OS identifies it as a Quadra 900 (Gestalt machine type 20).
 - The Quadra 900 ROM is dropped by the user's choice (see `completed.md`, Closed by decision). Do not spend time on it.
 
@@ -22,10 +22,6 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 ## Open decisions
 
 - **FPU accuracy.** The FPU uses host x87 long doubles, not SoftFloat. Options given to the user: keep it and fix individual bugs; a hybrid that keeps Basilisk's FPU decoder and does the arithmetic with SoftFloat `floatx80` (from WinUAE/fs-uae, several sessions of work, slower per FPU instruction, JIT FPU compilation turned off); or the full fs-uae core (`fs-uae_plan.md`). I recommended the hybrid. Not decided. Known FPU bugs, not fixed, are listed in `completed.md` (FPU unnormal entry): `fp_do_isnan`, packed decimal, and the `wrd1 && 0x7fff0000` typo.
-
-## Open verification
-
-- **Palette timing (found 2026-12-03, not measured).** In 256 colours and fewer, the Mac's palette changes (`set_palette`, emulation thread) are applied by the redraw thread (`handle_palette_changes`, `src/SDL/video_sdl3.cpp`) on its own 60.00 Hz clock. So a new palette can reach the screen a frame after the pixels drawn for it, and palette fades or colour cycling may show the same 6.6 s beat that `06a9a926` removed for pixels. A possible fix is applying the palette in `update_display_at_vbl`. Ask before changing anything.
 
 ## Open audit items (2.0)
 

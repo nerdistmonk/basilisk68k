@@ -27,6 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
+- `HASH`: palette changes are applied at the Mac VBL, in the same frame as the pixels drawn for them.
 - `06a9a926`: the screen is updated at the Mac VBL, so frames are no longer repeated, skipped or mixed when the redraw thread's clock drifts past the Mac's.
 - `894544c7`: the standalone `basilisk68kGUI` honours `--config` and passes it to `basilisk68k`; the slot ROM vendor and part number are "R.Shaklfrd-Claude" and "basilisk68k".
 - `2ce1c047`: the frame buffer is mapped once at the largest mode's size, so a colour-depth switch no longer overwrites the JIT translation cache.
@@ -505,6 +506,18 @@ Suggested by the user as a video timing check.
   - Release build, 256 colours, Monitors control panel: Thousands → Black & White → 256, each redrawn correctly.
   - After covering the window with another X window and removing it, the screen was repainted; it differed from before only in the menu-bar clock.
   - Special > Shut Down exits on every run.
+
+### Palette applied at the Mac VBL (`HASH`)
+
+Found while fixing `06a9a926`; fixed at the user's request.
+
+- **Fault.** In 256 colours and fewer, the Mac sets colours with `set_palette` on the emulation thread, which edits `sdl_palette` in place. SDL 3.4 caches the colour table in the surface's blit map and rebuilds it only when `SDL_SetSurfacePalette` is called. That call (`update_palette`, via `handle_palette_changes`) ran in the redraw thread on its own 60.00 Hz clock, while the pixels go out at the Mac's 60.15 Hz VBL since `06a9a926`. So a VBL could show new pixels with the old colours.
+- **Confirmed** with a guest app calling `SetEntries` every tick and a probe that logs, at each VBL after the present, the colour the Mac set for the pixel at (320,240) and the colour on screen there. Same settings as `06a9a926` (Q650 ROM, `modelid 14`, 68040, `cpulimit` 40 MHz, JIT off, `frameskip 1`, 640×480, 256 colours).
+  - Palette only (one index's colour changed each tick): 111 of 1797 VBLs showed the previous colour.
+  - Pixels and palette (fill with one of two indexes, then set its colour, each tick): 93 of 1796 VBLs showed a stale colour.
+  - Both in bursts about every 400 ticks (6.6 s).
+- **Fix.** Without VOSF, `update_display_at_vbl` calls `handle_palette_changes` before the changed-block check, inside the same `frameskip` gate, so colours and pixels go out together. The redraw thread still applies the palette when VOSF is in use. Gamma is a no-op under SDL3, so it is not involved.
+- **Verified:** release build, 0 warnings. VOSF build: only its two known warnings. Probe build of this change, same test: 0 of 1797 and 0 of 1796 VBLs wrong, with the palette applied once per tick (3600 times). The end screenshot differs from the baseline run only in the menu-bar clock. Special > Shut Down exits on both runs. Lower depths use the same palette path; not run separately.
 
 ## Verification log (completed work)
 
