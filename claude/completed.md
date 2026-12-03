@@ -27,7 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
-- `HASH`: Time Manager, `Microseconds` and the 60 Hz tick use the monotonic clock, so a host clock step no longer stalls or rushes them.
+- `ce01ad13`: Time Manager, `Microseconds` and the 60 Hz tick use the monotonic clock, so a host clock step no longer stalls or rushes them.
 - `7b3e2691`: the `RmvTime ... Descriptor not found` warning is debug-only; System 7 removes one timer task twice at boot.
 - `e50d7c01`: 2.0 audit policy fixes: extfs refuses `.` and `..`, extfs refuses over-long host paths, disk images do not grow on write, `SysGetFileSize(NULL)` is 0, dead `TM_QUEUE` code removed, the shared folder's own Finder info is kept inside it.
 - `dc3eed1c`: 2.0 audit fixes: CD-ROM TOC over 99 tracks, SCSI buffer size wrap, standalone GUI path length, R15 in the instruction skipper.
@@ -459,7 +459,7 @@ Five of the six policy items, fixed on the user's word. The sixth (guest pointer
 
 `WARNING: RmvTime(...): Descriptor not found` was printed once on every boot (all models and ROMs, one in each of about 60 test logs). It seemed to appear on quitting Space Cadet or at Shut Down only because stdout to a file is buffered until exit. Temporary logging of `InsTime`/`RmvTime`/`PrimeTime` on a plain System 7 boot (IIci ROM, JIT off) showed System 7 code installing a task with `InsTime`, never priming it, then calling `RmvTime` on it twice in a row. The second call finds no descriptor and does nothing, as `RmvTime` on a task that is not queued does on a real Mac. The message now goes through `D(bug(...))` in `src/timer.cpp`, so it only prints with `DEBUG` on. `PrimeTime`'s "Descriptor not found" stays a printed error: priming a task that was never installed is a guest bug.
 
-### Timers use the monotonic clock (`HASH`)
+### Timers use the monotonic clock (`ce01ad13`)
 
 From the inherited TODO item "More accurate Time Manager". The only fault found: Time Manager wakeups, `Microseconds` and `GetTicks_usec` read the host wall clock (`CLOCK_REALTIME`), which network time sync or a manual date change can step. Confirmed with a harness that interposes `clock_gettime` and steps the wall clock back 10 s:
 - A task primed for 200 ms fired after 10.20 s.
