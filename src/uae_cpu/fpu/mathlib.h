@@ -575,38 +575,14 @@ PRIVATE inline void FFPU make_zero_negative(fpu_register & r)
 
 PRIVATE inline void FFPU make_inf_positive(fpu_register & r)
 {
-#if USE_LONG_DOUBLE || USE_QUAD_DOUBLE
-	fp_declare_init_shape(sxp, r, extended);
-	sxp->ieee_nan.exponent	= FP_EXTENDED_EXP_MAX;
-#else
-	fp_declare_init_shape(sxp, r, double);
-	sxp->ieee_nan.exponent	= FP_DOUBLE_EXP_MAX;
-#endif
-	sxp->ieee_nan.negative	= 0;
-	sxp->ieee_nan.mantissa0	= 0;
-	sxp->ieee_nan.mantissa1	= 0;
-#ifdef USE_QUAD_DOUBLE
-	sxp->ieee_nan.mantissa2 = 0;
-	sxp->ieee_nan.mantissa3 = 0;
-#endif
+	// assign a constant: setting the bit fields left the x87 integer bit as it was
+	r = HUGE_VALL;
 }
 
 PRIVATE inline void FFPU make_inf_negative(fpu_register & r)
 {
-#if USE_LONG_DOUBLE || USE_QUAD_DOUBLE
-	fp_declare_init_shape(sxp, r, extended);
-	sxp->ieee_nan.exponent	= FP_EXTENDED_EXP_MAX;
-#else
-	fp_declare_init_shape(sxp, r, double);
-	sxp->ieee_nan.exponent	= FP_DOUBLE_EXP_MAX;
-#endif
-	sxp->ieee_nan.negative	= 1;
-	sxp->ieee_nan.mantissa0	= 0;
-	sxp->ieee_nan.mantissa1	= 0;
-#ifdef USE_QUAD_DOUBLE
-	sxp->ieee_nan.mantissa2 = 0;
-	sxp->ieee_nan.mantissa3 = 0;
-#endif
+	// assign a constant: setting the bit fields left the x87 integer bit as it was
+	r = -HUGE_VALL;
 }
 
 PRIVATE inline fpu_register FFPU fast_fgetexp(fpu_register const & r)

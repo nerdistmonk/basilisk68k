@@ -304,7 +304,7 @@ PRIVATE inline fpu_register FFPU make_extended(uae_u32 wrd1, uae_u32 wrd2, uae_u
 {
 	// is it zero?
 	if ((wrd1 & 0x7fff0000) == 0 && wrd2 == 0 && wrd3 == 0)
-		return 0.0;
+		return (wrd1 & 0x80000000) ? -0.0 : 0.0;
 
 	fpu_register result;
 #if USE_QUAD_DOUBLE
@@ -444,7 +444,8 @@ PRIVATE inline void FFPU extract_extended(fpu_register const & src,
 )
 {
 	if (src == 0.0) {
-		*wrd1 = *wrd2 = *wrd3 = 0;
+		*wrd1 = isneg(src) ? 0x80000000 : 0;
+		*wrd2 = *wrd3 = 0;
 		return;
 	}
 #if USE_QUAD_DOUBLE
