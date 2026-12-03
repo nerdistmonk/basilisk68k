@@ -27,7 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
-- `HASH`: the frame buffer is mapped once at the largest mode's size, so a colour-depth switch no longer overwrites the JIT translation cache.
+- `2ce1c047`: the frame buffer is mapped once at the largest mode's size, so a colour-depth switch no longer overwrites the JIT translation cache.
 - `ce01ad13`: Time Manager, `Microseconds` and the 60 Hz tick use the monotonic clock, so a host clock step no longer stalls or rushes them.
 - `7b3e2691`: the `RmvTime ... Descriptor not found` warning is debug-only; System 7 removes one timer task twice at boot.
 - `e50d7c01`: 2.0 audit policy fixes: extfs refuses `.` and `..`, extfs refuses over-long host paths, disk images do not grow on write, `SysGetFileSize(NULL)` is 0, dead `TM_QUEUE` code removed, the shared folder's own Finder info is kept inside it.
@@ -471,7 +471,7 @@ From the inherited TODO item "More accurate Time Manager". The only fault found:
 
 - **Verified:** the same harness after the fix: the 200 ms task fires at 0.20 s, 61 ticks in 1 s, `Microseconds` 63. ASan/UBSan build and release build, 0 warnings. Release build as `macemutest` under Xvfb, IIci ROM, System 7, JIT on: boots to the desktop, the menu-bar clock shows the correct time, Special > Shut Down exits.
 
-### Frame buffer kept across mode switches (`HASH`)
+### Frame buffer kept across mode switches (`2ce1c047`)
 
 From the inherited TODO item "Fix the video mode switch to cope with a different `mac_frame_base`". That part was already handled: `switch_mode` (`src/video.cpp`) updates the slot's `minorBase`, the DCE, `csBaseAddr` and, without the Display Manager, `ScrnBase`, `CrsrBase` and the PixMap. The switch had a different fault. Each mode switch released the frame buffer and mapped it again at the same address with `MAP_FIXED` (`vm_acquire_framebuffer`, `src/SDL/video_sdl3.cpp`), sized for the new mode. The JIT's 8 MB translation cache is mapped right after the frame buffer, so a larger mode overwrote the start of it. Confirmed as `macemutest` under Xvfb, IIci ROM, System 7, JIT on, `displaycolordepth 8`: Monitors > Thousands crashed with a segmentation fault, and gdb showed the frame buffer mapping grown into the JIT cache with the crash PC inside the overwritten part. With the JIT off, or when starting at the desktop depth (the default, `displaycolordepth 0`, where the buffer starts at its largest), the switch worked, which is why the user could not reproduce it.
 
