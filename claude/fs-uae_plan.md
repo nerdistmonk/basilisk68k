@@ -1,6 +1,6 @@
 # Replacing vendored uae_cpu with fs-uae's CPU core
 
-Status: planning only. Nothing has been changed in the source tree.
+Status: full replacement declined by the user (2026-12-03). The core is improved in place instead; see `plan.md`, Planned work. The phases below are kept for reference only. The "Cheaper alternative" section (porting single pieces such as the MMU or SoftFloat FPU into our core) still applies.
 
 ## Why
 

@@ -687,3 +687,4 @@ These are accepted, and no further work is planned. The user made each decision.
   - Theory, not confirmed: every XPRAM write from this ROM decodes as register 0x01 (D1 = `0x00008438`), overwriting the byte that holds the wait flag.
 - **Quadra 650 alert sounds: not a bug (2026-12-03).** The 2026-12-02 report of no alert sounds with the Quadra 650 ROM was a false alarm; the user confirmed alert sounds worked all along. The item is removed from `plan.md`. Do not reopen it.
 - **Quadra 650 keeps reporting as a Quadra 900 (2026-12-03).** The user chose to keep `modelid 14` as the safer option rather than add `modelid 30`. See `unimplemented.md`, Quirks.
+- **No full CPU core replacement (2026-12-03).** The user ruled out replacing the vendored UAE core with fs-uae's: too much work has gone into the current core. It is improved in place instead. `fs-uae_plan.md` is kept for reference, and single pieces of fs-uae may still be ported.

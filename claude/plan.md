@@ -22,7 +22,7 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 
 ## Open decisions
 
-- **FPU accuracy.** The FPU uses host x87 long doubles, not SoftFloat. Options given to the user: keep it and fix individual bugs; a hybrid that keeps Basilisk's FPU decoder and does the arithmetic with SoftFloat `floatx80` (from WinUAE/fs-uae, several sessions of work, slower per FPU instruction, JIT FPU compilation turned off); or the full fs-uae core (`fs-uae_plan.md`). I recommended the hybrid. Not decided. Known FPU bugs, not fixed, are listed in `completed.md` (FPU unnormal entry): `fp_do_isnan`, packed decimal, and the `wrd1 && 0x7fff0000` typo.
+- **FPU accuracy.** The FPU uses host x87 long doubles, not SoftFloat. Options given to the user: keep it and fix individual bugs; a hybrid that keeps Basilisk's FPU decoder and does the arithmetic with SoftFloat `floatx80` (from WinUAE/fs-uae, several sessions of work, slower per FPU instruction, JIT FPU compilation turned off); or the full fs-uae core (now off the table, see Planned work). I recommended the hybrid. Not decided. Known FPU bugs, not fixed, are listed in `completed.md` (FPU unnormal entry): `fp_do_isnan`, packed decimal, and the `wrd1 && 0x7fff0000` typo.
 
 ## Observed, not investigated
 
@@ -43,8 +43,8 @@ Features:
 
 None of these is started. The original steps 1–8 are finished, moot or dropped (see `completed.md`). Known limits left by the user's choice are in `unimplemented.md`.
 
-- Replace the vendored UAE CPU core with fs-uae's. Planning only: `fs-uae_plan.md`. `readme.md` lists it under "Yet to be implemented features".
-- A/UX MMU support. It depends on the fs-uae core, which has a working MMU (`readme.md`, "Yet to be implemented features").
+- Improve the vendored UAE CPU core in place, in small verified pieces (as with the FPU, `ROL.L` and JIT checksum fixes). `readme.md` lists this as in progress under "Yet to be implemented features". Replacing the core with fs-uae's is off the table, by the user's choice (2026-12-03). Pieces of fs-uae (MMU, SoftFloat) may still be ported into our core; see the "Cheaper alternative" in `fs-uae_plan.md`.
+- A/UX MMU support. It would need an MMU ported into our core, for example fs-uae's `cpummu30.cpp` (`readme.md`, "Yet to be implemented features").
 - Multiple monitors: a second window with its own resolution. Planning only: `multimon_plan.md`. Its open questions are not answered yet.
 
 ## Working rules
