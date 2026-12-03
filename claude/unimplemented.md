@@ -15,6 +15,9 @@
 - **No address error on an odd instruction fetch.** A real 68000 raises exception 3 when the PC is odd. The emulator checks odd addresses only for data operands (`src/uae_cpu/newcpu.cpp:587`), and `m68k_setpc` (`src/uae_cpu/newcpu.h:178`) does no check. Guest code that jumps to an odd address keeps running, where a real Mac would show an address-error bomb. Software that does this would crash on real hardware, so it is rare. Left as is by user choice. Reproduced at runtime on `a5e34237` with the gdb stub, JIT off. The stub set PC to odd `0x11001`, where `BRA.s *` (`60 FE`) was written. The loop kept running with PC at `0x11001` and A7 unchanged, so no exception frame was pushed. The same loop at even `0x11010` behaved the same way. This tests the fetch path, not a guest jump.
 - **2 MB ROMs (Quadra 840AV).** The ROM loader accepts only 64 KB, 128 KB, 256 KB, 512 KB and 1 MB files (`src/Unix/main_unix.cpp:523`); a 2 MB ROM is refused with the ROM size error. Moved from the inherited TODO list.
 - **System 6.0.x.** Declined: `readme.md` lists it under "Never to be implemented" (Mini vMac covers it, and System 7 runs most System 6 software). The `system6` branch (`origin/system6`) has the earlier attempt.
+- **Classic ROM support is unverified.** Classic ROMs load only in an `ADDRESSING=banks` build: `CheckROM()` accepts only 32-bit-clean ROMs with direct or real addressing (`src/rom_patches.cpp:832-837`). The settings window offers only the IIci and Quadra 650 models, and no Classic ROM is in the test set. Two items from the inherited TODO list were never checked:
+  - Mouse button and movement are said to be broken with the ROM mouse handler.
+  - Sound output.
 
 ## Quirks
 
