@@ -27,7 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
-- `HASH`: the standalone `basilisk68kGUI` honours `--config` and passes it to `basilisk68k`; the slot ROM vendor and part number are "R.Shaklfrd-Claude" and "basilisk68k".
+- `894544c7`: the standalone `basilisk68kGUI` honours `--config` and passes it to `basilisk68k`; the slot ROM vendor and part number are "R.Shaklfrd-Claude" and "basilisk68k".
 - `2ce1c047`: the frame buffer is mapped once at the largest mode's size, so a colour-depth switch no longer overwrites the JIT translation cache.
 - `ce01ad13`: Time Manager, `Microseconds` and the 60 Hz tick use the monotonic clock, so a host clock step no longer stalls or rushes them.
 - `7b3e2691`: the `RmvTime ... Descriptor not found` warning is debug-only; System 7 removes one timer task twice at boot.
@@ -473,7 +473,7 @@ From the inherited TODO item "More accurate Time Manager". The only fault found:
 
 - **Verified:** the same harness after the fix: the 200 ms task fires at 0.20 s, 61 ticks in 1 s, `Microseconds` 63. ASan/UBSan build and release build, 0 warnings. Release build as `macemutest` under Xvfb, IIci ROM, System 7, JIT on: boots to the desktop, the menu-bar clock shows the correct time, Special > Shut Down exits.
 
-### Standalone GUI `--config` and slot ROM vendor strings (`HASH`)
+### Standalone GUI `--config` and slot ROM vendor strings (`894544c7`)
 
 - **`--config` in `basilisk68kGUI`.** The standalone GUI ignored `--config`: only `main_unix` set `UserPrefsPath`. Confirmed with strace before the fix: `basilisk68kGUI --config /tmp/guicfg.prefs` opened only `~/.basilisk68k_prefs` and `~/.config/basilisk68k/prefs`, and created the latter. Start also launched `basilisk68k` without the path. Now the GUI's `main` takes `--config <file>` off the command line before `PrefsInit`, the same way `main_unix` does, and Start passes `--config <file>` on to `basilisk68k` (`execvp`, `src/Unix/prefs_editor_imgui.cpp`).
 - **Slot ROM vendor and part number** (user request). The board's vendor ID was "Christian Bauer" and its part number "BasiliskII" (`src/slot_rom.cpp`). They are now "R.Shaklfrd-Claude" and "basilisk68k". Nothing looks these strings up. The offsets and the CRC are computed when the slot ROM is built, and it grows by 4 bytes (about 1354 of the 4096-byte buffer). The slot ROM overwrites the end of the Mac ROM, which on both ROMs is the ROM's own declaration data (IIci: 5094 bytes, Quadra 650: about 54 KB), so the extra bytes replace nothing else. Not changed: the Ethernet sResource name `Network_Ethernet_Apple_BasiliskII` and the video name `Display_Video_Apple_Basilisk`, which Mac OS may use to match drivers.
