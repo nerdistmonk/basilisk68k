@@ -88,9 +88,12 @@ using namespace std;
 /* -------------------------------------------------------------------------- */
 
 // Taken from glibc 2.2.x: ieee754.h
+// A shape is read and written through a pointer to the floating-point value
+// it overlays (fp_declare_init_shape), so it must be allowed to alias it;
+// otherwise the optimizer may reorder those accesses with stores of the value.
 
 // IEEE-754 float format
-union fpu_single_shape {
+union __attribute__((__may_alias__)) fpu_single_shape {
 	
 	fpu_single value;
 
@@ -124,7 +127,7 @@ union fpu_single_shape {
 };
 
 // IEEE-754 double format
-union fpu_double_shape {
+union __attribute__((__may_alias__)) fpu_double_shape {
 	fpu_double value;
 	
 	/* This is the IEEE 754 double-precision format.  */
@@ -192,7 +195,7 @@ union fpu_double_shape {
 
 #ifdef USE_LONG_DOUBLE
 // IEEE-854 long double format
-union fpu_extended_shape {
+union __attribute__((__may_alias__)) fpu_extended_shape {
 	fpu_extended value;
 	
 	/* This is the IEEE 854 double-extended-precision format.  */
@@ -270,7 +273,7 @@ union fpu_extended_shape {
 
 #ifdef USE_QUAD_DOUBLE
 // IEEE-854 quad double format
-union fpu_extended_shape {
+union __attribute__((__may_alias__)) fpu_extended_shape {
 	fpu_extended value;
 	
 	/* This is the IEEE 854 quad-precision format.  */

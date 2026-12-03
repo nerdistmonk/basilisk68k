@@ -2132,6 +2132,20 @@ static inline void patch_jump8(uae_u8 *after)
     after[-1] = (uae_u8)(target - after);
 }
 
+/* For jumps over a whole compiled operation, which can exceed 127 bytes */
+static inline uae_u8 *emit_jump32(uae_u8 cc)
+{
+    emit_byte(0x0f);
+    emit_byte(0x80+cc);
+    emit_long(0);
+    return target;
+}
+
+static inline void patch_jump32(uae_u8 *after)
+{
+    ((uae_u32 *)after)[-1] = (uae_u32)(target - after);
+}
+
 static inline void emit_fucomi_st0(int i)
 {
     emit_byte(0xdb);
@@ -2140,9 +2154,14 @@ static inline void emit_fucomi_st0(int i)
 
 /* The basic ops round to the FPCR's precision and mode, as the interpreter
    does: while fpu.x87_cw_fpcr is not 0, they run under that x87 control
-   word. These clobber the host flags. */
+   word, and at single or double precision their result is then stored in
+   that format and loaded back, which gives it the format's exponent range.
+   A result below the format's smallest normal number is rounded twice, to
+   the precision and then to the denormal, so it can be one unit off in its
+   last place when rounding to nearest. These clobber the host flags. */
 #define X86_FLDCW 0xd905
 static const double one=1;
+static double fpcr_format_scratch;
 
 static void fpcr_cw_set(void)
 {
@@ -2153,7 +2172,8 @@ static void fpcr_cw_set(void)
     patch_jump8(skip);
 }
 
-static void fpcr_cw_reset(void)
+/* Restores the default control word after fpcr_cw_set, leaving st0 */
+static void fpcr_cw_restore(void)
 {
     uae_u8 *skip;
     CMPWim(0, (uintptr)&fpu.x87_cw_fpcr, X86_NOREG, X86_NOREG, 1);
@@ -2162,17 +2182,63 @@ static void fpcr_cw_reset(void)
     patch_jump8(skip);
 }
 
-/* Rounds st0 to the FPCR's precision and mode */
-static void fpcr_round_st0(void)
+/* Under the FPCR's control word, rounds st0 to single or double precision
+   with that format's exponent range, as the FPCR's precision asks: stores it
+   in the format and loads it back. Extended precision leaves it. */
+static void fpcr_format_st0(void)
+{
+    uae_u8 *dbl,*ext,*done;
+    CMPLim(FPCR_PRECISION_SINGLE, (uintptr)&fpu.fpcr.rounding_precision, X86_NOREG, X86_NOREG, 1);
+    dbl=emit_jump8(0x75);  /* jne: not single */
+    FSTPSm((uintptr)&fpcr_format_scratch, X86_NOREG, X86_NOREG, 1);
+    FLDSm((uintptr)&fpcr_format_scratch, X86_NOREG, X86_NOREG, 1);
+    done=emit_jump8(0xeb);
+    patch_jump8(dbl);
+    CMPLim(FPCR_PRECISION_EXTENDED, (uintptr)&fpu.fpcr.rounding_precision, X86_NOREG, X86_NOREG, 1);
+    ext=emit_jump8(0x74);  /* je: extended */
+    FSTPDm((uintptr)&fpcr_format_scratch, X86_NOREG, X86_NOREG, 1);
+    FLDDm((uintptr)&fpcr_format_scratch, X86_NOREG, X86_NOREG, 1);
+    patch_jump8(ext);
+    patch_jump8(done);
+}
+
+/* Restores the default control word after fpcr_cw_set, rounding the result
+   in st0 to the FPCR's format first */
+static void fpcr_cw_reset(void)
 {
     uae_u8 *skip;
     CMPWim(0, (uintptr)&fpu.x87_cw_fpcr, X86_NOREG, X86_NOREG, 1);
     skip=emit_jump8(0x74);
-    _FPUm(X86_FLDCW, (uintptr)&fpu.x87_cw_fpcr, X86_NOREG, X86_NOREG, 1);
-    FMULDm((uintptr)&one, X86_NOREG, X86_NOREG, 1);
+    fpcr_format_st0();
     _FPUm(X86_FLDCW, (uintptr)&fpu.x87_cw_default, X86_NOREG, X86_NOREG, 1);
     patch_jump8(skip);
 }
+
+/* Rounds st0 to the FPCR's precision and mode */
+static void fpcr_round_st0(void)
+{
+    fpcr_cw_set();
+    fpcr_cw_reset();
+}
+
+/* Stores r in single or double precision rounded in the FPCR's mode */
+LOWFUNC(NONE,WRITE,2,raw_fmovs_fpcr_mr,(MEMW m, FR r))
+{
+    make_tos(r);
+    fpcr_cw_set();
+    raw_fsts(m);
+    fpcr_cw_restore();
+}
+LENDFUNC(NONE,WRITE,2,raw_fmovs_fpcr_mr,(MEMW m, FR r))
+
+LOWFUNC(NONE,WRITE,2,raw_fmov_fpcr_mr,(MEMW m, FR r))
+{
+    make_tos(r);
+    fpcr_cw_set();
+    raw_fstl(m);
+    fpcr_cw_restore();
+}
+LENDFUNC(NONE,WRITE,2,raw_fmov_fpcr_mr,(MEMW m, FR r))
 
 /* Pushes a copy of s, then jumps to the NaN path if it is a NaN. The op
    that follows works on st0 and leaves the stack depth unchanged. */
@@ -2183,7 +2249,7 @@ static uae_u8 *fp1_nan_begin(int s, int *ds)
     emit_byte(0xd9);
     emit_byte(0xc0+*ds);  /* duplicate source */
     emit_fucomi_st0(0);
-    return emit_jump8(0x7a);  /* jp: source is a NaN */
+    return emit_jump32(0x0a);  /* jp: source is a NaN */
 }
 
 static void fp1_nan_end(uae_u8 *nan, int ds, int mode)
@@ -2216,7 +2282,7 @@ static void fp1_nan_end(uae_u8 *nan, int ds, int mode)
 	}
     }
     done[n++]=emit_jump8(0xeb);
-    patch_jump8(nan);
+    patch_jump32(nan);
     emit_byte(0xd8);
     emit_byte(0xc0);  /* fadd st0,st0 quiets a signalling NaN */
     while (n>0)
@@ -2332,6 +2398,7 @@ LOWFUNC(NONE,NONE,2,raw_fcos_rr,(FW d, FR s))
     uae_u8 *nan=fp1_nan_begin(s,&ds);
     emit_byte(0xd9);
     emit_byte(0xff);  /* fcos */
+    fpcr_round_st0();
     fp1_nan_end(nan,ds,FP_NAN_DEFAULT);
     tos_make(d);
 }
@@ -2343,6 +2410,7 @@ LOWFUNC(NONE,NONE,2,raw_fsin_rr,(FW d, FR s))
     uae_u8 *nan=fp1_nan_begin(s,&ds);
     emit_byte(0xd9);
     emit_byte(0xfe);  /* fsin */
+    fpcr_round_st0();
     fp1_nan_end(nan,ds,FP_NAN_DEFAULT);
     tos_make(d);
 }
@@ -2367,6 +2435,7 @@ LOWFUNC(NONE,NONE,2,raw_ftwotox_rr,(FW d, FR s))
     emit_byte(0xfd);  /* and scale it */
     emit_byte(0xdd);
     emit_byte(0xd9);  /* take he rounded value off */
+    fpcr_round_st0();
     fp1_nan_end(nan,ds,FP_NAN_EXP);
     tos_make(d);
 }
@@ -2395,6 +2464,7 @@ LOWFUNC(NONE,NONE,2,raw_fetox_rr,(FW d, FR s))
     emit_byte(0xfd);  /* and scale it */
     emit_byte(0xdd);
     emit_byte(0xd9);  /* take he rounded value off */
+    fpcr_round_st0();
     fp1_nan_end(nan,ds,FP_NAN_EXP);
     tos_make(d);
 }
@@ -2410,6 +2480,7 @@ LOWFUNC(NONE,NONE,2,raw_flog2_rr,(FW d, FR s))
     emit_byte(0xc9);  /* swap top two */
     emit_byte(0xd9);
     emit_byte(0xf1);  /* 1*log2(x) */
+    fpcr_round_st0();
     fp1_nan_end(nan,ds,FP_NAN_DEFAULT);
     tos_make(d);
 }

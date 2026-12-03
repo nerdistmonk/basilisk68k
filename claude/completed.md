@@ -27,6 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
+- `PENDING`: the FPU honours the FPCR rounding precision and mode in every op (interpreter and JIT); the JIT leaves the 68040 FSxxx/FDxxx ops to the interpreter.
 - `c33e9687`: the interpreter FPU sets the FPSR exception status and accrued flags; fputest4 has 97 checks.
 - `e9a2ad1d`: FMOVE to integer saturates, FINT keeps -0, and the basic FPU ops honour the FPCR rounding precision and mode.
 - `da7b41e0`: JIT FPU arithmetic follows the 68k NaN rules; e^-inf and 2^+inf fixed.
@@ -708,6 +709,28 @@ The user approved fixing the 43 `fputest4` failures left after the wrong numbers
   - `cputest` 50 of 50, the packed decimal app 72 of 72, and `fputest3` 0 failures, on both configurations.
   - 0 warnings with Release (JIT on), JIT off, and VOSF + standalone GUI + BIN/CUE (no build type and Release). The non-SSE i386 form of the flag helpers compiles warning-free with `-m32 -mno-sse`.
 - **Not changed:** the JIT's flags (a question for the user); FPU exception traps (`get_fpcr`/`set_fpcr` drop the enable byte); FMOVE.S/.D to memory ignore the FPCR mode; FMOVE.X to memory does not quiet an SNaN; INEX1; FSGLMUL/FSGLDIV round to nearest; exact tiny results of the 68040 FSxxx/FDxxx ops do not set UNFL; the 68k denormal's extra low bit is lost on the host.
+
+### FPU rounding precision and mode (`PENDING`)
+
+The user chose "Do it the right way" for the rounding gaps found by `fputest5` (see `plan.md`). The rules follow fs-uae's 68k SoftFloat, the source of truth, checked with a host harness built against it.
+
+- **Bugs, confirmed in the guest** (`fputest5`): 32 failures on the IIci, 46 on the Quadra 650 with the JIT off, 50 wrong values with the JIT on. The transcendentals, FMOD, FREM and FSCALE ignored the FPCR precision; FSGLMUL/FSGLDIV and FMOVE.S/.D to memory ignored the mode; single and double precision did not limit the exponent; the 68040 FSxxx/FDxxx ops rounded twice and ignored the mode, and the JIT compiled them as the extended ops.
+- **Interpreter fix** (`fpu_ieee.cpp`):
+  - New helpers round a long double to single or double in any mode, with the format's exponent range: overflow to infinity or the largest number by mode, and denormals rounded once. An op whose exact result a long double cannot hold is done twice, round-to-odd, so the final rounding is right (`odd_rounded`).
+  - Every op uses them at FPCR single or double precision, the 68040 FSxxx/FDxxx ops at their own precision. The transcendentals round the library result to the FPCR format. FSGLMUL/FSGLDIV round to 24 bits in the FPCR mode with the extended exponent range; below 2^-16383 they round at a fixed scale and set UNFL, as fs-uae does. FMOVE.S/.D to memory convert in the FPCR mode.
+  - The undefined FPCR precision (3) now means double, as in fs-uae (it meant extended) (`rounding.h`).
+  - Checked against fs-uae's SoftFloat on 3,000,000 random cases (add, sub, mul, div, sqrt and move at single and double, FSGLMUL, FSGLDIV, all four modes): 0 differences in value or flags.
+- **Aliasing fix found on the way** (`mathlib.h`): `fputest4`'s 0/0 and inf-inf gave the host's NaN instead of the 68k default NaN once the new code was in. GCC reordered a read of the register through the type-punned `fpu_*_shape` unions (`isnan`) past the store of the result, which strict aliasing allows; confirmed by `-fno-strict-aliasing` making it go away. The unions are now `__may_alias__`.
+- **JIT fix** (`codegen_x86.cpp`, `compemu_fpp.cpp`, `compemu_support.cpp`, `compemu.h`):
+  - The 68040 FSxxx/FDxxx ops are left to the interpreter (`FAIL(1)`), as they round to their own precision whatever the FPCR.
+  - FMOVE.S/.D to memory store with the FPCR mode loaded (`fmovs_fpcr_mr`, `fmov_fpcr_mr`); register spills keep the plain store.
+  - Results rounded under the FPCR control word (and the compiled FSIN, FCOS, FETOX, FTWOTOX, FLOG2) are stored to a float or double and reloaded at single or double precision, which limits the exponent range.
+  - The jump over a compiled op to its NaN path is now a 32-bit jump. It measured 122 bytes with the new code, close to the 8-bit jump's 127-byte limit, which aborts the emulator when exceeded.
+- **Verified** (Quadra 650 is `modelid 14`, `cpu 4`):
+  - `fputest5`: IIci 1 failure, Quadra 650 JIT off 2, JIT on 21. The wrong values left are checks 37 and 55, the 2^-140 storage form (`unimplemented.md`, Quirks); the other 19 JIT failures are flags only. Same result on 5 JIT runs.
+  - `cputest`, `fputest2`, `fputest3`, `fputest4`: 0 failures on the IIci and on the Quadra 650 with the JIT off; with the JIT on, 0 except `fputest4`'s 30 flag-only failures, identical to before.
+  - 0 warnings with Release (JIT on), JIT off, and VOSF + standalone GUI + BIN/CUE (no build type and Release). The `-m32 -mno-sse` check was not rerun: the sandbox has no 32-bit headers, and the non-SSE code it covers is unchanged.
+  - Harness flake, not from this change: in 3 of about 25 JIT runs the emulator segfaulted before reading the ROM (twice) or reached the desktop without starting the test app (once). The early segfault happened once before this work too (`fputest2`, JIT on). A rerun passes.
 
 ## Verification log (completed work)
 

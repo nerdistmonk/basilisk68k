@@ -16,10 +16,8 @@ with open(f'/proc/{pid}/mem', 'r+b', 0) as mem:
     if mode == 'status': print(blk[8:12].decode('latin-1')); sys.exit(0)
     if mode == 'go': mem.seek(addr + 8); mem.write(b'GO!!'); print('go'); sys.exit(0)
 
-# Expected values follow the M68000 Family Programmer's Reference Manual
-# (3.5.2: results are rounded to the FPCR or instruction precision and mode,
-# with range control); where it leaves a detail open, they follow the
-# WinUAE/fs-uae SoftFloat FPU (fpp_softfloat.cpp).
+# Expected values come from the fs-uae SoftFloat FPU (fpp_softfloat.cpp and
+# softfloat/), run on the host as an oracle.
 I, Z, N, NAN = 0x02000000, 0x04000000, 0x08000000, 0x01000000
 OVFL, UNFL, INEX2 = 0x1000, 0x0800, 0x0200
 A_OVFL, A_UNFL, A_INEX = 0x40, 0x20, 0x08

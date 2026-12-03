@@ -77,9 +77,10 @@
 PRIVATE inline void set_host_control_word(void)
 {
 	// x87 precision bits 8-9 and rounding bits 10-11 for the FPCR's
-	// precision (extended, single, double, undefined) and mode (nearest,
-	// zero, minus infinity, plus infinity)
-	static const uae_u16 pc[4] = { 0x0300, 0x0000, 0x0200, 0x0300 };
+	// precision (extended, single, double, and undefined, which fs-uae
+	// treats as double) and mode (nearest, zero, minus infinity, plus
+	// infinity)
+	static const uae_u16 pc[4] = { 0x0300, 0x0000, 0x0200, 0x0200 };
 	static const uae_u16 rc[4] = { 0x0000, 0x0c00, 0x0400, 0x0800 };
 	uae_u32 precision = FPU fpcr.rounding_precision >> 6;
 	uae_u32 mode = FPU fpcr.rounding_mode >> 4;

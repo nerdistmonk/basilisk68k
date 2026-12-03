@@ -90,6 +90,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <fenv.h>
+#include <limits>
 #include "memory.h"
 #include "readcpu.h"
 #include "newcpu.h"
@@ -1020,6 +1021,17 @@ PRIVATE inline uae_s32 FFPU toint(fpu_register const & src, int bits)
 	return (uae_s32)result;
 }
 
+// Round x to an integer in an FPCR rounding mode
+PRIVATE inline fpu_register round_integer(fpu_register const & x, uae_u32 mode)
+{
+	switch (mode) {
+	case FPCR_ROUND_ZERO: return fp_round_to_zero(x);
+	case FPCR_ROUND_MINF: return fp_round_to_minus_infinity(x);
+	case FPCR_ROUND_PINF: return fp_round_to_plus_infinity(x);
+	default:              return fp_round_to_nearest(x);
+	}
+}
+
 // Round x to a significand of the given number of bits in an FPCR rounding
 // mode, keeping the full exponent range
 PRIVATE inline fpu_register FFPU round_significand(fpu_register const & x, int bits, uae_u32 mode)
@@ -1027,14 +1039,183 @@ PRIVATE inline fpu_register FFPU round_significand(fpu_register const & x, int b
 	if (x == 0 || isinf(x) || isnan(x))
 		return x;
 	int e = fp_ilogb(x);
-	fpu_register m = fp_scalbn(x, bits - 1 - e);
-	switch (mode) {
-	case FPCR_ROUND_ZERO: m = fp_round_to_zero(m); break;
-	case FPCR_ROUND_MINF: m = fp_round_to_minus_infinity(m); break;
-	case FPCR_ROUND_PINF: m = fp_round_to_plus_infinity(m); break;
-	default:              m = fp_round_to_nearest(m); break;
+	return fp_scalbn(round_integer(fp_scalbn(x, bits - 1 - e), mode), e - (bits - 1));
+}
+
+// The significand width of the FPCR's rounding precision: 24 bits for
+// single, 53 for double (and, as in fs-uae, for the undefined setting), or 0
+// for extended
+PRIVATE inline int FFPU fpcr_bits(void)
+{
+	switch (get_rounding_precision()) {
+	case FPCR_PRECISION_EXTENDED: return 0;
+	case FPCR_PRECISION_SINGLE:   return 24;
+	default:                      return 53;
 	}
-	return fp_scalbn(m, e - (bits - 1));
+}
+
+// Set the host's rounding direction to an FPCR rounding mode
+PRIVATE inline void set_host_rounding(uae_u32 mode)
+{
+	static const int direction[4] = { FE_TONEAREST, FE_TOWARDZERO, FE_DOWNWARD, FE_UPWARD };
+	fesetround(direction[(mode >> 4) & 3]);
+}
+
+// The result of an overflow, x giving its sign and significand: OVFL, with
+// INEX2 only if x has more than the given number of significand bits, and
+// infinity, or max in the rounding modes toward zero
+PRIVATE inline fpu_register FFPU overflow_result(fpu_register const & x, int bits, fpu_register max, uae_u32 & exc)
+{
+	uae_u32 mode = get_rounding_mode();
+	exc |= FPSR_EXCEPTION_OVFL;
+	if (round_significand(x, bits, FPCR_ROUND_ZERO) != x)
+		exc |= FPSR_EXCEPTION_INEX2;
+	bool neg = isneg(x);
+	fpu_register r = mode == FPCR_ROUND_ZERO || mode == (neg ? FPCR_ROUND_PINF : FPCR_ROUND_MINF) ? max : std::numeric_limits<fpu_register>::infinity();
+	return neg ? -r : r;
+}
+
+// x rounded to single (24 bits) or double (53 bits) precision in the FPCR's
+// mode, with that format's exponent range, as fs-uae's roundAndPackFloatx80
+// does: below the smallest normal number the significand loses bits and UNFL
+// is raised even if the result is exact; above the largest, the result is an
+// overflow. overflow says x is beyond the extended range already.
+PRIVATE inline fpu_register FFPU round_to_format(fpu_register const & x, int bits, uae_u32 & exc, bool overflow = false)
+{
+	int emin = bits == 24 ? -126 : -1022;
+	int emax = bits == 24 ? 127 : 1023;
+	fpu_register max = fp_scalbn(2 - fp_scalbn((fpu_register)1, 1 - bits), emax);
+	if (overflow)
+		return overflow_result(x, bits, max, exc);
+	if (x == 0 || isinf(x) || isnan(x))
+		return x;
+	fpu_register r;
+	if (fp_ilogb(x) < emin) {
+		exc |= FPSR_EXCEPTION_UNFL;
+		int shift = bits - 1 - emin;
+		r = fp_scalbn(round_integer(fp_scalbn(x, shift), get_rounding_mode()), -shift);
+	}
+	else {
+		r = round_significand(x, bits, get_rounding_mode());
+		if (isinf(r) || fp_ilogb(r) > emax)
+			return overflow_result(x, bits, max, exc);
+	}
+	if (r != x)
+		exc |= FPSR_EXCEPTION_INEX2;
+	return r;
+}
+
+// op(a, b) to be rounded to fewer bits: computed toward zero, with the last
+// bit set if it is inexact (rounding to odd), which keeps it on the same side
+// of every rounding boundary of a narrower format, so that rounding it again
+// rounds the exact result. A result beyond the extended range sets overflow
+// and is computed from operands scaled toward 1 instead, each to [1, 2) for a
+// multiply or divide, both halved for an add or subtract. Adds the OPERR and
+// DZ exceptions to exc.
+template <typename Op>
+PRIVATE inline fpu_register FFPU odd_rounded(fpu_register a, fpu_register b, Op op, bool scale_each, uae_u32 & exc, bool & overflow)
+{
+	overflow = false;
+	set_host_rounding(FPCR_ROUND_ZERO);
+	host_clear_flags(a, b);
+	fpu_register x = op(a, b);
+	int flags = host_flags(x);
+	if (flags & FE_OVERFLOW) {
+		overflow = true;
+		bool lost = false;
+		if (scale_each) {
+			a = fp_scalbn(a, -fp_ilogb(a));
+			b = fp_scalbn(b, -fp_ilogb(b));
+		}
+		else {
+			fpu_register half_a = fp_scalbn(a, -1);
+			fpu_register half_b = fp_scalbn(b, -1);
+			// an operand too small to halve is far below the other's last bit
+			lost = (a != 0 && half_a == 0) || (b != 0 && half_b == 0);
+			a = half_a;
+			b = half_b;
+		}
+		host_clear_flags(a, b);
+		x = op(a, b);
+		flags = host_flags(x) | (lost ? FE_INEXACT : 0);
+	}
+	set_host_rounding(FPCR_ROUND_NEAR);
+	if (flags & FE_INVALID)
+		exc |= FPSR_EXCEPTION_OPERR;
+	if (flags & FE_DIVBYZERO)
+		exc |= FPSR_EXCEPTION_DZ;
+	if (flags & FE_INEXACT) {
+		if (x == 0)
+			x = isneg(x) ? -std::numeric_limits<fpu_register>::denorm_min() : std::numeric_limits<fpu_register>::denorm_min();
+		else {
+#if defined(USE_LONG_DOUBLE) && !defined(USE_QUAD_DOUBLE)
+			fp_declare_init_shape(sxp, x, extended);
+#else
+			fp_declare_init_shape(sxp, x, double);
+#endif
+			sxp->ieee.mantissa1 |= 1;
+		}
+	}
+	else if (x == 0 && get_rounding_mode() == FPCR_ROUND_MINF) {
+		// an exact zero sum of operands of opposite signs is -0 rounding
+		// toward minus infinity
+		set_host_rounding(FPCR_ROUND_MINF);
+		host_clear_flags(a, b);
+		x = op(a, b);
+		host_flags(x);
+		set_host_rounding(FPCR_ROUND_NEAR);
+	}
+	return x;
+}
+
+// op(a, b) rounded once to single (24 bits) or double (53 bits) precision in
+// the FPCR's mode, with that format's exponent range; adds its exceptions to
+// exc
+template <typename Op>
+PRIVATE inline fpu_register FFPU format_rounded(fpu_register a, fpu_register b, Op op, bool scale_each, int bits, uae_u32 & exc)
+{
+	bool overflow;
+	fpu_register x = odd_rounded(a, b, op, scale_each, exc, overflow);
+	return round_to_format(x, bits, exc, overflow);
+}
+
+// x from odd_rounded rounded to 24 bits in the FPCR's mode, keeping the
+// extended exponent range, as FSGLDIV and FSGLMUL do; adds its exceptions to
+// exc. Below the 68k's smallest normal number, 2^-16383, the significand
+// loses bits and UNFL is raised even if the result is exact. In the modes
+// toward zero an overflow gives the largest extended number, as in fs-uae.
+PRIVATE inline fpu_register FFPU sgl_rounded(fpu_register const & x, uae_u32 & exc, bool overflow)
+{
+	fpu_register max = std::numeric_limits<fpu_register>::max();
+	if (overflow)
+		return overflow_result(x, 24, max, exc);
+	fpu_register r;
+	if (is_tiny(x, false)) {
+		exc |= FPSR_EXCEPTION_UNFL;
+		r = fp_scalbn(round_integer(fp_scalbn(x, 23 + 16383), get_rounding_mode()), -(23 + 16383));
+	}
+	else {
+		r = round_significand(x, 24, get_rounding_mode());
+		if (isinf(r) && !isinf(x))
+			return overflow_result(x, 24, max, exc);
+	}
+	if (!isnan(x) && r != x)
+		exc |= FPSR_EXCEPTION_INEX2;
+	return r;
+}
+
+// A result from the host's math library rounded to the FPCR's precision of
+// bits: OPERR, DZ and INEX2 come from the host's flags for it, OVFL and UNFL
+// from the rounding
+PRIVATE inline fpu_register FFPU library_rounded(fpu_register const & x, int bits, int flags, uae_u32 & exc)
+{
+	if (flags & FE_INVALID)
+		exc |= FPSR_EXCEPTION_OPERR;
+	if (flags & FE_DIVBYZERO)
+		exc |= FPSR_EXCEPTION_DZ;
+	if (flags & FE_INEXACT)
+		exc |= FPSR_EXCEPTION_INEX2;
+	return round_to_format(x, bits, exc, (flags & FE_OVERFLOW) && isinf(x));
 }
 
 // The exceptions of storing x in a format with the given significand width
@@ -1058,24 +1239,31 @@ PRIVATE inline uae_u32 FFPU store_exceptions(fpu_register const & x, int flags, 
 	return exc;
 }
 
-// extract_single and extract_double, raising the exceptions of the conversion
+// extract_single and extract_double, rounding in the FPCR's mode and raising
+// the exceptions of the conversion
 PRIVATE inline uae_u32 FFPU store_single(fpu_register const & value)
 {
 	fpu_register x = value;
+	set_host_rounding(get_rounding_mode());
 	host_clear_flags(x);
 	uae_u32 result = extract_single(x);
 	__asm__ __volatile__("" : "+m" (result) : : "memory");
-	raise_exceptions(store_exceptions(x, host_flags(x), 24, 0x1p-126L));
+	int flags = host_flags(x);
+	set_host_rounding(FPCR_ROUND_NEAR);
+	raise_exceptions(store_exceptions(x, flags, 24, 0x1p-126L));
 	return result;
 }
 
 PRIVATE inline void FFPU store_double(fpu_register const & value, uae_u32 * wrd1, uae_u32 * wrd2)
 {
 	fpu_register x = value;
+	set_host_rounding(get_rounding_mode());
 	host_clear_flags(x);
 	extract_double(x, wrd1, wrd2);
 	__asm__ __volatile__("" : "+m" (*wrd1), "+m" (*wrd2) : : "memory");
-	raise_exceptions(store_exceptions(x, host_flags(x), 53, 0x1p-1022L));
+	int flags = host_flags(x);
+	set_host_rounding(FPCR_ROUND_NEAR);
+	raise_exceptions(store_exceptions(x, flags, 53, 0x1p-1022L));
 }
 
 PRIVATE inline int FFPU put_fp_value (uae_u32 opcode, uae_u16 extra, fpu_register const & value)
@@ -1630,12 +1818,11 @@ PRIVATE inline fpu_register fpcr_mul(fpu_register a, fpu_register b) { return a 
 PRIVATE inline fpu_register fpcr_div(fpu_register a, fpu_register b) { return a / b; }
 PRIVATE inline fpu_register fpcr_sqrt(fpu_register a, fpu_register) { return fp_sqrt(a); }
 
-// The exceptions of op(a, b) when it overflows: OVFL, with INEX2 only if
-// significand bits are lost at the FPCR's precision (or the given number of
-// bits). Scaling the operands toward 1 keeps the result's significand: each
+// The exceptions of op(a, b) when it overflows at extended precision: OVFL,
+// with INEX2 only if significand bits are lost. Scaling the operands toward 1 keeps the result's significand: each
 // to [1, 2) for a multiply or divide, both halved for an add or subtract.
 template <typename Op>
-PRIVATE inline uae_u32 FFPU overflow_exceptions(fpu_register a, fpu_register b, Op op, bool scale_each, int bits = 0)
+PRIVATE inline uae_u32 FFPU overflow_exceptions(fpu_register a, fpu_register b, Op op, bool scale_each)
 {
 	if (scale_each) {
 		a = fp_scalbn(a, -fp_ilogb(a));
@@ -1651,11 +1838,26 @@ PRIVATE inline uae_u32 FFPU overflow_exceptions(fpu_register a, fpu_register b, 
 		b = half_b;
 	}
 	host_clear_flags(a, b);
-	fpu_register r = bits ? op(a, b) : fpcr_rounded(a, b, op);
+	fpu_register r = fpcr_rounded(a, b, op);
 	bool inexact = host_flags(r) & FE_INEXACT;
-	if (bits && round_significand(r, bits, FPCR_ROUND_NEAR) != r)
-		inexact = true;
 	return FPSR_EXCEPTION_OVFL | (inexact ? FPSR_EXCEPTION_INEX2 : 0);
+}
+
+// op(a, b) rounded to the given number of significand bits, 24 or 53, in the
+// FPCR's mode with that format's exponent range, or to the FPCR's precision
+// and mode if bits is 0; adds its exceptions to exc
+template <typename Op>
+PRIVATE inline fpu_register FFPU rounded_op(fpu_register a, fpu_register b, Op op, bool scale_each, int bits, uae_u32 & exc)
+{
+	if (bits)
+		return format_rounded(a, b, op, scale_each, bits, exc);
+	host_clear_flags(a, b);
+	fpu_register r = fpcr_rounded(a, b, op);
+	uae_u32 e = host_exceptions(r);
+	if (e & FPSR_EXCEPTION_OVFL)
+		e = overflow_exceptions(a, b, op, scale_each);
+	exc |= e;
+	return r;
 }
 
 // FMOD and FREM: dest becomes the remainder of dest / src with the quotient
@@ -2157,89 +2359,56 @@ void FFPU fpuop_arithmetic(uae_u32 opcode, uae_u32 extra)
 		bool use_host = true;
 		host_clear_flags(src, FPU registers[reg]);
 
+		// the significand bits of the FPCR's precision, 0 for extended
+		int bits = fpcr_bits();
+
 		if (FPU is_integral) {
-			// 68040-specific operations
+			// 68040-specific operations: single (FSxxx) or double (FDxxx)
+			// precision in the FPCR's rounding mode
+			int sd_bits = (extra & 4) ? 53 : 24;
 			switch (extra & 0x7f) {
 			case 0x40:		/* FSMOVE */
-				fpu_debug(("FSMOVE %.04f\n",(double)src));
-				FPU registers[reg] = (float)src;
-				make_fpsr(FPU registers[reg]);
-				break;
 			case 0x44:		/* FDMOVE */
-				fpu_debug(("FDMOVE %.04f\n",(double)src));
-				FPU registers[reg] = (double)src;
-				make_fpsr(FPU registers[reg]);
+				fpu_debug(("FSMOVE/FDMOVE %.04f\n",(double)src));
+				FPU registers[reg] = round_to_format(src, sd_bits, exc);
 				break;
 			case 0x41:		/* FSSQRT */
-				fpu_debug(("FSQRT %.04f\n",(double)src));
-				FPU registers[reg] = (float)fp_sqrt (src);
-				make_fpsr(FPU registers[reg]);
-				break;
 			case 0x45:		/* FDSQRT */
-				fpu_debug(("FSQRT %.04f\n",(double)src));
-				FPU registers[reg] = (double)fp_sqrt (src);
-				make_fpsr(FPU registers[reg]);
+				fpu_debug(("FSSQRT/FDSQRT %.04f\n",(double)src));
+				FPU registers[reg] = format_rounded(src, 0, fpcr_sqrt, true, sd_bits, exc);
 				break;
 			case 0x58:		/* FSABS */
-				fpu_debug(("FSABS %.04f\n",(double)src));
-				FPU registers[reg] = (float)fp_fabs(src);
-				make_fpsr(FPU registers[reg]);
-				break;
 			case 0x5c:		/* FDABS */
-				fpu_debug(("FDABS %.04f\n",(double)src));
-				FPU registers[reg] = (double)fp_fabs(src);
-				make_fpsr(FPU registers[reg]);
+				fpu_debug(("FSABS/FDABS %.04f\n",(double)src));
+				FPU registers[reg] = round_to_format(fp_fabs(src), sd_bits, exc);
 				break;
 			case 0x5a:		/* FSNEG */
-				fpu_debug(("FSNEG %.04f\n",(double)src));
-				FPU registers[reg] = (float)-src;
-				make_fpsr(FPU registers[reg]);
-				break;
 			case 0x5e:		/* FDNEG */
-				fpu_debug(("FDNEG %.04f\n",(double)src));
-				FPU registers[reg] = (double)-src;
-				make_fpsr(FPU registers[reg]);
+				fpu_debug(("FSNEG/FDNEG %.04f\n",(double)src));
+				FPU registers[reg] = round_to_format(-src, sd_bits, exc);
 				break;
 			case 0x60:		/* FSDIV */
-				fpu_debug(("FSDIV %.04f\n",(double)src));
-				FPU registers[reg] = (float)(FPU registers[reg] / src);
-				make_fpsr(FPU registers[reg]);
-				break;
 			case 0x64:		/* FDDIV */
-				fpu_debug(("FDDIV %.04f\n",(double)src));
-				FPU registers[reg] = (double)(FPU registers[reg] / src);
-				make_fpsr(FPU registers[reg]);
+				fpu_debug(("FSDIV/FDDIV %.04f\n",(double)src));
+				FPU registers[reg] = format_rounded(FPU registers[reg], src, fpcr_div, true, sd_bits, exc);
 				break;
 			case 0x62:		/* FSADD */
-				fpu_debug(("FSADD %.04f\n",(double)src));
-				FPU registers[reg] = (float)(FPU registers[reg] + src);
-				make_fpsr(FPU registers[reg]);
-				break;
 			case 0x66:		/* FDADD */
-				fpu_debug(("FDADD %.04f\n",(double)src));
-				FPU registers[reg] = (double)(FPU registers[reg] + src);
-				make_fpsr(FPU registers[reg]);
+				fpu_debug(("FSADD/FDADD %.04f\n",(double)src));
+				FPU registers[reg] = format_rounded(FPU registers[reg], src, fpcr_add, false, sd_bits, exc);
 				break;
 			case 0x68:		/* FSSUB */
-				fpu_debug(("FSSUB %.04f\n",(double)src));
-				FPU registers[reg] = (float)(FPU registers[reg] - src);
-				make_fpsr(FPU registers[reg]);
-				break;
 			case 0x6c:		/* FDSUB */
-				fpu_debug(("FDSUB %.04f\n",(double)src));
-				FPU registers[reg] = (double)(FPU registers[reg] - src);
-				make_fpsr(FPU registers[reg]);
+				fpu_debug(("FSSUB/FDSUB %.04f\n",(double)src));
+				FPU registers[reg] = format_rounded(FPU registers[reg], src, fpcr_sub, false, sd_bits, exc);
 				break;
 			case 0x63:		/* FSMUL */
 			case 0x67:		/* FDMUL */
-				fpu_debug(("FMUL %.04f\n",(double)src));
+				fpu_debug(("FSMUL/FDMUL %.04f\n",(double)src));
 				get_dest_flags(FPU registers[reg]);
 				get_source_flags(src);
 				if(fl_dest.in_range && fl_source.in_range) {
-					if ((extra & 0x7f) == 0x63)
-						FPU registers[reg] = (float)(FPU registers[reg] * src);
-					else
-						FPU registers[reg] = (double)(FPU registers[reg] * src);
+					FPU registers[reg] = format_rounded(FPU registers[reg], src, fpcr_mul, true, sd_bits, exc);
 				}
 				else if (fl_dest.nan || fl_source.nan || 
 						 (fl_dest.zero && fl_source.infinity) ||
@@ -2264,15 +2433,13 @@ void FFPU fpuop_arithmetic(uae_u32 opcode, uae_u32 extra)
 						make_inf_positive(FPU registers[reg]);
 					}
 				}
-				make_fpsr(FPU registers[reg]);
 				break;
 			default:
 				// Continue decode-execute 6888x instructions below
 				goto process_6888x_instructions;
 			}
-			// the result has the exponent range of single or double precision
-			if (host_flags(FPU registers[reg]) & FE_UNDERFLOW)
-				exc |= FPSR_EXCEPTION_UNFL;
+			use_host = false;
+			make_fpsr(FPU registers[reg]);
 			goto arithmetic_done;
 		}
 
@@ -2280,7 +2447,12 @@ void FFPU fpuop_arithmetic(uae_u32 opcode, uae_u32 extra)
 		switch (extra & 0x7f) {
 		case 0x00:		/* FMOVE */
 			fpu_debug(("FMOVE %.04f\n",(double)src));
-			FPU registers[reg] = fpcr_rounded(src, 1, fpcr_mul);
+			if (bits) {
+				FPU registers[reg] = round_to_format(src, bits, exc);
+				use_host = false;
+			}
+			else
+				FPU registers[reg] = fpcr_rounded(src, 1, fpcr_mul);
 			make_fpsr(FPU registers[reg]);
 			break;
 		case 0x01:		/* FINT */
@@ -2304,7 +2476,8 @@ void FFPU fpuop_arithmetic(uae_u32 opcode, uae_u32 extra)
 			break;
 		case 0x04:		/* FSQRT */
 			fpu_debug(("FSQRT %.04f\n",(double)src));
-			FPU registers[reg] = fpcr_rounded(src, 0, fpcr_sqrt);
+			FPU registers[reg] = rounded_op(src, 0, fpcr_sqrt, true, bits, exc);
+			use_host = false;
 			make_fpsr(FPU registers[reg]);
 			break;
 		case 0x06:		/* FLOGNP1 */
@@ -2379,7 +2552,12 @@ void FFPU fpuop_arithmetic(uae_u32 opcode, uae_u32 extra)
 			break;
 		case 0x18:		/* FABS */
 			fpu_debug(("FABS %.04f\n",(double)src));
-			FPU registers[reg] = fpcr_rounded(fp_fabs(src), 1, fpcr_mul);
+			if (bits) {
+				FPU registers[reg] = round_to_format(fp_fabs(src), bits, exc);
+				use_host = false;
+			}
+			else
+				FPU registers[reg] = fpcr_rounded(fp_fabs(src), 1, fpcr_mul);
 			make_fpsr(FPU registers[reg]);
 			break;
 		case 0x19:		/* FCOSH */
@@ -2389,7 +2567,12 @@ void FFPU fpuop_arithmetic(uae_u32 opcode, uae_u32 extra)
 			break;
 		case 0x1a:		/* FNEG */
 			fpu_debug(("FNEG %.04f\n",(double)src));
-			FPU registers[reg] = fpcr_rounded(-src, 1, fpcr_mul);
+			if (bits) {
+				FPU registers[reg] = round_to_format(-src, bits, exc);
+				use_host = false;
+			}
+			else
+				FPU registers[reg] = fpcr_rounded(-src, 1, fpcr_mul);
 			make_fpsr(FPU registers[reg]);
 			break;
 		case 0x1c:		/* FACOS */
@@ -2430,11 +2613,7 @@ void FFPU fpuop_arithmetic(uae_u32 opcode, uae_u32 extra)
 			break;
 		case 0x20: {	/* FDIV */
 			fpu_debug(("FDIV %.04f\n",(double)src));
-			fpu_register dest = FPU registers[reg];
-			FPU registers[reg] = fpcr_rounded(dest, src, fpcr_div);
-			exc = host_exceptions(FPU registers[reg]);
-			if (exc & FPSR_EXCEPTION_OVFL)
-				exc = overflow_exceptions(dest, src, fpcr_div, true);
+			FPU registers[reg] = rounded_op(FPU registers[reg], src, fpcr_div, true, bits, exc);
 			use_host = false;
 			make_fpsr(FPU registers[reg]);
 			break;
@@ -2442,16 +2621,17 @@ void FFPU fpuop_arithmetic(uae_u32 opcode, uae_u32 extra)
 		case 0x21:		/* FMOD */
 			fpu_debug(("FMOD %.04f\n",(double)src));
 			exc = fmod_frem(FPU registers[reg], src, false);
+			if (bits)
+				FPU registers[reg] = round_to_format(FPU registers[reg], bits, exc);
 			use_host = false;
 			make_fpsr(FPU registers[reg]);
 			break;
 		case 0x23: {	/* FMUL */
 			fpu_debug(("FMUL %.04f\n",(double)src));
-			fpu_register dest = FPU registers[reg];
 			get_dest_flags(FPU registers[reg]);
 			get_source_flags(src);
 			if(fl_dest.in_range && fl_source.in_range) {
-				FPU registers[reg] = fpcr_rounded(FPU registers[reg], src, fpcr_mul);
+				FPU registers[reg] = rounded_op(FPU registers[reg], src, fpcr_mul, true, bits, exc);
 			}
 			else if (fl_dest.nan || fl_source.nan || 
 					 (fl_dest.zero && fl_source.infinity) ||
@@ -2476,9 +2656,6 @@ void FFPU fpuop_arithmetic(uae_u32 opcode, uae_u32 extra)
 					make_inf_positive(FPU registers[reg]);
 				}
 			}
-			exc = host_exceptions(FPU registers[reg]);
-			if (exc & FPSR_EXCEPTION_OVFL)
-				exc = overflow_exceptions(dest, src, fpcr_mul, true);
 			use_host = false;
 			make_fpsr(FPU registers[reg]);
 			break;
@@ -2486,14 +2663,9 @@ void FFPU fpuop_arithmetic(uae_u32 opcode, uae_u32 extra)
 		case 0x24: {	/* FSGLDIV */
 			fpu_debug(("FSGLDIV %.04f\n",(double)src));
 			// single-precision significand, extended exponent range
-			fpu_register dest = FPU registers[reg];
-			fpu_register q = dest / src;
-			exc = host_exceptions(q);
-			FPU registers[reg] = round_significand(q, 24, FPCR_ROUND_NEAR);
-			if (!isnan(q) && FPU registers[reg] != q)
-				exc |= FPSR_EXCEPTION_INEX2;
-			if (exc & FPSR_EXCEPTION_OVFL)
-				exc = overflow_exceptions(dest, src, fpcr_div, true, 24);
+			bool overflow;
+			fpu_register q = odd_rounded(FPU registers[reg], src, fpcr_div, true, exc, overflow);
+			FPU registers[reg] = sgl_rounded(q, exc, overflow);
 			use_host = false;
 			make_fpsr(FPU registers[reg]);
 			break;
@@ -2501,6 +2673,8 @@ void FFPU fpuop_arithmetic(uae_u32 opcode, uae_u32 extra)
 		case 0x25:		/* FREM */
 			fpu_debug(("FREM %.04f\n",(double)src));
 			exc = fmod_frem(FPU registers[reg], src, true);
+			if (bits)
+				FPU registers[reg] = round_to_format(FPU registers[reg], bits, exc);
 			use_host = false;
 			make_fpsr(FPU registers[reg]);
 			break;
@@ -2515,55 +2689,54 @@ void FFPU fpuop_arithmetic(uae_u32 opcode, uae_u32 extra)
 				// the integer part of the source; beyond +/-2^15 the result
 				// overflows or underflows anyway
 				fpu_register n = fp_round_to_zero(src);
-				int scale_factor = n > 32768 ? 32768 : n < -32768 ? -32768 : (int)n;
-				host_clear_flags(FPU registers[reg]);
-				FPU registers[reg] = fp_scalbn(FPU registers[reg], scale_factor);
+				if (bits) {
+					// keep the result's exponent within the extended range but
+					// beyond single and double's, then round it to the format
+					int e = fp_ilogb(FPU registers[reg]);
+					fpu_register t = e + n;
+					int target = t > 2048 ? 2048 : t < -2048 ? -2048 : (int)t;
+					FPU registers[reg] = round_to_format(fp_scalbn(FPU registers[reg], target - e), bits, exc);
+				}
+				else {
+					int scale_factor = n > 32768 ? 32768 : n < -32768 ? -32768 : (int)n;
+					host_clear_flags(FPU registers[reg]);
+					FPU registers[reg] = fp_scalbn(FPU registers[reg], scale_factor);
+				}
 			}
 			// the significand is unchanged, so an overflow is exact
-			exc = host_exceptions(FPU registers[reg]);
-			if (exc & FPSR_EXCEPTION_OVFL)
-				exc &= ~FPSR_EXCEPTION_INEX2;
+			if (!bits) {
+				exc = host_exceptions(FPU registers[reg]);
+				if (exc & FPSR_EXCEPTION_OVFL)
+					exc &= ~FPSR_EXCEPTION_INEX2;
+			}
 			use_host = false;
 			make_fpsr(FPU registers[reg]);
 			break;
 		case 0x27:		/* FSGLMUL */
 			fpu_debug(("FSGLMUL %.04f\n",(double)src));
 			{
-				// the product of the operands' top 24 significand bits is exact,
-				// then rounded to 24 bits keeping the extended exponent range;
-				// the bits dropped from the operands do not make it inexact
+				// the product of the operands' top 24 significand bits, rounded
+				// to 24 bits keeping the extended exponent range; the bits
+				// dropped from the operands do not make it inexact
 				fpu_register a = round_significand(FPU registers[reg], 24, FPCR_ROUND_ZERO);
 				fpu_register b = round_significand(src, 24, FPCR_ROUND_ZERO);
-				host_clear_flags(a, b);
-				fpu_register p = a * b;
-				exc = host_exceptions(p);
-				FPU registers[reg] = round_significand(p, 24, FPCR_ROUND_NEAR);
-				if (!isnan(p) && FPU registers[reg] != p)
-					exc |= FPSR_EXCEPTION_INEX2;
-				if (exc & FPSR_EXCEPTION_OVFL)
-					exc = overflow_exceptions(a, b, fpcr_mul, true, 24);
+				bool overflow;
+				fpu_register p = odd_rounded(a, b, fpcr_mul, true, exc, overflow);
+				FPU registers[reg] = sgl_rounded(p, exc, overflow);
 			}
 			use_host = false;
 			make_fpsr(FPU registers[reg]);
 			break;
 		case 0x28: {	/* FSUB */
 			fpu_debug(("FSUB %.04f\n",(double)src));
-			fpu_register dest = FPU registers[reg];
-			FPU registers[reg] = fpcr_rounded(dest, src, fpcr_sub);
-			exc = host_exceptions(FPU registers[reg]);
-			if (exc & FPSR_EXCEPTION_OVFL)
-				exc = overflow_exceptions(dest, src, fpcr_sub, false);
+			FPU registers[reg] = rounded_op(FPU registers[reg], src, fpcr_sub, false, bits, exc);
 			use_host = false;
 			make_fpsr(FPU registers[reg]);
 			break;
 		}
 		case 0x22: {	/* FADD */
 			fpu_debug(("FADD %.04f\n",(double)src));
-			fpu_register dest = FPU registers[reg];
-			FPU registers[reg] = fpcr_rounded(dest, src, fpcr_add);
-			exc = host_exceptions(FPU registers[reg]);
-			if (exc & FPSR_EXCEPTION_OVFL)
-				exc = overflow_exceptions(dest, src, fpcr_add, false);
+			FPU registers[reg] = rounded_op(FPU registers[reg], src, fpcr_add, false, bits, exc);
 			use_host = false;
 			make_fpsr(FPU registers[reg]);
 			break;
@@ -2611,7 +2784,16 @@ void FFPU fpuop_arithmetic(uae_u32 opcode, uae_u32 extra)
 		// a NaN made from non-NaN operands (0/0, inf-inf, ...) is the 68k
 		// default NaN, not the host's
 		if ((extra & 0x7f) != 0x38 && (extra & 0x7f) != 0x3a) {
-			if (use_host)
+			uae_u32 op = extra & 0x7f;
+			if (use_host && bits && op != 0x1e && op != 0x1f) {
+				// a math library result (FGETEXP and FGETMAN are exact)
+				int flags = host_flags(FPU registers[reg]);
+				FPU registers[reg] = library_rounded(FPU registers[reg], bits, flags, exc);
+				if ((op & 0x78) == 0x30)
+					FPU registers[extra & 7] = library_rounded(FPU registers[extra & 7], bits, flags, exc);
+				make_fpsr(FPU registers[reg]);
+			}
+			else if (use_host)
 				exc |= host_exceptions(FPU registers[reg]);
 			if (isnan(FPU registers[reg])) {
 				make_nan(FPU registers[reg]);

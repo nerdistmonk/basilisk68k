@@ -4384,6 +4384,22 @@ MIDFUNC(2,fmov_ext_mr,(MEMW m, FR r))
 }
 MENDFUNC(2,fmov_ext_mr,(MEMW m, FR r))
 
+MIDFUNC(2,fmovs_fpcr_mr,(MEMW m, FR r))
+{
+    r=f_readreg(r);
+    raw_fmovs_fpcr_mr(m,r);
+    f_unlock(r);
+}
+MENDFUNC(2,fmovs_fpcr_mr,(MEMW m, FR r))
+
+MIDFUNC(2,fmov_fpcr_mr,(MEMW m, FR r))
+{
+    r=f_readreg(r);
+    raw_fmov_fpcr_mr(m,r);
+    f_unlock(r);
+}
+MENDFUNC(2,fmov_fpcr_mr,(MEMW m, FR r))
+
 MIDFUNC(2,fmov_mr,(MEMW m, FR r))
 {
     r=f_readreg(r);

@@ -45,14 +45,7 @@ None of these is started. The original steps 1–8 are finished, moot or dropped
 
 - Improve the vendored UAE CPU core in place, in small verified pieces (as with the FPU, `ROL.L`, JIT checksum and fs-uae CPU fixes). `readme.md` lists this as in progress under "Yet to be implemented features". Replacing the core with fs-uae's is off the table, by the user's choice (2026-12-03). The FPU keeps host long double arithmetic and its bugs are fixed one at a time; SoftFloat is declined (2026-12-03). fs-uae's MMU may still be ported into our core; see the "Cheaper alternative" in `fs-uae_plan.md`.
 - FPU bug hunt. `claude/cputest/fputest4.s`/`.py`: 97 checks, expected values per Motorola and cross-checked against fs-uae's 68k SoftFloat (an oracle built from `fs-uae/softfloat/`). The first run (79 checks) failed 51 with the JIT off and 54 with it on. Wrong answers are fixed (`31d71e63`, `da7b41e0`, `e9a2ad1d`), and the interpreter's FPSR exception flags too (`c33e9687`; see "FPU status flags" in `completed.md`). Now 0 failures with the JIT off, and with the JIT on but FPU compilation off; 30 with the JIT FPU compiler on, all flags, which is accepted (see "JIT FPU flags" in `completed.md`). Still open:
-  - Rounding gaps, confirmed in the guest with `claude/cputest/fputest5.s`/`.py` (56 checks, expected values from fs-uae's 68k SoftFloat; the last 18 run only on a 68040). Before any fix: 32 failures on the IIci, 46 on the Quadra 650 with the JIT off, and 50 wrong values with the JIT on. The gaps:
-    - FPCR precision and mode are ignored by the transcendentals (also the ones the JIT compiles: FSIN, FCOS, FETOX, FTWOTOX, FLOG2), and the precision by FMOD, FREM and FSCALE.
-    - FSGLMUL and FSGLDIV round to nearest whatever the mode.
-    - FMOVE.S and FMOVE.D to memory round to nearest whatever the mode, so an overflow in RZ gives infinity, not the largest number.
-    - At FPCR single or double precision the exponent is not limited to that format's range.
-    - The interpreter's 68040 FSxxx/FDxxx ops ignore the mode and round twice; the JIT compiles them as the extended ops (as fs-uae's JIT does).
-    - A single-precision tiny result: fs-uae leaves it unnormalized with the single minimum exponent (2^-140 as `3f810000 00020000`), a form the x87 rejects as an operand. Not yet known whether it can be matched safely.
-    - Open choice: compile the JIT's 68040 FSxxx/FDxxx ops with rounding, or hand them to the interpreter.
+  - Rounding gaps (`fputest5`, 56 checks, expected values from fs-uae's 68k SoftFloat): fixed, see "FPU rounding precision and mode" in `completed.md`. Left: the 2^-140 storage form and the JIT's leftovers, in `unimplemented.md`, Quirks.
   - N is never set for a negative NaN result; fs-uae sets it. Not confirmed in the guest.
   - Not implemented: FPU exception traps (the FPCR enable byte is dropped), INEX1, quieting an SNaN on FMOVE.X to memory, UNFL for exact tiny results of the 68040 FSxxx/FDxxx ops, and the 68k denormal's extra low bit (the x87 has none).
 - A/UX MMU support. It would need an MMU ported into our core, for example fs-uae's `cpummu30.cpp` (`readme.md`, "Yet to be implemented features").

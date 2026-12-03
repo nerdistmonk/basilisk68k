@@ -385,7 +385,7 @@ STATIC_INLINE int put_fp_value (int val, uae_u32 opcode, uae_u16 extra)
 	    mov_l_rm(reg,(uintptr)temp_fp);
 	    return 0;
 	 case 1:
-	    fmovs_mr((uintptr)temp_fp,val);
+	    fmovs_fpcr_mr((uintptr)temp_fp,val);
 	    delay;
 	    mov_l_rm(reg,(uintptr)temp_fp);
 	    return 0;
@@ -494,7 +494,7 @@ STATIC_INLINE int put_fp_value (int val, uae_u32 opcode, uae_u16 extra)
 	writelong_clobber(ad,S2,S3);
 	break;
      case 1:
-	fmovs_mr((uintptr)temp_fp,val);
+	fmovs_fpcr_mr((uintptr)temp_fp,val);
 	delay;
 	mov_l_rm(S2,(uintptr)temp_fp);
 	writelong_clobber(ad,S2,S3);
@@ -522,7 +522,7 @@ STATIC_INLINE int put_fp_value (int val, uae_u32 opcode, uae_u16 extra)
 	writeword_clobber(ad,S2,S3);
 	break;
      case 5:
-	fmov_mr((uintptr)temp_fp,val);
+	fmov_fpcr_mr((uintptr)temp_fp,val);
 	delay;
 	mov_l_rm(S2,(uintptr)temp_fp+4);
 	writelong_clobber(ad,S2,S3);
@@ -1180,10 +1180,27 @@ void comp_fpp_opp (uae_u32 opcode, uae_u16 extra)
 		}
 		
 		switch (extra & 0x7f) {
+		case 0x40:		/* FSMOVE */
+		case 0x44:		/* FDMOVE */
+		case 0x41:		/* FSSQRT */
+		case 0x45:		/* FDSQRT */
+		case 0x58:		/* FSABS */
+		case 0x5c:		/* FDABS */
+		case 0x5a:		/* FSNEG */
+		case 0x5e:		/* FDNEG */
+		case 0x60:		/* FSDIV */
+		case 0x64:		/* FDDIV */
+		case 0x62:		/* FSADD */
+		case 0x66:		/* FDADD */
+		case 0x63:		/* FSMUL */
+		case 0x67:		/* FDMUL */
+		case 0x68:		/* FSSUB */
+		case 0x6c:		/* FDSUB */
+			/* Handled by the interpreter: the 68040 rounds these to single or
+			   double precision whatever the FPCR's precision */
+			FAIL(1);
+			return;
 		case 0x00:		/* FMOVE */
-		case 0x40:  /* Explicit rounding. This is just a quick fix. Same
-					 * for all other cases that have three choices */
-		case 0x44:   
 			dont_care_fflags();
 			src=get_fp_value (opcode, extra);
 			if (src < 0) {
@@ -1232,8 +1249,6 @@ void comp_fpp_opp (uae_u32 opcode, uae_u16 extra)
 			return;
 			break;
 		case 0x04:		/* FSQRT */
-		case 0x41:
-		case 0x45:
 			dont_care_fflags();
 			src=get_fp_value (opcode, extra);
 			if (src < 0) {
@@ -1334,8 +1349,6 @@ void comp_fpp_opp (uae_u32 opcode, uae_u16 extra)
 			MAKE_FPSR (reg);
 			break;
 		case 0x18:		/* FABS */
-		case 0x58:
-		case 0x5c:
 			dont_care_fflags();
 			src=get_fp_value (opcode, extra);
 			if (src < 0) {
@@ -1351,8 +1364,6 @@ void comp_fpp_opp (uae_u32 opcode, uae_u16 extra)
 			dont_care_fflags();
 			break;
 		case 0x1a:		/* FNEG */
-		case 0x5a:
-		case 0x5e:
 			dont_care_fflags();
 			src=get_fp_value (opcode, extra);
 			if (src < 0) {
@@ -1388,8 +1399,6 @@ void comp_fpp_opp (uae_u32 opcode, uae_u16 extra)
 			dont_care_fflags();
 			break;
 		case 0x20:		/* FDIV */
-		case 0x60:
-		case 0x64:
 			dont_care_fflags();
 			src=get_fp_value (opcode, extra);
 			if (src < 0) {
@@ -1413,8 +1422,6 @@ void comp_fpp_opp (uae_u32 opcode, uae_u16 extra)
 			MAKE_FPSR (reg);
 			break;
 		case 0x22:		/* FADD */
-		case 0x62:
-		case 0x66:
 			dont_care_fflags();
 			src=get_fp_value (opcode, extra);
 			if (src < 0) {
@@ -1425,8 +1432,6 @@ void comp_fpp_opp (uae_u32 opcode, uae_u16 extra)
 			MAKE_FPSR (reg);
 			break;
 		case 0x23:		/* FMUL */
-		case 0x63:
-		case 0x67:
 			dont_care_fflags();
 			src=get_fp_value (opcode, extra);
 			if (src < 0) {
@@ -1482,8 +1487,6 @@ void comp_fpp_opp (uae_u32 opcode, uae_u16 extra)
 			MAKE_FPSR (reg);
 			break;
 		case 0x28:		/* FSUB */
-		case 0x68:
-		case 0x6c:
 			dont_care_fflags();
 			src=get_fp_value (opcode, extra);
 			if (src < 0) {
