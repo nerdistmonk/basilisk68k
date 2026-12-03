@@ -27,7 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
-- `HASH`: 2.0 audit fixes: CD-ROM TOC over 99 tracks, SCSI buffer size wrap, standalone GUI path length, R15 in the instruction skipper.
+- `dc3eed1c`: 2.0 audit fixes: CD-ROM TOC over 99 tracks, SCSI buffer size wrap, standalone GUI path length, R15 in the instruction skipper.
 - `b0da99f4`: CPU speed limit presets calibrated against MacBench 2.0 Processor scores of real Macs, one rate per speed.
 - `7a523241`: model menu reads "Mac IICI (System 7.0+)" and "Quadra 650 (System 7.1+)"; readme names the Quadra 650.
 - `5cf45aa7`: JIT block checksums depend on word order, so reloaded code with swapped words is recompiled (68030 crash during a desktop rebuild).
@@ -430,7 +430,7 @@ The limiter's estimated rates ran the Mac about 2.4× too fast. The user measure
 - **Verified:** Release build, 0 warnings. As `macemutest` under Xvfb, Quadra 650 ROM, `modelid 14`, 68040 33 MHz, JIT off: MacBench Processor 10.17 (target 10.14). Special > Shut Down exits.
 - **Not measured:** the other presets on our side, and any preset with the JIT on.
 
-### Audit items from the 2.0 bug sweep (`HASH`)
+### Audit items from the 2.0 bug sweep (`dc3eed1c`)
 
 Four suspects from the bug sweep, each confirmed with ASan/UBSan or a crash before the fix and rerun after it. The tests call the real functions from small harnesses in an ASan/UBSan build, with a faked CD drive, SCSI transfer or launch path.
 
