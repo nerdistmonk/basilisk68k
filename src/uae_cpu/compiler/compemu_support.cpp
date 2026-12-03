@@ -4447,8 +4447,20 @@ MIDFUNC(0,dont_care_fflags,(void))
 }
 MENDFUNC(0,dont_care_fflags,(void))
 
+MIDFUNC(2,fmov_nan_rr,(FW d, FR s))
+{
+    clobber_flags();
+    s=f_readreg(s);
+    d=f_writereg(d);
+    raw_fmov_nan_rr(d,s);
+    f_unlock(s);
+    f_unlock(d);
+}
+MENDFUNC(2,fmov_nan_rr,(FW d, FR s))
+
 MIDFUNC(2,fsqrt_rr,(FW d, FR s))
 {
+    clobber_flags();
     s=f_readreg(s);
     d=f_writereg(d);
     raw_fsqrt_rr(d,s);
@@ -4459,6 +4471,7 @@ MENDFUNC(2,fsqrt_rr,(FW d, FR s))
 
 MIDFUNC(2,fabs_rr,(FW d, FR s))
 {
+    clobber_flags();
     s=f_readreg(s);
     d=f_writereg(d);
     raw_fabs_rr(d,s);
@@ -4469,6 +4482,7 @@ MENDFUNC(2,fabs_rr,(FW d, FR s))
 
 MIDFUNC(2,fsin_rr,(FW d, FR s))
 {
+    clobber_flags();
     s=f_readreg(s);
     d=f_writereg(d);
     raw_fsin_rr(d,s);
@@ -4479,6 +4493,7 @@ MENDFUNC(2,fsin_rr,(FW d, FR s))
 
 MIDFUNC(2,fcos_rr,(FW d, FR s))
 {
+    clobber_flags();
     s=f_readreg(s);
     d=f_writereg(d);
     raw_fcos_rr(d,s);
@@ -4489,6 +4504,7 @@ MENDFUNC(2,fcos_rr,(FW d, FR s))
 
 MIDFUNC(2,ftwotox_rr,(FW d, FR s))
 {
+    clobber_flags();
     s=f_readreg(s);
     d=f_writereg(d);
     raw_ftwotox_rr(d,s);
@@ -4499,6 +4515,7 @@ MENDFUNC(2,ftwotox_rr,(FW d, FR s))
 
 MIDFUNC(2,fetox_rr,(FW d, FR s))
 {
+    clobber_flags();
     s=f_readreg(s);
     d=f_writereg(d);
     raw_fetox_rr(d,s);
@@ -4519,6 +4536,7 @@ MENDFUNC(2,frndint_rr,(FW d, FR s))
 
 MIDFUNC(2,flog2_rr,(FW d, FR s))
 {
+    clobber_flags();
     s=f_readreg(s);
     d=f_writereg(d);
     raw_flog2_rr(d,s);
@@ -4529,6 +4547,7 @@ MENDFUNC(2,flog2_rr,(FW d, FR s))
 
 MIDFUNC(2,fneg_rr,(FW d, FR s))
 {
+    clobber_flags();
     s=f_readreg(s);
     d=f_writereg(d);
     raw_fneg_rr(d,s);
@@ -4539,6 +4558,7 @@ MENDFUNC(2,fneg_rr,(FW d, FR s))
 
 MIDFUNC(2,fadd_rr,(FRW d, FR s))
 {
+    clobber_flags();
     s=f_readreg(s);
     d=f_rmw(d);
     raw_fadd_rr(d,s);
@@ -4549,6 +4569,7 @@ MENDFUNC(2,fadd_rr,(FRW d, FR s))
 
 MIDFUNC(2,fsub_rr,(FRW d, FR s))
 {
+    clobber_flags();
     s=f_readreg(s);
     d=f_rmw(d);
     raw_fsub_rr(d,s);
@@ -4582,6 +4603,7 @@ MENDFUNC(3,fcmp_result_rr,(FW d, FR r, FR s))
 
 MIDFUNC(2,fdiv_rr,(FRW d, FR s))
 {
+    clobber_flags();
     s=f_readreg(s);
     d=f_rmw(d);
     raw_fdiv_rr(d,s);
@@ -4612,6 +4634,7 @@ MENDFUNC(2,frem1_rr,(FRW d, FR s))
 
 MIDFUNC(2,fmul_rr,(FRW d, FR s))
 {
+    clobber_flags();
     s=f_readreg(s);
     d=f_rmw(d);
     raw_fmul_rr(d,s);

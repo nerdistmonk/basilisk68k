@@ -2106,45 +2106,150 @@ LOWFUNC(NONE,READ,4,raw_fldcw_m_indexed,(R4 index, IMM base))
 LENDFUNC(NONE,READ,4,raw_fldcw_m_indexed,(R4 index, IMM base))
 
 
+/* 68k NaN rules for the x87 ops below (fucomi needs a P6 or later, which
+   every x86-64 processor is). A NaN operand is returned quieted: for two
+   operands the destination's NaN wins, unlike the x87, which takes the NaN
+   with the larger significand. Any other NaN result becomes the 68k default
+   NaN, which differs from the x87's default NaN. FABS and FNEG leave a NaN's
+   sign alone. Callers must clobber the host flags. */
+static const uae_u8 m68k_default_nan[10] = {
+    0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x7f
+};
+
+enum { FP_NAN_KEEP, FP_NAN_DEFAULT, FP_NAN_EXP };
+
+static inline uae_u8 *emit_jump8(uae_u8 op)
+{
+    emit_byte(op);
+    emit_byte(0);
+    return target;
+}
+
+static inline void patch_jump8(uae_u8 *after)
+{
+    if (target - after > 127)
+	abort();
+    after[-1] = (uae_u8)(target - after);
+}
+
+static inline void emit_fucomi_st0(int i)
+{
+    emit_byte(0xdb);
+    emit_byte(0xe8+i);
+}
+
+/* Pushes a copy of s, then jumps to the NaN path if it is a NaN. The op
+   that follows works on st0 and leaves the stack depth unchanged. */
+static uae_u8 *fp1_nan_begin(int s, int *ds)
+{
+    usereg(s);
+    *ds=stackpos(s);
+    emit_byte(0xd9);
+    emit_byte(0xc0+*ds);  /* duplicate source */
+    emit_fucomi_st0(0);
+    return emit_jump8(0x7a);  /* jp: source is a NaN */
+}
+
+static void fp1_nan_end(uae_u8 *nan, int ds, int mode)
+{
+    uae_u8 *done[3];
+    int n=0;
+
+    if (mode!=FP_NAN_KEEP) {
+	emit_fucomi_st0(0);
+	done[n++]=emit_jump8(0x7b);  /* jnp: not a NaN */
+	emit_byte(0xdd);
+	emit_byte(0xd8);  /* drop the NaN */
+	if (mode==FP_NAN_DEFAULT)
+	    raw_fldt((uintptr)m68k_default_nan);
+	else {
+	    /* The 2^x sequence gives inf-inf for a source that is infinite
+	       or scales to infinity: +0 if it is negative, else +inf. */
+	    emit_byte(0xd9);
+	    emit_byte(0xee);  /* fldz */
+	    emit_fucomi_st0(ds+1);
+	    done[n++]=emit_jump8(0x73);  /* jae: source <= 0 */
+	    emit_byte(0xdd);
+	    emit_byte(0xd8);
+	    emit_byte(0xd9);
+	    emit_byte(0xe8);  /* fld1 */
+	    emit_byte(0xd9);
+	    emit_byte(0xee);  /* fldz */
+	    emit_byte(0xde);
+	    emit_byte(0xf9);  /* fdivp: 1/0 = +inf */
+	}
+    }
+    done[n++]=emit_jump8(0xeb);
+    patch_jump8(nan);
+    emit_byte(0xd8);
+    emit_byte(0xc0);  /* fadd st0,st0 quiets a signalling NaN */
+    while (n>0)
+	patch_jump8(done[--n]);
+}
+
+/* d = d op s, where op is the D8 /r opcode base (fadd c0, fmul c8,
+   fsub e0, fdiv f0). */
+static void fp2_nan_op(int d, int s, uae_u8 op)
+{
+    int ds;
+    uae_u8 *nan,*keep,*done1,*done2;
+
+    usereg(s);
+    usereg(d);
+    make_tos(d);
+    ds=stackpos(s);
+    emit_fucomi_st0(ds);
+    nan=emit_jump8(0x7a);  /* jp: an operand is a NaN */
+    emit_byte(0xd8);
+    emit_byte(op+ds);
+    emit_fucomi_st0(0);
+    done1=emit_jump8(0x7b);  /* jnp: not a NaN */
+    emit_byte(0xdd);
+    emit_byte(0xd8);  /* drop the NaN */
+    raw_fldt((uintptr)m68k_default_nan);
+    done2=emit_jump8(0xeb);
+    patch_jump8(nan);
+    emit_fucomi_st0(0);
+    keep=emit_jump8(0x7a);  /* jp: the destination is a NaN, keep it */
+    emit_byte(0xd9);
+    emit_byte(0xc0+ds);  /* fld s */
+    emit_byte(0xdd);
+    emit_byte(0xd9);  /* fstp st1: d = s */
+    patch_jump8(keep);
+    emit_byte(0xd8);
+    emit_byte(0xc0);  /* fadd st0,st0 quiets a signalling NaN */
+    patch_jump8(done1);
+    patch_jump8(done2);
+}
+
+LOWFUNC(NONE,NONE,2,raw_fmov_nan_rr,(FW d, FR s))
+{
+    int ds;
+    uae_u8 *nan=fp1_nan_begin(s,&ds);
+    fp1_nan_end(nan,ds,FP_NAN_KEEP);
+    tos_make(d);
+}
+LENDFUNC(NONE,NONE,2,raw_fmov_nan_rr,(FW d, FR s))
+
 LOWFUNC(NONE,NONE,2,raw_fsqrt_rr,(FW d, FR s))
 {
     int ds;
-
-    if (d!=s) {
-	usereg(s);
-	ds=stackpos(s);
-	emit_byte(0xd9);
-	emit_byte(0xc0+ds); /* duplicate source */
-	emit_byte(0xd9);
-	emit_byte(0xfa); /* take square root */
-	tos_make(d); /* store to destination */
-    }
-    else {
-	make_tos(d);
-	emit_byte(0xd9);
-	emit_byte(0xfa); /* take square root */
-    }	
+    uae_u8 *nan=fp1_nan_begin(s,&ds);
+    emit_byte(0xd9);
+    emit_byte(0xfa);  /* fsqrt */
+    fp1_nan_end(nan,ds,FP_NAN_DEFAULT);
+    tos_make(d);
 }
 LENDFUNC(NONE,NONE,2,raw_fsqrt_rr,(FW d, FR s))
 
 LOWFUNC(NONE,NONE,2,raw_fabs_rr,(FW d, FR s))
 {
     int ds;
-
-    if (d!=s) {
-	usereg(s);
-	ds=stackpos(s);
-	emit_byte(0xd9);
-	emit_byte(0xc0+ds); /* duplicate source */
-	emit_byte(0xd9);
-	emit_byte(0xe1); /* take fabs */
-	tos_make(d); /* store to destination */
-    }
-    else {
-	make_tos(d);
-	emit_byte(0xd9);
-	emit_byte(0xe1); /* take fabs */
-    }	
+    uae_u8 *nan=fp1_nan_begin(s,&ds);
+    emit_byte(0xd9);
+    emit_byte(0xe1);  /* fabs */
+    fp1_nan_end(nan,ds,FP_NAN_KEEP);
+    tos_make(d);
 }
 LENDFUNC(NONE,NONE,2,raw_fabs_rr,(FW d, FR s))
 
@@ -2172,42 +2277,22 @@ LENDFUNC(NONE,NONE,2,raw_frndint_rr,(FW d, FR s))
 LOWFUNC(NONE,NONE,2,raw_fcos_rr,(FW d, FR s))
 {
     int ds;
-
-    if (d!=s) {
-	usereg(s);
-	ds=stackpos(s);
-	emit_byte(0xd9);
-	emit_byte(0xc0+ds); /* duplicate source */
-	emit_byte(0xd9);
-	emit_byte(0xff); /* take cos */
-	tos_make(d); /* store to destination */
-    }
-    else {
-	make_tos(d);
-	emit_byte(0xd9);
-	emit_byte(0xff); /* take cos */
-    }	
+    uae_u8 *nan=fp1_nan_begin(s,&ds);
+    emit_byte(0xd9);
+    emit_byte(0xff);  /* fcos */
+    fp1_nan_end(nan,ds,FP_NAN_DEFAULT);
+    tos_make(d);
 }
 LENDFUNC(NONE,NONE,2,raw_fcos_rr,(FW d, FR s))
 
 LOWFUNC(NONE,NONE,2,raw_fsin_rr,(FW d, FR s))
 {
     int ds;
-
-    if (d!=s) {
-	usereg(s);
-	ds=stackpos(s);
-	emit_byte(0xd9);
-	emit_byte(0xc0+ds); /* duplicate source */
-	emit_byte(0xd9);
-	emit_byte(0xfe); /* take sin */
-	tos_make(d); /* store to destination */
-    }
-    else {
-	make_tos(d);
-	emit_byte(0xd9);
-	emit_byte(0xfe); /* take sin */
-    }	
+    uae_u8 *nan=fp1_nan_begin(s,&ds);
+    emit_byte(0xd9);
+    emit_byte(0xfe);  /* fsin */
+    fp1_nan_end(nan,ds,FP_NAN_DEFAULT);
+    tos_make(d);
 }
 LENDFUNC(NONE,NONE,2,raw_fsin_rr,(FW d, FR s))
 
@@ -2215,12 +2300,7 @@ static const double one=1;
 LOWFUNC(NONE,NONE,2,raw_ftwotox_rr,(FW d, FR s))
 {
     int ds;
-
-    usereg(s);
-    ds=stackpos(s);
-    emit_byte(0xd9);
-    emit_byte(0xc0+ds); /* duplicate source */
-
+    uae_u8 *nan=fp1_nan_begin(s,&ds);
     emit_byte(0xd9);
     emit_byte(0xc0);  /* duplicate top of stack. Now up to 8 high */
     emit_byte(0xd9);
@@ -2236,23 +2316,19 @@ LOWFUNC(NONE,NONE,2,raw_ftwotox_rr,(FW d, FR s))
     emit_byte(0xfd);  /* and scale it */
     emit_byte(0xdd);
     emit_byte(0xd9);  /* take he rounded value off */
-    tos_make(d); /* store to destination */
+    fp1_nan_end(nan,ds,FP_NAN_EXP);
+    tos_make(d);
 }
 LENDFUNC(NONE,NONE,2,raw_ftwotox_rr,(FW d, FR s))
 
 LOWFUNC(NONE,NONE,2,raw_fetox_rr,(FW d, FR s))
 {
     int ds;
-
-    usereg(s);
-    ds=stackpos(s);
-    emit_byte(0xd9);
-    emit_byte(0xc0+ds); /* duplicate source */
+    uae_u8 *nan=fp1_nan_begin(s,&ds);
     emit_byte(0xd9);
     emit_byte(0xea);   /* fldl2e */
     emit_byte(0xde);
     emit_byte(0xc9);  /* fmulp --- multiply source by log2(e) */
-
     emit_byte(0xd9);
     emit_byte(0xc0);  /* duplicate top of stack. Now up to 8 high */
     emit_byte(0xd9);
@@ -2268,25 +2344,23 @@ LOWFUNC(NONE,NONE,2,raw_fetox_rr,(FW d, FR s))
     emit_byte(0xfd);  /* and scale it */
     emit_byte(0xdd);
     emit_byte(0xd9);  /* take he rounded value off */
-    tos_make(d); /* store to destination */
+    fp1_nan_end(nan,ds,FP_NAN_EXP);
+    tos_make(d);
 }
 LENDFUNC(NONE,NONE,2,raw_fetox_rr,(FW d, FR s))
  
 LOWFUNC(NONE,NONE,2,raw_flog2_rr,(FW d, FR s))
 {
     int ds;
-
-    usereg(s);
-    ds=stackpos(s);
+    uae_u8 *nan=fp1_nan_begin(s,&ds);
     emit_byte(0xd9);
-    emit_byte(0xc0+ds); /* duplicate source */
+    emit_byte(0xe8);  /* push 1 */
     emit_byte(0xd9);
-    emit_byte(0xe8); /* push '1' */
+    emit_byte(0xc9);  /* swap top two */
     emit_byte(0xd9);
-    emit_byte(0xc9); /* swap top two */
-    emit_byte(0xd9);
-    emit_byte(0xf1); /* take 1*log2(x) */
-    tos_make(d); /* store to destination */
+    emit_byte(0xf1);  /* 1*log2(x) */
+    fp1_nan_end(nan,ds,FP_NAN_DEFAULT);
+    tos_make(d);
 }
 LENDFUNC(NONE,NONE,2,raw_flog2_rr,(FW d, FR s))
 
@@ -2294,67 +2368,23 @@ LENDFUNC(NONE,NONE,2,raw_flog2_rr,(FW d, FR s))
 LOWFUNC(NONE,NONE,2,raw_fneg_rr,(FW d, FR s))
 {
     int ds;
-
-    if (d!=s) {
-	usereg(s);
-	ds=stackpos(s);
-	emit_byte(0xd9);
-	emit_byte(0xc0+ds); /* duplicate source */
-	emit_byte(0xd9);
-	emit_byte(0xe0); /* take fchs */
-	tos_make(d); /* store to destination */
-    }
-    else {
-	make_tos(d);
-	emit_byte(0xd9);
-	emit_byte(0xe0); /* take fchs */
-    }	
+    uae_u8 *nan=fp1_nan_begin(s,&ds);
+    emit_byte(0xd9);
+    emit_byte(0xe0);  /* fchs */
+    fp1_nan_end(nan,ds,FP_NAN_KEEP);
+    tos_make(d);
 }
 LENDFUNC(NONE,NONE,2,raw_fneg_rr,(FW d, FR s))
 
 LOWFUNC(NONE,NONE,2,raw_fadd_rr,(FRW d, FR s))
 {
-    int ds;
-
-    usereg(s);
-    usereg(d);
-    
-    if (live.spos[s]==live.tos) {
-	/* Source is on top of stack */
-	ds=stackpos(d);
-	emit_byte(0xdc);
-	emit_byte(0xc0+ds); /* add source to dest*/
-    }
-    else {
-	make_tos(d);
-	ds=stackpos(s);
-	
-	emit_byte(0xd8);
-	emit_byte(0xc0+ds); /* add source to dest*/
-    }
+    fp2_nan_op(d,s,0xc0);
 }
 LENDFUNC(NONE,NONE,2,raw_fadd_rr,(FRW d, FR s))
 
 LOWFUNC(NONE,NONE,2,raw_fsub_rr,(FRW d, FR s))
 {
-    int ds;
-
-    usereg(s);
-    usereg(d);
-    
-    if (live.spos[s]==live.tos) {
-	/* Source is on top of stack */
-	ds=stackpos(d);
-	emit_byte(0xdc);
-	emit_byte(0xe8+ds); /* sub source from dest*/
-    }
-    else {
-	make_tos(d);
-	ds=stackpos(s);
-	
-	emit_byte(0xd8);
-	emit_byte(0xe0+ds); /* sub src from dest */
-    }
+    fp2_nan_op(d,s,0xe0);
 }
 LENDFUNC(NONE,NONE,2,raw_fsub_rr,(FRW d, FR s))
 
@@ -2414,47 +2444,13 @@ LENDFUNC(NONE,NONE,3,raw_fcmp_result_rr,(FW d, FR r, FR s))
 
 LOWFUNC(NONE,NONE,2,raw_fmul_rr,(FRW d, FR s))
 {
-    int ds;
-
-    usereg(s);
-    usereg(d);
-    
-    if (live.spos[s]==live.tos) {
-	/* Source is on top of stack */
-	ds=stackpos(d);
-	emit_byte(0xdc);
-	emit_byte(0xc8+ds); /* mul dest by source*/
-    }
-    else {
-	make_tos(d);
-	ds=stackpos(s);
-	
-	emit_byte(0xd8);
-	emit_byte(0xc8+ds); /* mul dest by source*/
-    }
+    fp2_nan_op(d,s,0xc8);
 }
 LENDFUNC(NONE,NONE,2,raw_fmul_rr,(FRW d, FR s))
 
 LOWFUNC(NONE,NONE,2,raw_fdiv_rr,(FRW d, FR s))
 {
-    int ds;
-
-    usereg(s);
-    usereg(d);
-    
-    if (live.spos[s]==live.tos) {
-	/* Source is on top of stack */
-	ds=stackpos(d);
-	emit_byte(0xdc);
-	emit_byte(0xf8+ds); /* div dest by source */
-    }
-    else {
-	make_tos(d);
-	ds=stackpos(s);
-	
-	emit_byte(0xd8);
-	emit_byte(0xf0+ds); /* div dest by source*/
-    }
+    fp2_nan_op(d,s,0xf0);
 }
 LENDFUNC(NONE,NONE,2,raw_fdiv_rr,(FRW d, FR s))
 

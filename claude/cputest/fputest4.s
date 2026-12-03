@@ -134,6 +134,12 @@ loop:	lea	32(%a4),%a1
 	T2	fadd.x, k_qnan1, k_qnan2	| NaN + NaN: destination wins
 	T2	fadd.x, k_one, k_qnan2		| 1 + NaN: source NaN
 	T2	fadd.x, k_snan3, k_qnan2	| SNaN dest + NaN: dest, quieted
+	T2	fmul.x, k_qnan1, k_qnan2	| NaN * NaN: destination wins
+	T1	fmove.x, k_snan3		| FMOVE FPn of a signalling NaN: quieted
+	T1	fneg.x, k_qnan1			| FNEG of a NaN: unchanged
+	T1	fsin.x, k_inf			| sin(+inf): invalid
+	T1	fetox.x, k_ninf			| e^-inf = +0
+	T1	ftwotox.x, k_inf		| 2^+inf = +inf
 
 | ---- FMOVE to integer
 	TI	fmove.l, k_2p5			| RN

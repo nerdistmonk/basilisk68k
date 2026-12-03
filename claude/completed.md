@@ -27,6 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
+- `31d71e63`: FPU wrong results from the bug hunt fixed (interpreter and JIT); fputest4 added.
 - `e85036a6`: the `-DENABLE_VOSF=ON` build is warning-free again.
 - `ef57a53b`: palette changes are applied at the Mac VBL, in the same frame as the pixels drawn for them.
 - `06a9a926`: the screen is updated at the Mac VBL, so frames are no longer repeated, skipped or mixed when the redraw thread's clock drifts past the Mac's.
@@ -620,7 +621,7 @@ The user chose to remove it.
 - **Removed.** `src/uae_cpu/fpu/fpu_uae.cpp` and `fpu_uae.h`; the `FPE` CMake option; the `FPU_UAE` branches in `core.h`, `flags.h`, `impl.h` and `types.h`; and the flag code only the old core used: the x86 native flags (`flags.cpp`, deleted, and its block in `flags.h`) and the generic flags. The IEEE core always uses lazy flags, as before. The float format probe still stops on non-IEEE hosts. A leftover `-DFPE=...` now only gets CMake's "Manually-specified variables were not used" warning. Also corrected the `fpu_ieee.h` header comments, which named `fpu_uae.h` and `fpu_uae.cpp`.
 - **Verified.** Built the JIT on and JIT off configurations before and after: `config.h` is identical, and all 129 (JIT on) and 106 (JIT off) object files disassemble identically. The signed-zero app passes every check (38 of 38) on the IIci and on the Quadra 650 with the JIT on and off, and the packed decimal app passes 72 of 72 on the IIci and on the Quadra 650 with the JIT on. Special > Shut Down exits on every run. 0 warnings with JIT on, JIT off, and VOSF + standalone GUI + BIN/CUE (no build type and Release).
 
-### FPU wrong-answer fixes from the bug hunt (not yet committed)
+### FPU wrong-answer fixes from the bug hunt (`31d71e63`)
 
 From the FPU bug hunt (`plan.md`). The user chose to fix the wrong results first and the FPSR status flags later. The CPU-core additions came from the user's fs-uae fork, so fs-uae is the reference where Motorola is vague. The FPU keeps host long double arithmetic.
 
@@ -638,13 +639,35 @@ From the FPU bug hunt (`plan.md`). The user chose to fix the wrong results first
   - FMOVECR, FMOD, FSGLDIV and FSGLMUL go to the interpreter (`FAIL(1)`), like FREM and FSCALE already did. The JIT's own FMOVECR constants are removed.
   - The extended store fix-up (renamed `fix_ext_store_bits`) also shifts a denormal's mantissa left by one, without a branch (`cmov`).
   - FCMP uses a new native routine, `fcmp_result_rr`: it subtracts as before, and only when the result is a NaN from two equal operands (same-sign infinities) does it replace it with 1/src, a zero with the source's sign. It uses `fucomi`, which every x86-64 processor has; the JIT is built only for x86-64.
-  - **Not changed, waiting for the user:** JIT arithmetic still gives the x87 default NaN and does not propagate the destination NaN.
+  - **Not changed then:** JIT arithmetic still gave the x87 default NaN and did not propagate the destination NaN (fixed in the next entry).
 - **Confirmed and verified.**
   - Before changing code, every bug was confirmed in the guest with `fputest4`. Host checks matched every expected value; FMOD and FREM matched exact rational arithmetic on 3000 random cases.
   - `fputest4` gained three FCMP checks (-Inf with -Inf, a single-precision memory operand, and FP0 with itself) to cover the JIT routine's paths. Now 82 checks: 43 failures with the JIT off and 44 with it on, all in the deferred groups (status flags, integer conversion, rounding mode and precision, FINT -0.4, and JIT NaNs). Against the baseline no check went from pass to fail. IIci and Quadra 650 give identical results.
   - `cputest` 0 failures, the packed decimal app 72 of 72, and `fputest3` 0 failures, on the IIci with the JIT off and the Quadra 650 with the JIT on. The first `fputest3` run failed 10 checks because loads rounded the smallest denormal to zero; that was fixed by rounding ties away from zero.
   - Special > Shut Down exits on every run. One Quadra 650 JIT start-up crashed before the ROM loaded (the known start-up crash in `plan.md`); the retry passed.
   - 0 warnings with Release (JIT on), JIT off, and VOSF + standalone GUI + BIN/CUE (no build type and Release).
+
+### JIT NaN handling (not yet committed)
+
+The user asked for it after the bug-hunt commit. The JIT does its FPU arithmetic natively on the x87, which picks a different default NaN and NaN operand from the 68k.
+
+- **Bugs, confirmed in the guest first.** Six new `fputest4` checks, with expected values from the fs-uae SoftFloat oracle. With the JIT on (Quadra 650, before the fix) all six failed, and 50 checks failed against the interpreter's 45:
+  - An invalid operation (0/0, sqrt(-1), inf-inf, 0*inf, sin(+inf)) gave the x87 default NaN `ffff0000 c0000000 0`, not the 68k's `7fff0000 ffffffff ffffffff`.
+  - With two NaN operands (FADD, FMUL and the like) the x87 keeps the one with the larger mantissa; the 68k keeps the destination's.
+  - FMOVE FPm,FPn of a signalling NaN did not quiet it.
+  - FNEG (and FABS) changed a NaN's sign; the 68k and fs-uae leave a NaN alone.
+  - e^-inf and 2^+inf gave a NaN instead of +0 and +inf: the JIT's 2^x sequence subtracts the rounded exponent from itself, which is inf-inf for an infinite source. Present before this session's changes.
+- **Fix** (`src/uae_cpu/compiler/codegen_x86.cpp`, `compemu_support.cpp`, `compemu.h`, `compemu_fpp.cpp`). Native, in the generated code, using `fucomi` (every x86-64 processor has it):
+  - FADD, FSUB, FMUL and FDIV first check whether either operand is a NaN. If so the result is the destination's NaN if it is one, else the source's, quieted. Otherwise they compute as before, and a NaN result is replaced with the 68k default NaN.
+  - FSQRT, FSIN, FCOS, FLOG2, FETOX and FTWOTOX return a NaN source quieted, and replace any other NaN result with the default NaN. For FETOX and FTWOTOX a NaN result from a non-NaN source comes from an infinite source (or one that scales to infinity), so it becomes +inf for a positive source and +0 for a negative one.
+  - FABS and FNEG return a NaN source quieted, sign unchanged. FMOVE from an FP register does the same (new `fmov_nan_rr`); memory sources were already right (the x87 quiets single and double NaNs on load; extended loads go to the interpreter).
+  - FINTRZ is unchanged: `frndint` already keeps NaNs and cannot make one.
+  - The non-NaN path costs one compare and a branch before the op and one after.
+- **Verified.**
+  - `fputest4`, now 88 checks: 45 failures with the JIT on (Quadra 650) and 45 with it off (IIci). The failing checks and their values are identical, except two status-only checks (76, 77) that already differed; all are in the deferred groups.
+  - `cputest` 50 of 50, the packed decimal app 72 of 72, and `fputest3` 0 failures, on the Quadra 650 with the JIT on and the IIci with the JIT off.
+  - Special > Shut Down exits on every run. 0 warnings with Release (JIT on), JIT off, and VOSF + standalone GUI + BIN/CUE (no build type and Release).
+- **Found, not changed:** the x87 `fsin` and `fcos` leave arguments of 2^63 or more unreduced (already noted). fs-uae sets N for a negative NaN result (for example FABS of a negative NaN); our interpreter and JIT never do. Not confirmed in the guest; belongs with the deferred status flags.
 
 ## Verification log (completed work)
 

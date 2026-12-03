@@ -1190,8 +1190,11 @@ void comp_fpp_opp (uae_u32 opcode, uae_u16 extra)
 				FAIL(1);  /* Illegal instruction */
 				return;
 			}
-			fmov_rr(reg,src);
-			MAKE_FPSR (src);
+			if (src < 8)  /* FPn source: quiet a signalling NaN */
+				fmov_nan_rr(reg,src);
+			else
+				fmov_rr(reg,src);
+			MAKE_FPSR (reg);
 			break;
 		case 0x01:		/* FINT */
 			FAIL(1);    

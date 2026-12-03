@@ -469,6 +469,7 @@ DECLARE_MIDFUNC(fmov_mr(MEMW m, FR r));
 DECLARE_MIDFUNC(fmov_ext_mr(MEMW m, FR r));
 DECLARE_MIDFUNC(fmov_ext_rm(FW r, MEMR m));
 DECLARE_MIDFUNC(fmov_rr(FW d, FR s));
+DECLARE_MIDFUNC(fmov_nan_rr(FW d, FR s));
 DECLARE_MIDFUNC(fldcw_m_indexed(R4 index, IMM base));
 DECLARE_MIDFUNC(ftst_r(FR r));
 DECLARE_MIDFUNC(dont_care_fflags(void));
