@@ -27,7 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
-- `HASH`: palette changes are applied at the Mac VBL, in the same frame as the pixels drawn for them.
+- `ef57a53b`: palette changes are applied at the Mac VBL, in the same frame as the pixels drawn for them.
 - `06a9a926`: the screen is updated at the Mac VBL, so frames are no longer repeated, skipped or mixed when the redraw thread's clock drifts past the Mac's.
 - `894544c7`: the standalone `basilisk68kGUI` honours `--config` and passes it to `basilisk68k`; the slot ROM vendor and part number are "R.Shaklfrd-Claude" and "basilisk68k".
 - `2ce1c047`: the frame buffer is mapped once at the largest mode's size, so a colour-depth switch no longer overwrites the JIT translation cache.
@@ -507,7 +507,7 @@ Suggested by the user as a video timing check.
   - After covering the window with another X window and removing it, the screen was repainted; it differed from before only in the menu-bar clock.
   - Special > Shut Down exits on every run.
 
-### Palette applied at the Mac VBL (`HASH`)
+### Palette applied at the Mac VBL (`ef57a53b`)
 
 Found while fixing `06a9a926`; fixed at the user's request.
 
