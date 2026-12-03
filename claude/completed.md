@@ -410,6 +410,7 @@ MacBench 2.0 showed every score, including its built-in Quadra 630 baseline of 1
   - `fp_do_isnan` (`src/uae_cpu/fpu/mathlib.h`) needs both mantissa words non-zero, so the x87 default NaN (`c000000000000000`) is not counted as NaN and FPSR condition codes can be wrong.
   - Packed decimal (`make_packed`, `extract_packed`) ignores the k-factor, misreads NaN/Inf encodings and drops the fourth exponent digit.
   - `make_extended_no_normalize` tests `wrd1 && 0x7fff0000` (logical, not bitwise) in its zero check.
+- **Follow-up:** packed decimal is fixed, and the other two were not real bugs; see the TRAPV and packed decimal entry.
 
 ### JIT: block checksums catch reordered code (`5cf45aa7`)
 
@@ -555,6 +556,27 @@ The user asked me to compare our UAE 0.8 interpreter with the WinUAE-derived cor
 - **Fix.** The length is computed in a signed `off_t` and checked before it is stored. A short image is now rejected like any other bad cue sheet.
 - **Verified** under gdb: the short image's `open_bincue` returns NULL; a 1000-frame .bin with the same cue sheet loads, with a last-track length of 250.
 - **Also fixed:** two `-Wsign-compare` warnings in `assert`s in `src/CrossPlatform/video_vosf.h` (`update_display_dga_vosf`), seen in a VOSF build with no build type (asserts are compiled out in Release). The comparisons were already unsigned; the cast makes it explicit. 0 warnings with `WITH_BINCUE`, `ENABLE_VOSF` and `ENABLE_STANDALONE_GUI` on, with no build type and with Release.
+
+### TRAPV frame address and packed decimal (`HASH`)
+
+The user asked me to take the CPU leftovers (TRAPV, ROXR) and the three known FPU bugs from the FPU unnormal entry.
+
+- **TRAPV** stacked the next instruction's address in the format 2 frame's address field; the 68020 manual gives the TRAPV itself. `gencpu.c` `i_TRAPV` now keeps the old PC, as TRAPcc does. The stacked PC is still the next instruction. The JIT runs TRAPV through the interpreter.
+- **ROXR/ROXL**: no fault. The count is reduced before the shift, so the shift is always 0 to 31; a count of 32 gives the right value and flags, with no UBSan report.
+- **`fp_do_isnan`**: no fault. `BRANCHES_ARE_EXPENSIVE` is always defined (`mathlib.h`), so the active code is the branchless test, which counts the x87 default NaN as NaN. The "both mantissa words" test is in the unused branch. 0/0 and an FMOVEM load of `7fff0000 c0000000 00000000` both set the FPSR NaN bit.
+- **`wrd1 && 0x7fff0000`** in `make_extended_no_normalize` (FMOVEM loads): no visible fault. As written, the shortcut only caught `wrd1 == 0`; every other zero fell through to the bit copy, which gives the right signed zero. A plain `&` would have turned -0 into +0. The test is now `&`, and the shortcut keeps the sign, so results are unchanged.
+- **Packed decimal, FMOVE.P out** (`extract_packed`), now following Motorola's FPSP (`bindec.S`):
+  - The k-factor was ignored (always 17 digits). k > 0 now gives k significant digits (17 and OPERR for k > 17); k <= 0 gives -k digits after the point, 1 to 17 digits. The digits come from glibc `snprintf`, which rounds exactly; `floor(log10 x)` for k <= 0 comes from the same with rounding toward zero.
+  - Dynamic k-factor (`FMOVE.P FPn,<ea>{Dn}`, size 7) took an F-line trap. It now works, including `(An)+` and `-(An)`.
+  - Exponents over 999 lost their fourth digit. It now goes in bits 15-12, with OPERR, as on the chip.
+  - Inf and NaN gave garbage digits. They now give `7fff0000` with a zero mantissa (Inf) or the NaN's mantissa.
+  - OPERR also sets the accrued IOP bit. INEX2 is not set for an inexact conversion, and the FPCR rounding mode is not used (always round to nearest), like the rest of this FPU.
+- **Packed decimal, FMOVE.P in** (`make_packed`):
+  - It read through a 64-bit `double`, so 17-digit values lost their last bits. It now uses `strtold`, rounded to nearest.
+  - Inf, NaN and signed zero encodings were read as digits (Inf and NaN became 0). They are now handled as in the FPSP (`get_op.S`): exponent field `7fff` with a zero mantissa is Inf, otherwise a quiet NaN; a zero mantissa is a signed zero.
+- **Confirmed and verified** with a second guest test app (74 results, same method as the CPU core fixes). The baseline (HEAD `090ea9d5`, UBSan `shift-exponent`) failed TRAPV's address, the FMOVE.X/FMOVEM.X -0 stores (see `plan.md`, Open decisions) and 20 packed decimal checks: k = 3, -2 and 0, the dynamic k-factor (F-line trap), 2^4000 (exponent 1204 written as 204, no OPERR), Inf, NaN, OPERR for k = 20, 999.75 at k = 3 (`9.99E2` instead of `1.00E3`), the 17-digit and `1.5E-123` inputs (last 11 bits lost), and Inf, -Inf and NaN inputs. ROXR, ROXL and the NaN and zero checks passed. With the fix, everything passes except the two -0 stores, on the IIci (`modelid 5`) and on the Quadra 650 (`modelid 14`) with the JIT on and off. No UBSan reports. Special > Shut Down exits on every run.
+- **Builds:** 0 warnings with VOSF + standalone GUI + BIN/CUE (no build type and Release), JIT off, `FPE=uae`, and `FPE=uae` with JIT off.
+- **Not changed:** the `FPE=uae` core (used only with `FPE=uae` and the JIT off) has its own packed decimal code with the same faults and more (for example, -0 written as +0). The test fails 28 checks on it. It is not the default core.
 
 ## Verification log (completed work)
 
