@@ -120,7 +120,7 @@ PRIVATE inline void FFPU extract_packed(
 );
 
 PRIVATE inline int FFPU get_fp_value(
-	uae_u32 opcode, uae_u16 extra, fpu_register & src
+	uae_u32 opcode, uae_u16 extra, fpu_register & src, bool & snan
 );
 
 PRIVATE inline int FFPU put_fp_value(

@@ -691,6 +691,23 @@ The user asked for the 12 `fputest4` checks that still gave a wrong number. Expe
   - 0 warnings with Release (JIT on), JIT off, and VOSF + standalone GUI + BIN/CUE (no build type and Release).
 - **Not changed (same bug class, outside the 12):** the transcendentals, FMOD, FREM, FSCALE, FGETEXP and FGETMAN still ignore FPCR precision and mode; FSGLMUL and FSGLDIV still round to nearest; the JIT's FSMOVE/FDMOVE still act as FMOVE. Hosts other than x86-64 still ignore the FPCR for arithmetic.
 
+### FPU status flags (uncommitted)
+
+The user approved fixing the 43 `fputest4` failures left after the wrong numbers, all right values with wrong FPSR exception flags. The rules follow fs-uae (`fpp.cpp`, its 68k SoftFloat), the source of the core's recent additions. Interpreter only (`fpu_ieee.cpp`, `fpu_ieee.h`).
+
+- **Bugs, confirmed in the guest** (`fputest4`, IIci JIT off): no DZ, OPERR, OVFL, UNFL, SNAN or INEX2 on arithmetic, stores or FMOVECR; the exception byte never cleared; FMOVE to integer out of range or of a NaN without OPERR; FCMP/FTST wiped the quotient and accrued bytes; FBcc/FScc with a NaN never set BSUN. Found by the new checks: FLOGN 0 gave -inf without DZ, because glibc's `logl` raises it in the SSE MXCSR, not the x87 status word (confirmed with a host test).
+- **Fix:**
+  - Each FPU op clears the exception byte (not an illegal one) and sets it from the host's x87 status word and MXCSR, read after the op; the accrued byte is updated from it (IOP from BSUN, SNAN or OPERR; UNFL only with INEX2; INEX from OVFL or INEX2).
+  - UNFL is raised for any result below 2^-16383, exact or not. OVFL gets INEX2 only if significand bits are lost, found by redoing the op on scaled operands (`overflow_exceptions`).
+  - SNAN comes from the operands' raw bits, since loading a single or double through the host quiets the NaN. FMOVE.S/.D/.X/.P to memory raise SNAN, and .S/.D raise OVFL, UNFL and INEX2.
+  - FMOVE to integer: NaN and out of range give OPERR only. FMOD/FREM: OPERR for an infinite dividend or zero divisor (quotient 0). FMOVECR: INEX2 for the constants fs-uae marks inexact, or when the precision rounds them. FSGLMUL/FSGLDIV: INEX2 when the 24-bit rounding changes the value. FCMP/FTST change only the condition codes. FBcc/FScc set BSUN and IOP for predicates 0x10-0x1f with a NaN.
+- **Tests:** 9 new `fputest4` checks (97 in all), expected values from the oracle: FMOVE.S 1/3, FMOVE.S 2^200 (exact overflow), FMOVE.D 2^-1050 (exact tiny), FMOVE.S of a signalling NaN, FMOD 1,0, FLOGN 0, FCMP 1,2^-70, FMOVE.X of an exact denormal, and an FMUL overflow that loses bits.
+- **Verified.**
+  - `fputest4`: 0 failures with the JIT off (IIci). With the JIT on (Quadra 650), 30: checks 0-9, 13, 15, 17, 39-43, 76-78, 82, 83, 85, 88-91, 95 and 96, all ops the JIT compiles, which do not track flags.
+  - `cputest` 50 of 50, the packed decimal app 72 of 72, and `fputest3` 0 failures, on both configurations.
+  - 0 warnings with Release (JIT on), JIT off, and VOSF + standalone GUI + BIN/CUE (no build type and Release). The non-SSE i386 form of the flag helpers compiles warning-free with `-m32 -mno-sse`.
+- **Not changed:** the JIT's flags (a question for the user); FPU exception traps (`get_fpcr`/`set_fpcr` drop the enable byte); FMOVE.S/.D to memory ignore the FPCR mode; FMOVE.X to memory does not quiet an SNaN; INEX1; FSGLMUL/FSGLDIV round to nearest; exact tiny results of the 68040 FSxxx/FDxxx ops do not set UNFL; the 68k denormal's extra low bit is lost on the host.
+
 ## Verification log (completed work)
 
 "Runtime" means run under Xvfb as `macemutest`. "Build" means compile-only.

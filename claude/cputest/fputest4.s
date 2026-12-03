@@ -69,6 +69,19 @@
 	bsr	rec_fp
 .endm
 
+| FMOVE fp0 to memory: \op fp0,(record); FPSR first, stored bits zero-padded
+.macro	TM op, src
+	lea	\src(%pc),%a0
+	fmovem.x (%a0),%fp0
+	clr.l	4(%a1)
+	clr.l	8(%a1)
+	clr.l	12(%a1)
+	fmove.l	#0,%fpsr
+	\op	%fp0,4(%a1)
+	fmove.l	%fpsr,(%a1)
+	lea	16(%a1),%a1
+.endm
+
 | FBcc after FCMP of a quiet NaN with 1.0; d0 = 1 if taken
 .macro	TB cc
 	lea	k_qnan1(%pc),%a0
@@ -265,6 +278,17 @@ loop:	lea	32(%a4),%a1
 1:	moveq	#1,%d0
 2:	bsr	rec_d0
 
+| ---- more exception status checks
+	TM	fmove.s, k_third		| inexact store
+	TM	fmove.s, k_2p200		| exact overflow: no INEX2
+	TM	fmove.d, k_2m1050		| exact tiny: UNFL only
+	TM	fmove.s, k_snan			| signalling NaN store
+	T2	fmod.x, k_one, k_zero		| FMOD by zero
+	T1	flogn.x, k_zero			| ln 0 = -inf
+	T2	fcmp.x, k_one, k_2m70		| inexact difference: no INEX
+	T1	fmove.x, k_den			| exact denormal: UNFL only
+	T2	fmul.x, k_maxx, k_1p5		| overflow with lost bits
+
 	move.l	%a1,%d0				| record count, for the reader
 	sub.l	%a4,%d0
 	sub.l	#32,%d0
@@ -334,6 +358,12 @@ k_3e9:		.long	0x401e0000,0xb2d05e00,0x00000000
 k_m3e9:		.long	0xc01e0000,0xb2d05e00,0x00000000
 k_m0p4:		.long	0xbffd0000,0xcccccccc,0xcccccccd
 k_2m10:		.long	0x3ff50000,0x80000000,0x00000000
+k_2m70:		.long	0x3fb90000,0x80000000,0x00000000
+k_2m1050:	.long	0x3be50000,0x80000000,0x00000000
+k_third:	.long	0x3ffd0000,0xaaaaaaaa,0xaaaaaaab
+k_2p200:	.long	0x40c70000,0x80000000,0x00000000
+k_maxx:		.long	0x7ffe0000,0xffffffff,0xffffffff
+k_den:		.long	0x00000000,0x00400000,0x00000000
 k_2m30:		.long	0x3fe10000,0x80000000,0x00000000
 k_2m60:		.long	0x3fc30000,0x80000000,0x00000000
 k_1p2m20:	.long	0x3fff0000,0x80000800,0x00000000

@@ -120,6 +120,15 @@ E = [
     ('NaN: FSGT', NAN | BSUN | A_IOP, d(0x12345600)),
     ('FPSR=N: FBLT', N, d(1)),
     ('FPSR=Z: FBEQ', Z, d(1)),
+    ('FMOVE.S 1/3', INX, d(0x3eaaaaab)),
+    ('FMOVE.S 2^200: exact overflow', OVFL | A_OVFL | A_INEX, d(0x7f800000)),
+    ('FMOVE.D 2^-1050: exact tiny', UNFL, (0, 0x01000000, 0)),
+    ('FMOVE.S SNaN', SNAN | A_IOP, d(0x7fe00000)),
+    ('FMOD 1,0', NAN | OPE, DNAN),
+    ('FLOGN 0', N | I | DZ | A_DZ, NINF),
+    ('FCMP 1,2^-70: no INEX', 0, ONE),
+    ('FMOVE.X exact denormal', UNFL, (0, 0x00400000, 0)),
+    ('FMUL overflow, bits lost', I | OVFL | INEX2 | A_OVFL | A_INEX, INF),
 ]
 
 n = struct.unpack('>I', blk[28:32])[0]
