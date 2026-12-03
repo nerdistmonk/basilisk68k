@@ -197,24 +197,59 @@ static bool SDLCALL on_sdl_event_generated(void *userdata, SDL_Event *event);
  *  Framebuffer allocation routines
  */
 
-static void *vm_acquire_framebuffer(uint32 size)
+// The frame buffer is mapped once, sized for the largest video mode, and stays at the same
+// address until VideoExit(), so the Mac's frame buffer base never changes. A mode switch reuses
+// it: remapping a larger buffer at the old address overwrote the JIT translation cache after it.
+static void *fb_mapping = VM_MAP_FAILED;
+static uint32 fb_mapping_size = 0;
+
+// Frame buffer size for a mode, laid out as in driver_base::init()
+static uint32 framebuffer_size(const VIDEO_MODE &mode)
 {
-	// always try to reallocate framebuffer at the same address
-	static void *fb = VM_MAP_FAILED;
-	if (fb != VM_MAP_FAILED) {
-		if (vm_acquire_fixed(fb, size) < 0) {
-			printf("FATAL: Could not reallocate framebuffer at previous address\n");
-			fb = VM_MAP_FAILED;
-		}
+	uint32 pitch = VIDEO_MODE_X;
+	switch (VIDEO_MODE_DEPTH) {
+		case VIDEO_DEPTH_16BIT: pitch <<= 1; break;
+		case VIDEO_DEPTH_32BIT: pitch <<= 2; break;
+		default: break;
 	}
-	if (fb == VM_MAP_FAILED)
-		fb = vm_acquire(size, VM_MAP_DEFAULT | VM_MAP_32BIT);
-	return fb;
+	uint32 aligned_height = (VIDEO_MODE_Y + 15) & ~15;
+	uint32 page = getpagesize();
+	return ((aligned_height + 2) * pitch + page - 1) & ~(page - 1);
 }
 
-static inline void vm_release_framebuffer(void *fb, uint32 size)
+static void *vm_acquire_framebuffer(uint32 size)
 {
-	vm_release(fb, size);
+	if (fb_mapping == VM_MAP_FAILED) {
+		uint32 max_size = size;
+		for (const VIDEO_MODE &mode : VideoModes)
+			max_size = std::max(max_size, framebuffer_size(mode));
+		fb_mapping = vm_acquire(max_size, VM_MAP_DEFAULT | VM_MAP_32BIT);
+		if (fb_mapping == VM_MAP_FAILED)
+			return VM_MAP_FAILED;
+		fb_mapping_size = max_size;
+	}
+	if (size > fb_mapping_size) {
+		printf("FATAL: Frame buffer of %u bytes does not fit the %u bytes mapped\n", size, fb_mapping_size);
+		return VM_MAP_FAILED;
+	}
+	memset(fb_mapping, 0, size);
+	return fb_mapping;
+}
+
+// Keeps the mapping for the next mode; VOSF may have left pages read-only
+static inline void vm_release_framebuffer([[maybe_unused]] void *fb, [[maybe_unused]] uint32 size)
+{
+	if (fb_mapping != VM_MAP_FAILED)
+		vm_protect(fb_mapping, fb_mapping_size, VM_PAGE_READ | VM_PAGE_WRITE);
+}
+
+static void free_framebuffer(void)
+{
+	if (fb_mapping != VM_MAP_FAILED) {
+		vm_release(fb_mapping, fb_mapping_size);
+		fb_mapping = VM_MAP_FAILED;
+		fb_mapping_size = 0;
+	}
 }
 
 static inline int get_customized_color_depth(int default_depth)
@@ -802,7 +837,7 @@ void driver_base::init()
 	}
     if (!use_vosf) {
 		free(the_buffer_copy);
-		vm_release(the_buffer, the_buffer_size);
+		vm_release_framebuffer(the_buffer, the_buffer_size);
 		the_host_buffer = NULL;
 	}
 #endif
@@ -811,7 +846,6 @@ void driver_base::init()
 		the_buffer_size = (aligned_height + 2) * pitch;
 		the_buffer_copy = (uint8 *)calloc(1, the_buffer_size);
 		the_buffer = (uint8 *)vm_acquire_framebuffer(the_buffer_size);
-		memset(the_buffer, 0, the_buffer_size);
 		D(bug("the_buffer = %p, the_buffer_copy = %p\n", the_buffer, the_buffer_copy));
 	}
 
@@ -1274,6 +1308,7 @@ void VideoExit(void)
 	vector<monitor_desc *>::iterator i, end = VideoMonitors.end();
 	for (i = VideoMonitors.begin(); i != end; ++i)
 		dynamic_cast<SDL_monitor_desc *>(*i)->video_close();
+	free_framebuffer();
 
 	// Destroy SDL video window
 	delete_sdl_video_window();

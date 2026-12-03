@@ -48,6 +48,10 @@ Seen during the pinball work (Full Tilt! Space Cadet).
 
 - The JIT runs little of the game: `execute_normal` ran about 73k times per second, and about 7% of CPU time was in JIT code. Likely cause: the run used IIci + 68040, where the JIT never turns on. Since `65c31791` the IIci always gets a 68030. Not re-measured.
 - The user found the game smoother in millions of colours than in 256 colours, before the speed calibration (`b0da99f4`). Unexplained, and not rechecked since.
+
+Seen during the frame buffer fix (2026-12-03).
+
+- **Rare crash at start-up.** The emulator sometimes dies with a segmentation fault within about 15 seconds of launch, before the Mac screen appears. Seen with the IIci ROM, `displaycolordepth 0`, JIT on, both with and without disks: the build before the frame buffer fix crashed 1 time in 30 diskless start-ups, the build with it 2 in 50. The log stops after "Using prefs file", but stdout to a file is buffered, so the crash point is unknown. Not caught under gdb (one boot), and no core dump was captured (`fs.suid_dumpable` is 0 and `runuser` drops the core limit). Not yet tried with the JIT off.
 - The guest crashed once after quitting the game mid-play, on the binary before `a05f11f9`. Not reproduced.
 
 ## Inherited TODO items
@@ -57,7 +61,6 @@ Moved from the old `TODO` file, inherited from Basilisk II. Items marked "verify
 Features:
 - Sound in. Not implemented; only constants exist in `src/include/audio_defs.h`.
 - Serial driver: XOn/XOff handshaking. Not implemented; host `IXON` is cleared (`src/Unix/serial_unix.cpp:66`).
-- Fix the video mode switch to cope with a different `mac_frame_base`. The `CrsrBase` override is no longer in the code, but direct-addressing builds still use the host buffer base (`src/SDL/video_sdl3.cpp:369`). Verify.
 
 Driver codes:
 - Sony: rdVerify and Tag Buffer. Not implemented; the Tag Buffer is only zeroed on read (`src/sony.cpp:355`).
