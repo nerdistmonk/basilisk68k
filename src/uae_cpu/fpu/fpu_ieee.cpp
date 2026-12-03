@@ -848,11 +848,23 @@ PRIVATE inline void FFPU set_inexact(fpu_register const & src, fpu_register cons
 #endif
 }
 
-/* Convert the FP value to integer according to the current m68k rounding mode */
-PRIVATE inline uae_s32 FFPU toint(fpu_register const & src)
+/* Convert the FP value to an integer of the given width according to the
+   current m68k rounding mode. Out of range values and infinities saturate;
+   a NaN gives the top bits of its (quiet) significand. */
+PRIVATE inline uae_s32 FFPU toint(fpu_register const & src, int bits)
 {
+	if (isnan(src)) {
+		uae_u32 wrd1, wrd2, wrd3;
+		extract_extended(src, &wrd1, &wrd2, &wrd3);
+		return (uae_s32)((wrd2 | 0x40000000) >> (32 - bits));
+	}
 	fpu_register result = round_to_int(src);
 	set_inexact(src, result);
+	const uae_s32 max = (uae_s32)(0xffffffffu >> (33 - bits));
+	if (result > max)
+		return max;
+	if (result < -(fpu_register)max - 1)
+		return -max - 1;
 	return (uae_s32)result;
 }
 
@@ -883,15 +895,15 @@ PRIVATE inline int FFPU put_fp_value (uae_u32 opcode, uae_u16 extra, fpu_registe
 	case 0:
 		switch (size) {
 		case 6:
-			m68k_dreg (regs, reg) = ((toint(value) & 0xff)
+			m68k_dreg (regs, reg) = ((toint(value, 8) & 0xff)
 									 | (m68k_dreg (regs, reg) & ~0xff));
 			break;
 		case 4:
-			m68k_dreg (regs, reg) = ((toint(value) & 0xffff)
+			m68k_dreg (regs, reg) = ((toint(value, 16) & 0xffff)
 									 | (m68k_dreg (regs, reg) & ~0xffff));
 			break;
 		case 0:
-			m68k_dreg (regs, reg) = toint(value);
+			m68k_dreg (regs, reg) = toint(value, 32);
 			break;
 		case 1:
 			m68k_dreg (regs, reg) = extract_single(value);
@@ -946,7 +958,7 @@ PRIVATE inline int FFPU put_fp_value (uae_u32 opcode, uae_u16 extra, fpu_registe
 	}
 	switch (size) {
 	case 0:
-		put_long (ad, toint(value));
+		put_long (ad, toint(value, 32));
 		break;
 	case 1:
 		put_long (ad, extract_single(value));
@@ -977,7 +989,7 @@ PRIVATE inline int FFPU put_fp_value (uae_u32 opcode, uae_u16 extra, fpu_registe
 		break;
 	}
 	case 4:
-		put_word(ad, (uae_s16) toint(value));
+		put_word(ad, (uae_s16) toint(value, 16));
 		break;
 	case 5: {
 		uae_u32 wrd1, wrd2;
@@ -988,7 +1000,7 @@ PRIVATE inline int FFPU put_fp_value (uae_u32 opcode, uae_u16 extra, fpu_registe
 		break;
 	}
 	case 6:
-		put_byte(ad, (uae_s8) toint(value));
+		put_byte(ad, (uae_s8) toint(value, 8));
 		break;
 	default:
 		return 0;
@@ -1388,6 +1400,32 @@ PRIVATE inline fpu_register FFPU round_significand(fpu_register const & x, int b
 	}
 	return fp_scalbn(m, e - (bits - 1));
 }
+
+// op(a, b) rounded to the FPCR's precision and mode. The x87 does both for
+// the basic operations, keeping the extended exponent range as the 68881
+// does; the empty asm statements keep the operation between the fldcw's.
+template <typename Op>
+PRIVATE inline fpu_register FFPU fpcr_rounded(fpu_register a, fpu_register b, Op op)
+{
+#if defined(USE_X87_ASSEMBLY)
+	if (FPU x87_cw_fpcr != 0) {
+		__asm__ __volatile__("fldcw %0" : : "m" (FPU x87_cw_fpcr));
+		__asm__ __volatile__("" : "+t" (a));
+		__asm__ __volatile__("" : "+t" (b));
+		fpu_register r = op(a, b);
+		__asm__ __volatile__("" : "+t" (r));
+		__asm__ __volatile__("fldcw %0" : : "m" (FPU x87_cw_default));
+		return r;
+	}
+#endif
+	return op(a, b);
+}
+
+PRIVATE inline fpu_register fpcr_add(fpu_register a, fpu_register b) { return a + b; }
+PRIVATE inline fpu_register fpcr_sub(fpu_register a, fpu_register b) { return a - b; }
+PRIVATE inline fpu_register fpcr_mul(fpu_register a, fpu_register b) { return a * b; }
+PRIVATE inline fpu_register fpcr_div(fpu_register a, fpu_register b) { return a / b; }
+PRIVATE inline fpu_register fpcr_sqrt(fpu_register a, fpu_register) { return fp_sqrt(a); }
 
 // FMOD and FREM: dest becomes the remainder of dest / src with the quotient
 // rounded toward zero (FMOD) or to nearest (FREM), and the quotient byte gets
@@ -1983,7 +2021,7 @@ void FFPU fpuop_arithmetic(uae_u32 opcode, uae_u32 extra)
 		switch (extra & 0x7f) {
 		case 0x00:		/* FMOVE */
 			fpu_debug(("FMOVE %.04f\n",(double)src));
-			FPU registers[reg] = src;
+			FPU registers[reg] = fpcr_rounded(src, 1, fpcr_mul);
 			make_fpsr(FPU registers[reg]);
 			break;
 		case 0x01:		/* FINT */
@@ -2005,7 +2043,7 @@ void FFPU fpuop_arithmetic(uae_u32 opcode, uae_u32 extra)
 			break;
 		case 0x04:		/* FSQRT */
 			fpu_debug(("FSQRT %.04f\n",(double)src));
-			FPU registers[reg] = fp_sqrt (src);
+			FPU registers[reg] = fpcr_rounded(src, 0, fpcr_sqrt);
 			make_fpsr(FPU registers[reg]);
 			break;
 		case 0x06:		/* FLOGNP1 */
@@ -2080,7 +2118,7 @@ void FFPU fpuop_arithmetic(uae_u32 opcode, uae_u32 extra)
 			break;
 		case 0x18:		/* FABS */
 			fpu_debug(("FABS %.04f\n",(double)src));
-			FPU registers[reg] = fp_fabs(src);
+			FPU registers[reg] = fpcr_rounded(fp_fabs(src), 1, fpcr_mul);
 			make_fpsr(FPU registers[reg]);
 			break;
 		case 0x19:		/* FCOSH */
@@ -2090,7 +2128,7 @@ void FFPU fpuop_arithmetic(uae_u32 opcode, uae_u32 extra)
 			break;
 		case 0x1a:		/* FNEG */
 			fpu_debug(("FNEG %.04f\n",(double)src));
-			FPU registers[reg] = -src;
+			FPU registers[reg] = fpcr_rounded(-src, 1, fpcr_mul);
 			make_fpsr(FPU registers[reg]);
 			break;
 		case 0x1c:		/* FACOS */
@@ -2131,7 +2169,7 @@ void FFPU fpuop_arithmetic(uae_u32 opcode, uae_u32 extra)
 			break;
 		case 0x20:		/* FDIV */
 			fpu_debug(("FDIV %.04f\n",(double)src));
-			FPU registers[reg] /= src;
+			FPU registers[reg] = fpcr_rounded(FPU registers[reg], src, fpcr_div);
 			make_fpsr(FPU registers[reg]);
 			break;
 		case 0x21:		/* FMOD */
@@ -2144,7 +2182,7 @@ void FFPU fpuop_arithmetic(uae_u32 opcode, uae_u32 extra)
 			get_dest_flags(FPU registers[reg]);
 			get_source_flags(src);
 			if(fl_dest.in_range && fl_source.in_range) {
-				FPU registers[reg] *= src;
+				FPU registers[reg] = fpcr_rounded(FPU registers[reg], src, fpcr_mul);
 			}
 			else if (fl_dest.nan || fl_source.nan || 
 					 (fl_dest.zero && fl_source.infinity) ||
@@ -2210,12 +2248,12 @@ void FFPU fpuop_arithmetic(uae_u32 opcode, uae_u32 extra)
 			break;
 		case 0x28:		/* FSUB */
 			fpu_debug(("FSUB %.04f\n",(double)src));
-			FPU registers[reg] -= src;
+			FPU registers[reg] = fpcr_rounded(FPU registers[reg], src, fpcr_sub);
 			make_fpsr(FPU registers[reg]);
 			break;
 		case 0x22:		/* FADD */
 			fpu_debug(("FADD %.04f\n",(double)src));
-			FPU registers[reg] += src;
+			FPU registers[reg] = fpcr_rounded(FPU registers[reg], src, fpcr_add);
 			make_fpsr(FPU registers[reg]);
 			break;
 		case 0x30:		/* FSINCOS */
@@ -2305,6 +2343,7 @@ PUBLIC void FFPU fpu_init (bool integral_68040)
 	cw &= ~0x0300; cw |= 0x0300; // CW_PC_EXTENDED
 	cw &= ~0x0C00; cw |= 0x0000; // CW_RC_NEAR
 	__asm__ __volatile__("fldcw %0" : : "m" (cw));
+	FPU x87_cw_default = cw;
 #endif
 
 	FPU result = 1;

@@ -1091,13 +1091,16 @@ PRIVATE inline fpu_extended fp_do_round_to_zero(fpu_extended x)
 #ifndef fp_round_to_nearest
 #define fp_round_to_nearest fp_do_round_to_nearest
 
-// A tie goes to the even integer, as on the 68881
+// A tie goes to the even integer, as on the 68881. A negative value that
+// rounds up to zero gives -0.
 PRIVATE inline fpu_extended fp_do_round_to_nearest(fpu_extended x)
 {
 	fpu_extended r = fp_floor(x);
 	fpu_extended d = x - r;
 	if (d > 0.5 || (d == 0.5 && fp_floor(r / 2.0) * 2.0 != r))
 		r += 1.0;
+	if (r == 0 && x < 0)
+		r = -r;
 	return r;
 }
 #endif

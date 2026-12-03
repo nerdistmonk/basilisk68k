@@ -670,6 +670,26 @@ The user asked for it after the bug-hunt commit. The JIT does its FPU arithmetic
   - Special > Shut Down exits on every run. 0 warnings with Release (JIT on), JIT off, and VOSF + standalone GUI + BIN/CUE (no build type and Release).
 - **Found, not changed:** the x87 `fsin` and `fcos` leave arguments of 2^63 or more unreduced (already noted). fs-uae sets N for a negative NaN result (for example FABS of a negative NaN); our interpreter and JIT never do. Not confirmed in the guest; belongs with the deferred status flags.
 
+### FPU wrong numbers: integer conversion, FINT -0, FPCR rounding (uncommitted)
+
+The user asked for the 12 `fputest4` checks that still gave a wrong number. Expected values are from the fs-uae SoftFloat oracle.
+
+- **Bugs, confirmed in the guest** (`fputest4`, IIci JIT off and Quadra 650 JIT on, same values):
+  - FMOVE to an integer did not saturate: 3e9 and +inf to .L gave `80000000`, 40000 to .W gave `9c40`, ±200 to .B gave `c8`/`38`. A quiet NaN to .L gave `80000000`, not the NaN's top mantissa bits `c1234567`.
+  - FINT -0.4 (round to nearest) gave +0. The build uses mathlib.h's ISO C99 branch, so round-to-nearest is the generic `floor`-based one, which turns -1 + 1 into +0 (-0.5 too).
+  - FADD, FSUB, FMUL, FDIV, FSQRT, FMOVE, FABS and FNEG ignored the FPCR rounding precision and mode: single and double precision kept 64 bits, 1/3 in RZ and -1/3 in RP rounded to nearest, and 1-1 in RM gave +0.
+- **Fix:**
+  - `fpu_ieee.cpp` `toint` takes the width: NaN gives the top bits of the quiet significand; out of range values and infinities saturate by sign (`7fffffff`/`80000000`, `7fff`/`8000`, `7f`/`80`).
+  - `mathlib.h` generic round-to-nearest returns -0 for a negative value that rounds to zero.
+  - `set_fpcr` (`rounding.h`) keeps `fpu.x87_cw_fpcr`: the x87 control word for the FPCR's precision and mode, or 0 for the default. `fpu_init` records the default in `fpu.x87_cw_default` (`core.h`).
+  - Interpreter: those eight ops run under that control word when it is not 0 (`fpcr_rounded`; empty asm statements keep the op between the two `fldcw`s, checked in the disassembly). The x87 rounds the significand and keeps the extended exponent range, as the 68881 does. FMOVE, FABS and FNEG round by a multiply by 1.
+  - JIT (`codegen_x86.cpp`): FADD, FSUB, FMUL, FDIV and FSQRT load the FPCR control word around the op if it is not 0; FMOVE, FABS and FNEG multiply by 1 under it. FMOVE from memory uses the new `fmov_round_rr`. In the default mode each costs a compare and a branch.
+- **Verified.**
+  - `fputest4`: 43 failures with the JIT off (IIci) and 43 with it on (Quadra 650), down from 45. All 12 values are right; checks 34 and 44 now pass. All 43 remaining failures have the right value and wrong status flags only (deferred group: OPERR for the integer cases, INEX2 for the rounding cases). The interpreter and JIT agree except checks 76 and 77, which already differed.
+  - `cputest` 50 of 50, the packed decimal app 72 of 72, and `fputest3` 0 failures, on both configurations.
+  - 0 warnings with Release (JIT on), JIT off, and VOSF + standalone GUI + BIN/CUE (no build type and Release).
+- **Not changed (same bug class, outside the 12):** the transcendentals, FMOD, FREM, FSCALE, FGETEXP and FGETMAN still ignore FPCR precision and mode; FSGLMUL and FSGLDIV still round to nearest; the JIT's FSMOVE/FDMOVE still act as FMOVE. Hosts other than x86-64 still ignore the FPCR for arithmetic.
+
 ## Verification log (completed work)
 
 "Runtime" means run under Xvfb as `macemutest`. "Build" means compile-only.

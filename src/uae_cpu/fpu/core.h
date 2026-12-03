@@ -150,6 +150,15 @@ struct fpu_t {
 	/* Flag set if we emulate an integral 68040 FPU */
 	bool		is_integral;
 	
+	#if defined(USE_X87_ASSEMBLY)
+	/* The x87 control word the emulator runs under, and the one that rounds
+	   the basic operations to the FPCR's precision and mode: 0 while the
+	   FPCR asks for extended precision rounded to nearest. The JIT reads
+	   both. */
+	uae_u16		x87_cw_default;
+	uae_u16		x87_cw_fpcr;
+	#endif
+	
 	/* ---------------------------------------------------------------------- */
 	/* --- Extra FPE-dependant defines                                    --- */
 	/* ---------------------------------------------------------------------- */

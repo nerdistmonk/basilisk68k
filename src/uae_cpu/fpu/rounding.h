@@ -73,8 +73,25 @@
 
 #if defined(FPU_USE_GENERIC_ROUNDING_MODE) && defined(FPU_USE_GENERIC_ROUNDING_PRECISION)
 /* Set host control word for rounding mode and rounding precision */
+#if defined(USE_X87_ASSEMBLY)
+PRIVATE inline void set_host_control_word(void)
+{
+	// x87 precision bits 8-9 and rounding bits 10-11 for the FPCR's
+	// precision (extended, single, double, undefined) and mode (nearest,
+	// zero, minus infinity, plus infinity)
+	static const uae_u16 pc[4] = { 0x0300, 0x0000, 0x0200, 0x0300 };
+	static const uae_u16 rc[4] = { 0x0000, 0x0c00, 0x0400, 0x0800 };
+	uae_u32 precision = FPU fpcr.rounding_precision >> 6;
+	uae_u32 mode = FPU fpcr.rounding_mode >> 4;
+	if (precision == 0 && mode == 0)
+		FPU x87_cw_fpcr = 0;
+	else
+		FPU x87_cw_fpcr = (FPU x87_cw_default & 0xf0ff) | pc[precision & 3] | rc[mode & 3];
+}
+#else
 PRIVATE inline void set_host_control_word(void)
 	{ }
+#endif
 #endif
 
 /* -------------------------------------------------------------------------- */

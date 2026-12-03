@@ -4458,6 +4458,17 @@ MIDFUNC(2,fmov_nan_rr,(FW d, FR s))
 }
 MENDFUNC(2,fmov_nan_rr,(FW d, FR s))
 
+MIDFUNC(2,fmov_round_rr,(FW d, FR s))
+{
+    clobber_flags();
+    s=f_readreg(s);
+    d=f_writereg(d);
+    raw_fmov_round_rr(d,s);
+    f_unlock(s);
+    f_unlock(d);
+}
+MENDFUNC(2,fmov_round_rr,(FW d, FR s))
+
 MIDFUNC(2,fsqrt_rr,(FW d, FR s))
 {
     clobber_flags();

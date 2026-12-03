@@ -2138,6 +2138,42 @@ static inline void emit_fucomi_st0(int i)
     emit_byte(0xe8+i);
 }
 
+/* The basic ops round to the FPCR's precision and mode, as the interpreter
+   does: while fpu.x87_cw_fpcr is not 0, they run under that x87 control
+   word. These clobber the host flags. */
+#define X86_FLDCW 0xd905
+static const double one=1;
+
+static void fpcr_cw_set(void)
+{
+    uae_u8 *skip;
+    CMPWim(0, (uintptr)&fpu.x87_cw_fpcr, X86_NOREG, X86_NOREG, 1);
+    skip=emit_jump8(0x74);  /* je: the default FPCR */
+    _FPUm(X86_FLDCW, (uintptr)&fpu.x87_cw_fpcr, X86_NOREG, X86_NOREG, 1);
+    patch_jump8(skip);
+}
+
+static void fpcr_cw_reset(void)
+{
+    uae_u8 *skip;
+    CMPWim(0, (uintptr)&fpu.x87_cw_fpcr, X86_NOREG, X86_NOREG, 1);
+    skip=emit_jump8(0x74);
+    _FPUm(X86_FLDCW, (uintptr)&fpu.x87_cw_default, X86_NOREG, X86_NOREG, 1);
+    patch_jump8(skip);
+}
+
+/* Rounds st0 to the FPCR's precision and mode */
+static void fpcr_round_st0(void)
+{
+    uae_u8 *skip;
+    CMPWim(0, (uintptr)&fpu.x87_cw_fpcr, X86_NOREG, X86_NOREG, 1);
+    skip=emit_jump8(0x74);
+    _FPUm(X86_FLDCW, (uintptr)&fpu.x87_cw_fpcr, X86_NOREG, X86_NOREG, 1);
+    FMULDm((uintptr)&one, X86_NOREG, X86_NOREG, 1);
+    _FPUm(X86_FLDCW, (uintptr)&fpu.x87_cw_default, X86_NOREG, X86_NOREG, 1);
+    patch_jump8(skip);
+}
+
 /* Pushes a copy of s, then jumps to the NaN path if it is a NaN. The op
    that follows works on st0 and leaves the stack depth unchanged. */
 static uae_u8 *fp1_nan_begin(int s, int *ds)
@@ -2200,8 +2236,10 @@ static void fp2_nan_op(int d, int s, uae_u8 op)
     ds=stackpos(s);
     emit_fucomi_st0(ds);
     nan=emit_jump8(0x7a);  /* jp: an operand is a NaN */
+    fpcr_cw_set();
     emit_byte(0xd8);
     emit_byte(op+ds);
+    fpcr_cw_reset();
     emit_fucomi_st0(0);
     done1=emit_jump8(0x7b);  /* jnp: not a NaN */
     emit_byte(0xdd);
@@ -2226,17 +2264,30 @@ LOWFUNC(NONE,NONE,2,raw_fmov_nan_rr,(FW d, FR s))
 {
     int ds;
     uae_u8 *nan=fp1_nan_begin(s,&ds);
+    fpcr_round_st0();
     fp1_nan_end(nan,ds,FP_NAN_KEEP);
     tos_make(d);
 }
 LENDFUNC(NONE,NONE,2,raw_fmov_nan_rr,(FW d, FR s))
 
+LOWFUNC(NONE,NONE,2,raw_fmov_round_rr,(FW d, FR s))
+{
+    usereg(s);
+    emit_byte(0xd9);
+    emit_byte(0xc0+stackpos(s));  /* duplicate source */
+    fpcr_round_st0();
+    tos_make(d);
+}
+LENDFUNC(NONE,NONE,2,raw_fmov_round_rr,(FW d, FR s))
+
 LOWFUNC(NONE,NONE,2,raw_fsqrt_rr,(FW d, FR s))
 {
     int ds;
     uae_u8 *nan=fp1_nan_begin(s,&ds);
+    fpcr_cw_set();
     emit_byte(0xd9);
     emit_byte(0xfa);  /* fsqrt */
+    fpcr_cw_reset();
     fp1_nan_end(nan,ds,FP_NAN_DEFAULT);
     tos_make(d);
 }
@@ -2248,6 +2299,7 @@ LOWFUNC(NONE,NONE,2,raw_fabs_rr,(FW d, FR s))
     uae_u8 *nan=fp1_nan_begin(s,&ds);
     emit_byte(0xd9);
     emit_byte(0xe1);  /* fabs */
+    fpcr_round_st0();
     fp1_nan_end(nan,ds,FP_NAN_KEEP);
     tos_make(d);
 }
@@ -2296,7 +2348,6 @@ LOWFUNC(NONE,NONE,2,raw_fsin_rr,(FW d, FR s))
 }
 LENDFUNC(NONE,NONE,2,raw_fsin_rr,(FW d, FR s))
 
-static const double one=1;
 LOWFUNC(NONE,NONE,2,raw_ftwotox_rr,(FW d, FR s))
 {
     int ds;
@@ -2371,6 +2422,7 @@ LOWFUNC(NONE,NONE,2,raw_fneg_rr,(FW d, FR s))
     uae_u8 *nan=fp1_nan_begin(s,&ds);
     emit_byte(0xd9);
     emit_byte(0xe0);  /* fchs */
+    fpcr_round_st0();
     fp1_nan_end(nan,ds,FP_NAN_KEEP);
     tos_make(d);
 }
