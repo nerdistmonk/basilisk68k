@@ -331,7 +331,7 @@ The user chose the options below. The A/B/X/Y order and the 50% stick threshold 
 - **Focus loss.** SDL does not report gamepad releases while the window is in the background, so all held gamepad keys are released on `SDL_EVENT_WINDOW_FOCUS_LOST`.
 - **Mac key overlap.** Keys held by a gamepad and by the keyboard share one Mac key state. A gamepad release can end a key still held on the keyboard. Accepted as is on 2026-12-02 (see Closed by decision).
 - **Verified at runtime.** Under Xvfb, with an SDL virtual gamepad driven from a FIFO in a scratch copy of the source (the harness is not in the repository). The Key Caps desk accessory confirmed each default binding, each saved binding, the axis threshold at 16000 (no key) and 17000 (key), a shared Space key held until both sources release, a held key released on hot-unplug, and a reattached pad working again. Focus loss released a held key. Remap > Save Settings wrote the changed entry and kept 36 entries. A missing custom database path printed the warning, and an existing one loaded silently.
-- **Not verified.** A real controller. The lookup order beyond the custom path was not observed at runtime, only read in the code. The GUI-saved binding was not tested end to end in the emulator.
+- **User report (2026-12-03).** The user tested a real controller and the database lookup fallbacks (config directory, executable directory, `DATADIR`); both work. Bindings remapped in the GUI are written as `gamepad` lines to the active prefs file, persist across restarts and apply in the emulator.
 
 ### Settings tab rename and `delay` pref removal (`3395fed8`)
 

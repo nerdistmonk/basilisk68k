@@ -25,8 +25,6 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 
 ## Open verification
 
-- Gamepad support was tested only with SDL's virtual gamepad under Xvfb. Test it with a real controller.
-- The controller database lookup order is verified only for the custom path (`gamecontrollerdb` prefs). The config directory, executable directory and `DATADIR` fallbacks were read in code but not run.
 - **Video timing check (suggested by the user, 2026-12-02).** The Mac's 60 Hz interrupt (VBL) and the window copy run on separate host clocks that are not synchronised. The tick thread (`tick_func`, `src/Unix/main_unix.cpp`) fires every 16625 µs (60.15 Hz). The redraw thread (`redraw_func`, `src/SDL/video_sdl3.cpp`, `VIDEO_REFRESH_HZ 60`) copies the frame buffer every 16667 µs, times `frameskip`. So the copy drifts against the Mac's frames (one frame shown twice or skipped about every 6.7 s at `frameskip 1`), and it can catch a frame that is half drawn. With the speed limit on, the Mac takes realistic time to draw each frame, which makes a half-drawn copy more likely. The limit itself does not change VBL timing; its 2 ms sleep slices can delay the guest's VBL handling by up to about 2 ms. Not measured: whether any of this is visible in games. A possible direction is copying the screen right after the guest's VBL. Ask before changing anything.
 
 ## Open audit items (2.0)
