@@ -27,6 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
+- `c33e9687`: the interpreter FPU sets the FPSR exception status and accrued flags; fputest4 has 97 checks.
 - `e9a2ad1d`: FMOVE to integer saturates, FINT keeps -0, and the basic FPU ops honour the FPCR rounding precision and mode.
 - `da7b41e0`: JIT FPU arithmetic follows the 68k NaN rules; e^-inf and 2^+inf fixed.
 - `31d71e63`: FPU wrong results from the bug hunt fixed (interpreter and JIT); fputest4 added.
@@ -691,7 +692,7 @@ The user asked for the 12 `fputest4` checks that still gave a wrong number. Expe
   - 0 warnings with Release (JIT on), JIT off, and VOSF + standalone GUI + BIN/CUE (no build type and Release).
 - **Not changed (same bug class, outside the 12):** the transcendentals, FMOD, FREM, FSCALE, FGETEXP and FGETMAN still ignore FPCR precision and mode; FSGLMUL and FSGLDIV still round to nearest; the JIT's FSMOVE/FDMOVE still act as FMOVE. Hosts other than x86-64 still ignore the FPCR for arithmetic.
 
-### FPU status flags (uncommitted)
+### FPU status flags (`c33e9687`)
 
 The user approved fixing the 43 `fputest4` failures left after the wrong numbers, all right values with wrong FPSR exception flags. The rules follow fs-uae (`fpp.cpp`, its 68k SoftFloat), the source of the core's recent additions. Interpreter only (`fpu_ieee.cpp`, `fpu_ieee.h`).
 
