@@ -27,6 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
+- `PENDING`: FPU condition codes: N is set for NaN results with the sign bit set, and writing the FPSR keeps N with NaN and the I bit; `fputest6` added (19 checks).
 - `e0c05946`: the JIT rounds FADD, FSUB, FMUL, FDIV and FSQRT once at FPCR single or double precision, so denormal results match fs-uae; `fputest5` has 62 checks.
 - `b5dd867a`: the FPU honours the FPCR rounding precision and mode in every op (interpreter and JIT); the JIT leaves the 68040 FSxxx/FDxxx ops to the interpreter.
 - `c33e9687`: the interpreter FPU sets the FPSR exception status and accrued flags; fputest4 has 97 checks.
@@ -672,7 +673,7 @@ The user asked for it after the bug-hunt commit. The JIT does its FPU arithmetic
   - `fputest4`, now 88 checks: 45 failures with the JIT on (Quadra 650) and 45 with it off (IIci). The failing checks and their values are identical, except two status-only checks (76, 77) that already differed; all are in the deferred groups.
   - `cputest` 50 of 50, the packed decimal app 72 of 72, and `fputest3` 0 failures, on the Quadra 650 with the JIT on and the IIci with the JIT off.
   - Special > Shut Down exits on every run. 0 warnings with Release (JIT on), JIT off, and VOSF + standalone GUI + BIN/CUE (no build type and Release).
-- **Found, not changed:** the x87 `fsin` and `fcos` leave arguments of 2^63 or more unreduced (already noted). fs-uae sets N for a negative NaN result (for example FABS of a negative NaN); our interpreter and JIT never do. Not confirmed in the guest; belongs with the deferred status flags.
+- **Found, not changed:** the x87 `fsin` and `fcos` leave arguments of 2^63 or more unreduced (already noted). fs-uae sets N for a negative NaN result (for example FABS of a negative NaN); our interpreter and JIT never did. Fixed later; see "FPU condition codes: N for negative NaNs".
 
 ### FPU wrong numbers: integer conversion, FINT -0, FPCR rounding (`e9a2ad1d`)
 
@@ -743,6 +744,17 @@ The user chose "Do it the right way" for the rounding gaps found by `fputest5` (
 - **Verified:**
   - `fputest5` (Quadra 650, JIT on): the 6 new checks give the right values; the only wrong values left are checks 37 and 61 (the 2^-140 storage form); the other 25 failures are flags only. JIT off: Quadra 650 2, IIci 1 (the same storage form).
   - `cputest`, `fputest2`, `fputest3`: 0 failures in all three configurations. `fputest4`: 0 with the JIT off; with the JIT on, 30 flag-only failures, identical to before.
+  - 0 warnings with Release (JIT on), JIT off, and VOSF + standalone GUI + BIN/CUE (no build type and Release).
+
+### FPU condition codes: N for negative NaNs, FPSR write keeps N and I (`PENDING`)
+
+fs-uae sets N from the sign of every result, NaNs included, and keeps the condition codes as written to the FPSR (with its JIT on, it rebuilds a signed NaN, zero or infinity, as we do). The user approved confirming the N item in the guest and fixing it, and then the infinity bit found on the way.
+
+- **Bug, confirmed in the guest:** new app `fputest6` (19 checks; expected values from the fs-uae SoftFloat oracle). On the unchanged build (IIci), 12 failed, all in the condition codes; every value was right. 8 NaN results with the sign bit set (FMOVE, FADD, FNEG, FABS, FSIN, FSQRT, FTST, and an SNaN quieted by FMOVE) gave NaN without N; writing N+NaN to the FPSR read back without N (2); writing I or N+I read back without I (2).
+- **Fix** (`fpu/flags.h`): `get_fpccr` adds N for a NaN with the sign bit set. `set_fpccr` makes a negative NaN for N+NaN, and an infinity of the right sign for I, which it used to leave out ("where is Infinity ?"). Branch conditions never use N when the NaN bit is set, so FBcc, FScc and FTRAPcc are unchanged. The JIT hands FPSR moves to the interpreter and stores every result where `get_fpccr` reads it, so it is fixed too.
+- **Verified:**
+  - `fputest6` with the N fix: IIci and Quadra 650 with the JIT off, only the 2 I checks failed. With the I fix too (Quadra 650, JIT on, which leaves FPSR moves to the interpreter): 1 failure, check 2 (FMOVE of an SNaN: the SNaN and IOP flags, which the JIT does not track; flags only).
+  - Quadra 650, JIT off and on, with the N fix: `cputest`, `fputest2`, `fputest3` 0; `fputest4` 0 off, 30 flag-only on; `fputest5` 2 off, 27 on (the 2^-140 storage form plus 25 flag-only), all as before.
   - 0 warnings with Release (JIT on), JIT off, and VOSF + standalone GUI + BIN/CUE (no build type and Release).
 
 ## Verification log (completed work)
@@ -904,4 +916,5 @@ These are accepted, and no further work is planned. The user made each decision.
 - **Quadra 650 keeps reporting as a Quadra 900 (2026-12-03).** The user chose to keep `modelid 14` as the safer option rather than add `modelid 30`. See `unimplemented.md`, Quirks.
 - **No full CPU core replacement (2026-12-03).** The user ruled out replacing the vendored UAE core with fs-uae's: too much work has gone into the current core. It is improved in place instead. `fs-uae_plan.md` is kept for reference, and single pieces of fs-uae may still be ported.
 - **FPU stays on host long doubles (2026-12-03).** The user chose to keep the current FPU and fix its bugs one at a time, over a SoftFloat `floatx80` hybrid (several sessions, slower, JIT FPU compilation off) or fs-uae's full core. See `unimplemented.md`, Quirks.
+- **2^-140 storage form left as is (2026-12-03).** The user chose "Option 1": keep storing a tiny single- or double-rounded result normalized, rather than in fs-uae's unnormalized form. The value is the same; only FMOVE.X/FMOVEM bits differ. The options not taken: a per-register flag with a conversion on FMOVE.X/FMOVEM (interpreter only), or that plus handing those instructions to the interpreter when the JIT is on. See `unimplemented.md`, Quirks.
 - **JIT FPU flags left untracked, as in fs-uae (2026-12-03).** The user said "Do like fs-uae does if it's harmless". fs-uae's x86 JIT (`jit/x86/compemu_fpp_x86.cpp`, `MAKE_FPSR`) keeps only the result for the condition codes and never touches the exception byte; exact flags need its JIT FPU option off. Ours matches: the 30 `fputest4` failures with the JIT FPU compiler on are all flags, with right values and condition codes, and with `jitfpu false` (JIT on) `fputest4` has 0 failures (Quadra 650, verified in the guest). Effect: a program that reads the FPU's exception or accrued flags misses them for JIT-compiled ops; emulator stability and results are unaffected. No code change. See `unimplemented.md`, Quirks.

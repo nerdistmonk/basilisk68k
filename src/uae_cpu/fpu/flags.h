@@ -73,8 +73,11 @@ PRIVATE inline void FFPU fpu_init_native_fflags(void)
 PRIVATE inline uae_u32 FFPU get_fpccr(void)
 {
 	uae_u32 fpccr = 0;
-	if (isnan(FPU result))
+	if (isnan(FPU result)) {
 		fpccr |= FPSR_CCB_NAN;
+		if (isneg(FPU result))
+			fpccr |= FPSR_CCB_NEGATIVE;
+	}
 	else if (FPU result == 0.0) {
 		fpccr |= FPSR_CCB_ZERO;
 		if (isneg(FPU result))
@@ -90,15 +93,23 @@ PRIVATE inline uae_u32 FFPU get_fpccr(void)
 /* M68k to native floating-point condition codes - SELF */
 PRIVATE inline void FFPU set_fpccr(uae_u32 new_fpcond)
 {
-	if (new_fpcond & FPSR_CCB_NAN)
+	if (new_fpcond & FPSR_CCB_NAN) {
 		make_nan(FPU result);
+		if (new_fpcond & FPSR_CCB_NEGATIVE)
+			FPU result = -FPU result;
+	}
 	else if (new_fpcond & FPSR_CCB_ZERO)
 		FPU result = (new_fpcond & FPSR_CCB_NEGATIVE) ? -0.0 : 0.0;
+	else if (new_fpcond & FPSR_CCB_INFINITY) {
+		if (new_fpcond & FPSR_CCB_NEGATIVE)
+			make_inf_negative(FPU result);
+		else
+			make_inf_positive(FPU result);
+	}
 	else if (new_fpcond & FPSR_CCB_NEGATIVE)
 		FPU result = -1.0;
 	else
 		FPU result = +1.0;
-	/* gb-- where is Infinity ? */
 }
 
 /* Make FPSR according to the value passed in argument */
