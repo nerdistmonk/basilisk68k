@@ -483,8 +483,9 @@ STATIC_INLINE int put_fp_value (int val, uae_u32 opcode, uae_u16 extra)
 	fmov_ext_mr((uintptr)temp_fp,val);
 	delay;
 	clear_ext_inf_integer_bit();
-	mov_w_rm(S2,(uintptr)temp_fp+8);
-	writeword_clobber(ad,S2,S3);
+	mov_l_rm(S2,(uintptr)temp_fp+8);
+	shll_l_ri(S2,16); /* the 16 bits after the exponent are written as zero */
+	writelong_clobber(ad,S2,S3);
 	add_l_ri(ad,4);
 	mov_l_rm(S2,(uintptr)temp_fp+4);
 	writelong_clobber(ad,S2,S3);
@@ -1036,8 +1037,9 @@ void comp_fpp_opp (uae_u32 opcode, uae_u16 extra)
 					mov_l_rm(S2,(uintptr)temp_fp+4);
 					writelong_clobber(ad,S2,S3);
 					sub_l_ri(ad,4); 
-					mov_w_rm(S2,(uintptr)temp_fp+8);
-					writeword_clobber(ad,S2,S3);
+					mov_l_rm(S2,(uintptr)temp_fp+8);
+					shll_l_ri(S2,16); /* the 16 bits after the exponent are written as zero */
+					writelong_clobber(ad,S2,S3);
 				}
 				list <<= 1;
 			}
@@ -1048,8 +1050,9 @@ void comp_fpp_opp (uae_u32 opcode, uae_u16 extra)
 					fmov_ext_mr((uintptr)temp_fp,reg);
 					delay;
 					clear_ext_inf_integer_bit();
-					mov_w_rm(S2,(uintptr)temp_fp+8);
-					writeword_clobber(ad,S2,S3);
+					mov_l_rm(S2,(uintptr)temp_fp+8);
+					shll_l_ri(S2,16); /* the 16 bits after the exponent are written as zero */
+					writelong_clobber(ad,S2,S3);
 					add_l_ri(ad,4);
 					mov_l_rm(S2,(uintptr)temp_fp+4);
 					writelong_clobber(ad,S2,S3);

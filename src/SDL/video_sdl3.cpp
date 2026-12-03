@@ -746,7 +746,9 @@ static int present_sdl_video()
 		}
 	else
 #endif
-		if (host_surface == guest_surface)
+		// Without VOSF a 32-bit guest surface is the Mac's big-endian frame buffer.
+		// With VOSF the blitter has already written it in host order.
+		if (host_surface == guest_surface && !use_vosf)
 			for (int y = 0; y < sdl_update_video_rect.h; y++) {
 				for (int x = 0; x < sdl_update_video_rect.w; x++)
 					dstPixels[x] = __builtin_bswap32(srcPixels[x]);
