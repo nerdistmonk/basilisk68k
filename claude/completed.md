@@ -602,7 +602,7 @@ Found while fixing the infinity helpers; the user asked me to fix it.
 - **Confirmed and verified.** Four new checks: FMOVEM.X `(An)` store of +Inf, FMOVEM.X `-(An)` store of -Inf, and an FMOVE.X store of a quiet NaN that must keep its mantissa. The baseline (HEAD `b6ea094c`) failed all four infinity stores on the Quadra 650 with the JIT on (looped). With the fix, all infinity and NaN checks pass on the IIci, on the Quadra 650 with the JIT on and off (UBSan `shift-exponent` build), and on the Release build with the JIT on; the packed decimal app passes 72 of 72. No UBSan reports. Special > Shut Down exits on every run. 0 warnings with VOSF + standalone GUI + BIN/CUE (no build type and Release), JIT off, and `FPE=uae` with JIT off.
 - **Not changed:** the JIT .X store padding word and the VOSF colour bug found during these runs (both fixed in the next entry). The looped JIT run still failed the FMOVE.X +0 padding check because of the first.
 
-### JIT extended store padding and VOSF millions colours (`HASH`)
+### JIT extended store padding and VOSF millions colours (`9b0546eb`)
 
 Both found while testing the infinity store fix; the user asked me to fix them.
 
