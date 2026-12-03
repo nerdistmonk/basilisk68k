@@ -6,6 +6,7 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 
 ## Status
 
+- Version 2.0 is released: tag `v2.0` at `7fcf9488`, the Latest GitHub release (2026-12-03).
 - The last code change is `e85036a6` (VOSF build warnings fixed, see `completed.md`).
 - Supported machines: the IIci ROM as `modelid 5` (68030 with FPU) and the Quadra 650 ROM as `modelid 14` (68040). The settings window calls them "Mac IICI (System 7.0+)" and "Quadra 650 (System 7.1+)". `modelid 14` is the Quadra 900's ID, so Mac OS identifies it as a Quadra 900 (Gestalt machine type 20).
 - The Quadra 900 ROM is dropped by the user's choice (see `completed.md`, Closed by decision). Do not spend time on it.
@@ -25,19 +26,14 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 
 ## Observed, not investigated
 
-Seen during the pinball work (Full Tilt! Space Cadet).
-
-- The JIT runs little of the game: `execute_normal` ran about 73k times per second, and about 7% of CPU time was in JIT code. Likely cause: the run used IIci + 68040, where the JIT never turns on. Since `65c31791` the IIci always gets a 68030. Not re-measured.
-- The user found the game smoother in millions of colours than in 256 colours, before the speed calibration (`b0da99f4`). Unexplained, and not rechecked since.
-
 Seen during the frame buffer fix (2026-12-03).
 
 - **Rare crash at start-up.** The emulator sometimes dies with a segmentation fault within about 15 seconds of launch, before the Mac screen appears. Seen with the IIci ROM, `displaycolordepth 0`, JIT on, both with and without disks: the build before the frame buffer fix crashed 1 time in 30 diskless start-ups, the build with it 2 in 50. The log stops after "Using prefs file", but stdout to a file is buffered, so the crash point is unknown. Not caught under gdb (one boot), and no core dump was captured (`fs.suid_dumpable` is 0 and `runuser` drops the core limit). Not yet tried with the JIT off.
-- The guest crashed once after quitting the game mid-play, on the binary before `a05f11f9`. Not reproduced.
+- The guest crashed once after quitting Full Tilt! Space Cadet pinball mid-play, on the binary before `a05f11f9`. Not reproduced.
 
 ## Inherited TODO items
 
-Moved from the old `TODO` file, inherited from Basilisk II. Items marked "verify" need a runtime test before any change.
+Moved from the old `TODO` file, inherited from Basilisk II.
 
 Features:
 - Sound in. Not implemented; only constants exist in `src/include/audio_defs.h`.
@@ -47,7 +43,7 @@ Features:
 
 None of these is started. The original steps 1–8 are finished, moot or dropped (see `completed.md`). Known limits left by the user's choice are in `unimplemented.md`.
 
-- Replace the vendored UAE CPU core with fs-uae's. Planning only: `fs-uae_plan.md`. `readme.md` calls it a stretch goal.
+- Replace the vendored UAE CPU core with fs-uae's. Planning only: `fs-uae_plan.md`. `readme.md` lists it under "Yet to be implemented features".
 - A/UX MMU support. It depends on the fs-uae core, which has a working MMU (`readme.md`, "Yet to be implemented features").
 - Multiple monitors: a second window with its own resolution. Planning only: `multimon_plan.md`. Its open questions are not answered yet.
 

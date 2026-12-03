@@ -1,6 +1,6 @@
 # Multiple monitor support
 
-Status: planning only. Nothing has been changed in the source tree. This is the "Video: multiple monitor support" item in `plan.md` (Inherited TODO).
+Status: planning only. Nothing has been changed in the source tree. This is the "Video: multiple monitor support" item in `plan.md` (Planned work).
 
 ## Request
 
@@ -20,21 +20,21 @@ The Mac side was written for several monitors. It has never been run with more t
 
 ## What has to change
 
-### SDL video driver (`src/SDL/video_sdl3.cpp`, 2286 lines)
+### SDL video driver (`src/SDL/video_sdl3.cpp`, 2347 lines)
 
-The bulk of the work. The driver assumes one window. It has 46 file-level `static` variables, among them:
+The bulk of the work. The driver assumes one window. It has 48 file-level `static` variables, among them:
 - `the_buffer`, `the_buffer_copy`, `the_buffer_size` (`:91-93`): the Mac frame buffer and its copy.
 - `sdl_renderer`, `sdl_texture`, `sdl_update_video_rect` (`:125-128`).
-- `sdl_window`, the redraw thread (`:95-98`), and `drv` (`:426`), the one display driver object.
+- `sdl_window`, the redraw thread (`:95-98`), and `drv` (`:462`), the one display driver object.
 
-These move into a per-window structure. `SDL_monitor_desc` (`:247`) already exists per monitor and is the natural owner. `VideoInit` creates one monitor (`:1236-1237`); it would create a second when the toggle is on.
+These move into a per-window structure. `SDL_monitor_desc` (`:282`) already exists per monitor and is the natural owner. `VideoInit` creates one monitor (`:1272-1273`); it would create a second when the toggle is on.
 
 ### Frame buffer allocation
 
-- `vm_acquire_framebuffer()` (`:199-212`) keeps one static address so it can reallocate in the same place on a mode switch. It needs one address per monitor.
-- Direct addressing (the default build) maps the buffer into the Mac's address space with `Host2MacAddr(the_buffer)` (`:373`), so each buffer must sit below 4 GB (`VM_MAP_32BIT`). Two buffers are fine.
-- Banks addressing has one `MacFrameBaseHost` and `MacFrameSize` (`:369-371`) for the UAE memory bank. A second buffer needs a second bank, or the second screen is not offered in banks builds.
-- VOSF (`ENABLE_VOSF`, off by default) tracks dirty pages for one buffer (`mainBuffer`, `src/CrossPlatform/video_vosf.h:76`). Either extend it or not offer a second screen with VOSF.
+- `vm_acquire_framebuffer()` (`:221-238`) keeps one static mapping (`fb_mapping`), sized once for the largest mode, so a mode switch reuses it in place (`2ce1c047`). It needs one mapping per monitor.
+- Direct addressing (the default build) maps the buffer into the Mac's address space with `Host2MacAddr(the_buffer)` (`:408`), so each buffer must sit below 4 GB (`VM_MAP_32BIT`). Two buffers are fine.
+- Banks addressing has one `MacFrameBaseHost` and `MacFrameSize` (`:404-405`) for the UAE memory bank. A second buffer needs a second bank, or the second screen is not offered in banks builds.
+- VOSF (`ENABLE_VOSF`, off by default) tracks dirty pages for one buffer (`mainBuffer`, `src/CrossPlatform/video_vosf.h:75`). Either extend it or not offer a second screen with VOSF.
 
 ### Mouse
 

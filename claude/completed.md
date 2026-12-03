@@ -152,6 +152,7 @@ The release blocker: the game ran in slow motion. The user confirmed on their ma
   - The old `delay` pref now also counts JIT blocks.
   - Measured in the sandbox: 68040 at 25 MHz gave a 96–99% game clock, and 68030 at 25 MHz gave 99%.
 - **Speed calibration (`b0da99f4`).** Later, the user reported the game felt slightly slow and "warped" (68040 or 68030 at 40 MHz, 60 Hz refresh, 256 colours). The limiter turned out to run about 2.4 times too fast. After the calibration, the user reports the game is noticeably smoother on a 68040 at 40 MHz, close to the best expected. Resolved.
+- **Closed (2026-12-03).** On `v2.0`, the user reports the game runs nearly as fast as a native 64-bit Linux port of it, likely better than on a real Mac. Two notes were cleared from `plan.md`. The low JIT share (about 7% of CPU time, measured on IIci + 68040, a combination `65c31791` removed) was not re-measured, by the user's choice. Smoother play in millions of colours than in 256 was already explained by the user: before the calibration (`b0da99f4`) the limiter ran too fast, and the extra work of millions slowed the Mac closer to the speed the game expects.
 
 ### 2.0 bug sweep (`84de1cb9`)
 
@@ -320,6 +321,7 @@ The version is now 2.0 by the user's request. `VERSION_MAJOR` is 2 and `VERSION_
 
 - **About dialog text.** It follows the user's draft. It shows "Basilisk68k - Version 2.0", the "© 2026 R.Shaklfrd and Claude Haiku" line, the addressing mode and SDL line, the "Based on Basilisk II" line with the upstream copyright, the website, and a pointer to `credits.md`. The authors list and the "Open source" line are removed. `authors[]` in `src/Unix/prefs_editor_imgui.cpp` is removed with them.
 - **Verified.** `./build_release` gives 0 warnings. `--help` prints "Basilisk68k V2.0". On Xvfb, Help > About shows the text above, with "Addressing mode: Direct" for this build. Booted after the change, the release build (JIT on) and the debug build (JIT off) both reach the System 7 desktop under Xvfb. The guest-side board revision is not checked.
+- **Released (2026-12-03).** `v2.0-RC1` was tagged on 2026-12-01. `v2.0` is tagged at `7fcf9488` and published as the Latest GitHub release.
 
 ### Gamepad support (`d3d603fe`)
 
@@ -545,7 +547,7 @@ The user pointed out that the code is meant to be warning-free. The `-DENABLE_VO
 
 - Pointer confinement (`6c460448`): `g++-14` build of `src/Unix` gives 0 errors and 0 warnings. The `gcc:16.2.0` container build has not been run for it.
 - Default SDL3 build: 0 errors and 0 warnings after `e3699cea` (clean rebuild). Before that, 79 warnings at `0293b6ff`.
-- Hotkey removal and click-to-grab (`02bc9299`): `g++-14` build of `src/Unix` gives 0 errors and 0 warnings. The standalone GUI gives 0 warnings and starts under Xvfb with no GTK builder errors. Runtime input was not verified (see `plan.md`, Open verification).
+- Hotkey removal and click-to-grab (`02bc9299`): `g++-14` build of `src/Unix` gives 0 errors and 0 warnings. The standalone GUI gives 0 warnings and starts under Xvfb with no GTK builder errors. Runtime input was confirmed later on the user's machine (see User report).
 - Standalone GUI: 91 warnings at `0293b6ff`. At `4bf49d92`, the `--enable-standalone-gui` build in a scratch copy exits 0 with 0 warnings.
 - OSS/ESD removal (`c06869d8`): 0 errors and 0 warnings after a clean rebuild with SDL3 audio only. `config.h` has `USE_SDL_AUDIO 1` and no ESD. `--help` shows no `sdl-audio` or `esd` options.
 - GCC 16 (`074c1f03`): `gcc:16.2.0` container, default C++20, no-GTK SDL3 build, clean: 0 errors and 0 warnings. The user's exact version (GCC 16.2.1) was not available. The Ubuntu PPA route failed: Launchpad is unreachable and `gcc-16` is not in noble's archive.
@@ -657,7 +659,7 @@ Run as `macemutest` under Xvfb unless stated.
 - **About dialog.** Checked at `58f36400`. The later string removal touches none of its code.
 - **Odd PC (`unimplemented.md`).** Reproduced with the gdb stub, JIT off, from reset with SR `0x2700`. `BRA.s *` (`60 FE`) at odd `0x11001` ran across three stop samples with PC `0x11001` and A7 `0x2000` unchanged. An even-address control at `0x11010` behaved the same way.
 - **Guest-side "V2.0" board revision: checked (2026-12-03).** Release build, IIci ROM, at the desktop: the gdb stub read the whole ROM from `0x4000000` (Mac `ROMBase`). The slot ROM at its end holds "Basilisk68k Slot ROM", "Christian Bauer", "V2.0", "BasiliskII" and the build date (revision level at Mac `0x407fae8`). The vendor and part-number strings were the upstream ones; they are changed in the entry "Standalone GUI `--config` and slot ROM vendor strings". GCC 16.2.1 was built by the user (see User report).
-- **`-DENABLE_VOSF=ON` re-run (2026-12-03).** Release build with VOSF and the standalone GUI, 2 warnings, both VOSF-only: unused parameter `pitch` in `init_sdl_video` (`src/SDL/video_sdl3.cpp:522`) and unused function `vosf_set_dirty_area` (`src/CrossPlatform/video_vosf.h:325`). As `macemutest` under Xvfb, IIci ROM, 256 colours at launch, JIT on: booted to the desktop, Monitors B&W → Thousands → B&W → Thousands redrawn each time, Special > Shut Down exits. This also covers the VOSF path of the frame buffer fix (`2ce1c047`).
+- **`-DENABLE_VOSF=ON` re-run (2026-12-03).** Release build with VOSF and the standalone GUI, 2 warnings, both VOSF-only: unused parameter `pitch` in `init_sdl_video` (`src/SDL/video_sdl3.cpp:522`) and unused function `vosf_set_dirty_area` (`src/CrossPlatform/video_vosf.h:325`). As `macemutest` under Xvfb, IIci ROM, 256 colours at launch, JIT on: booted to the desktop, Monitors B&W → Thousands → B&W → Thousands redrawn each time, Special > Shut Down exits. This also covers the VOSF path of the frame buffer fix (`2ce1c047`). Both warnings are fixed in `e85036a6`.
 
 ## Closed by decision
 
