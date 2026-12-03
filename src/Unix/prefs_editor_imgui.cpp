@@ -1389,8 +1389,20 @@ static void sigchld_handler([[maybe_unused]] int sig, siginfo_t *sip, void *)
  *  Start standalone GUI
  */
 
+extern std::string UserPrefsPath; // from prefs_unix.cpp
+
 int main(int argc, char *argv[])
 {
+	for (int i=1; i<argc; i++) {
+		if (strcmp(argv[i], "--config") == 0) {
+			argv[i++] = NULL;
+			if (i < argc) {
+				UserPrefsPath = argv[i];
+				argv[i] = NULL;
+			}
+		}
+	}
+
 	// Read preferences
 	PrefsInit(0, argc, argv);
 	if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
@@ -1431,9 +1443,14 @@ int main(int argc, char *argv[])
 
 		char gui_connection_path[256];
 		snprintf(gui_connection_path, sizeof gui_connection_path, "/org/basilisk68k/GUI/%d", getpid());
+		const char *child_argv[] = { g_app_path, "--gui-connection", gui_connection_path, NULL, NULL, NULL };
+		if (!UserPrefsPath.empty()) {
+			child_argv[3] = "--config";
+			child_argv[4] = UserPrefsPath.c_str();
+		}
 		int pid = fork();
 		if (pid == 0) {
-			execlp(g_app_path, g_app_path, "--gui-connection", gui_connection_path, (char *)NULL);
+			execvp(g_app_path, (char *const *)child_argv);
 			_exit(-errno);
 		}
 

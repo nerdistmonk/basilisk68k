@@ -6,7 +6,7 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 
 ## Status
 
-- The last code change is `2ce1c047` (frame buffer kept across mode switches, see `completed.md`).
+- The last code change is `HASH` (standalone GUI `--config`, slot ROM vendor and part number, see `completed.md`).
 - Supported machines: the IIci ROM as `modelid 5` (68030 with FPU) and the Quadra 650 ROM as `modelid 14` (68040). The settings window calls them "Mac IICI (System 7.0+)" and "Quadra 650 (System 7.1+)". `modelid 14` is the Quadra 900's ID, so Mac OS identifies it as a Quadra 900 (Gestalt machine type 20).
 - The Quadra 900 ROM is dropped by the user's choice (see `completed.md`, Closed by decision). Do not spend time on it.
 
@@ -28,9 +28,6 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 - Gamepad support was tested only with SDL's virtual gamepad under Xvfb. Test it with a real controller.
 - The controller database lookup order is verified only for the custom path (`gamecontrollerdb` prefs). The config directory, executable directory and `DATADIR` fallbacks were read in code but not run.
 - **Video timing check (suggested by the user, 2026-12-02).** The Mac's 60 Hz interrupt (VBL) and the window copy run on separate host clocks that are not synchronised. The tick thread (`tick_func`, `src/Unix/main_unix.cpp`) fires every 16625 µs (60.15 Hz). The redraw thread (`redraw_func`, `src/SDL/video_sdl3.cpp`, `VIDEO_REFRESH_HZ 60`) copies the frame buffer every 16667 µs, times `frameskip`. So the copy drifts against the Mac's frames (one frame shown twice or skipped about every 6.7 s at `frameskip 1`), and it can catch a frame that is half drawn. With the speed limit on, the Mac takes realistic time to draw each frame, which makes a half-drawn copy more likely. The limit itself does not change VBL timing; its 2 ms sleep slices can delay the guest's VBL handling by up to about 2 ms. Not measured: whether any of this is visible in games. A possible direction is copying the screen right after the guest's VBL. Ask before changing anything.
-- The standalone `basilisk68kGUI` ignores `--config`. Only `main_unix` sets `UserPrefsPath` (`src/Unix/main_unix.cpp:322-323`), and `LoadPrefs` reads it at `src/Unix/prefs_unix.cpp:184`. The standalone uses the default prefs location.
-- Re-run `--enable-vosf` (`-DENABLE_VOSF=ON`). It was last booted before the VHD and x86 FPU removals and the rebrand.
-- Check the guest-side "V2.0" slot ROM board revision. Only the banner and `--help` are checked.
 
 ## Open audit items (2.0)
 

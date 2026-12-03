@@ -253,12 +253,12 @@ bool InstallSlotROM(void)
 	boardName = p;
 	String("Basilisk68k Slot ROM");
 	vendorID = p;
-	String("Christian Bauer");
+	String("R.Shaklfrd-Claude");
 	revLevel = p;
 	sprintf(str, "V%d.%d", VERSION_MAJOR, VERSION_MINOR);
 	String(str);
 	partNum = p;
-	String("BasiliskII");
+	String("basilisk68k");
 	date = p;
 	String(__DATE__);
 
