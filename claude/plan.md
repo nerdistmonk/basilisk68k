@@ -22,8 +22,7 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 
 ## Open decisions
 
-- **FPU accuracy.** The FPU uses host x87 long doubles, not SoftFloat. Options given to the user: keep it and fix individual bugs; a hybrid that keeps Basilisk's FPU decoder and does the arithmetic with SoftFloat `floatx80` (from WinUAE/fs-uae, several sessions of work, slower per FPU instruction, JIT FPU compilation turned off); or the full fs-uae core (now off the table, see Planned work). I recommended the hybrid. Not decided. The three FPU bugs listed in `completed.md` (FPU unnormal entry) are dealt with: packed decimal is fixed, and the other two turned out not to be bugs (see the TRAPV and packed decimal entry).
-- **CPU undefined flags.** Left out of the fs-uae CPU fixes: the flags the 68k manuals call undefined, which fs-uae sets per CPU model from hardware tests. These are the DIVU/DIVS flags on overflow and divide by zero, CHK and CHK2 flags, the BCD V flag on the 68030, and the MULL register write order on the 020/030 when Dh and Dl are the same register. Low value: software should not rely on them. Offered to the user; not decided.
+None.
 
 ## Observed, not investigated
 
@@ -44,7 +43,8 @@ Features:
 
 None of these is started. The original steps 1–8 are finished, moot or dropped (see `completed.md`). Known limits left by the user's choice are in `unimplemented.md`.
 
-- Improve the vendored UAE CPU core in place, in small verified pieces (as with the FPU, `ROL.L`, JIT checksum and fs-uae CPU fixes). `readme.md` lists this as in progress under "Yet to be implemented features". Replacing the core with fs-uae's is off the table, by the user's choice (2026-12-03). Pieces of fs-uae (MMU, SoftFloat) may still be ported into our core; see the "Cheaper alternative" in `fs-uae_plan.md`.
+- Improve the vendored UAE CPU core in place, in small verified pieces (as with the FPU, `ROL.L`, JIT checksum and fs-uae CPU fixes). `readme.md` lists this as in progress under "Yet to be implemented features". Replacing the core with fs-uae's is off the table, by the user's choice (2026-12-03). The FPU keeps host long double arithmetic and its bugs are fixed one at a time; SoftFloat is declined (2026-12-03). fs-uae's MMU may still be ported into our core; see the "Cheaper alternative" in `fs-uae_plan.md`.
+- FPU bug hunt (proposed 2026-12-03, not started; waiting for the user's go-ahead). A new guest test app checking behaviour Motorola documents exactly: FPSR exception and accrued bits (divide by zero, 0/0, square root of a negative number, inexact, overflow, underflow); FMOVE to integer with each rounding mode and out of range; FINT and FINTRZ; FPCR rounding precision; FMOD and FREM quotient bits; FMOVECR constants; FGETEXP, FGETMAN and FSCALE edge cases; FSGLMUL and FSGLDIV; signalling NaNs, NaN propagation, and FCMP and FBcc with NaNs (BSUN). Confirm each failure at runtime, then report the list to the user before fixing.
 - A/UX MMU support. It would need an MMU ported into our core, for example fs-uae's `cpummu30.cpp` (`readme.md`, "Yet to be implemented features").
 - Multiple monitors: a second window with its own resolution. Planning only: `multimon_plan.md`. Its open questions are not answered yet.
 
