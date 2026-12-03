@@ -530,7 +530,7 @@ The user pointed out that the code is meant to be warning-free. The `-DENABLE_VO
 - `init_sdl_video`'s `pitch` is used only without VOSF, so it is marked `[[maybe_unused]]`.
 - **Verified:** clean VOSF build with the standalone GUI (146 files), 0 warnings. Release build, 0 warnings. The VOSF `video_sdl3.cpp.o` disassembly is identical to the build before the change.
 
-### CPU core fixes from fs-uae
+### CPU core fixes from fs-uae (`28d08822`)
 
 The user asked me to compare our UAE 0.8 interpreter with the WinUAE-derived core in their fs-uae repo (`nerdistmonk/fs-uae`, `63151cf`) and port its fixes. Shifts, rotates, BCD and `get_disp_ea_020` already matched. The JIT runs all the instructions below through the interpreter (MULL is compiled only when no flags are needed), so the fixes cover it too.
 
