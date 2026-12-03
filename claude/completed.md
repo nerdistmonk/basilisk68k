@@ -27,7 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
-- `PENDING`: the FPU honours the FPCR rounding precision and mode in every op (interpreter and JIT); the JIT leaves the 68040 FSxxx/FDxxx ops to the interpreter.
+- `b5dd867a`: the FPU honours the FPCR rounding precision and mode in every op (interpreter and JIT); the JIT leaves the 68040 FSxxx/FDxxx ops to the interpreter.
 - `c33e9687`: the interpreter FPU sets the FPSR exception status and accrued flags; fputest4 has 97 checks.
 - `e9a2ad1d`: FMOVE to integer saturates, FINT keeps -0, and the basic FPU ops honour the FPCR rounding precision and mode.
 - `da7b41e0`: JIT FPU arithmetic follows the 68k NaN rules; e^-inf and 2^+inf fixed.
@@ -710,7 +710,7 @@ The user approved fixing the 43 `fputest4` failures left after the wrong numbers
   - 0 warnings with Release (JIT on), JIT off, and VOSF + standalone GUI + BIN/CUE (no build type and Release). The non-SSE i386 form of the flag helpers compiles warning-free with `-m32 -mno-sse`.
 - **Not changed:** the JIT's flags (a question for the user); FPU exception traps (`get_fpcr`/`set_fpcr` drop the enable byte); FMOVE.S/.D to memory ignore the FPCR mode; FMOVE.X to memory does not quiet an SNaN; INEX1; FSGLMUL/FSGLDIV round to nearest; exact tiny results of the 68040 FSxxx/FDxxx ops do not set UNFL; the 68k denormal's extra low bit is lost on the host.
 
-### FPU rounding precision and mode (`PENDING`)
+### FPU rounding precision and mode (`b5dd867a`)
 
 The user chose "Do it the right way" for the rounding gaps found by `fputest5` (see `plan.md`). The rules follow fs-uae's 68k SoftFloat, the source of truth, checked with a host harness built against it.
 
