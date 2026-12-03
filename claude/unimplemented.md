@@ -13,11 +13,14 @@
 
 - **Predictable guest TCP ISNs.** libslirp starts the initial sequence number at a fixed value (`src/libslirp/src/tcp_subr.c:50`, marked `/* wrong */`) rather than a random one, and the shim has no RNG. A predictable ISN is weaker against off-path TCP attacks. Left as vendored by user choice. Recorded in `8f70cedb`.
 - **No address error on an odd instruction fetch.** A real 68000 raises exception 3 when the PC is odd. The emulator checks odd addresses only for data operands (`src/uae_cpu/newcpu.cpp:587`), and `m68k_setpc` (`src/uae_cpu/newcpu.h:178`) does no check. Guest code that jumps to an odd address keeps running, where a real Mac would show an address-error bomb. Software that does this would crash on real hardware, so it is rare. Left as is by user choice. Reproduced at runtime on `a5e34237` with the gdb stub, JIT off. The stub set PC to odd `0x11001`, where `BRA.s *` (`60 FE`) was written. The loop kept running with PC at `0x11001` and A7 unchanged, so no exception frame was pushed. The same loop at even `0x11010` behaved the same way. This tests the fetch path, not a guest jump.
+- **2 MB ROMs (Quadra 840AV).** The ROM loader accepts only 64 KB, 128 KB, 256 KB, 512 KB and 1 MB files (`src/Unix/main_unix.cpp:523`); a 2 MB ROM is refused with the ROM size error. Moved from the inherited TODO list.
+- **System 6.0.x.** Declined: `readme.md` lists it under "Never to be implemented" (Mini vMac covers it, and System 7 runs most System 6 software). The `system6` branch (`origin/system6`) has the earlier attempt.
 
 ## Quirks
 
 - **`ignoresegv` defaults to true** (`src/prefs_items.cpp:145`). Real emulator faults are skipped silently by default. The SIGSEGV quit path runs only with `ignoresegv false`.
 - **The Quadra 650 reports itself as a Quadra 900.** The settings window's "Quadra 650" entry is `modelid 14`, the Quadra 900's ID, so Mac OS identifies it as a Quadra 900 (Gestalt machine type 20). Left as is for now (see `plan.md`, Open decisions).
+- **RAM is capped at 1023 MB** (`src/Unix/main_unix.cpp:440`). Apple Personal Diagnostics fails above that, so a larger `ramsize` is cut to 1023 MB. Not fixed by user choice: no 68k Mac came close (a real IIci takes at most 128 MB, a Quadra 650 at most 136 MB), and System 7 and Mac OS 8.1 were not built for that much.
 
 
 

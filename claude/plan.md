@@ -54,12 +54,7 @@ Seen during the pinball work (Full Tilt! Space Cadet).
 
 Moved from the old `TODO` file, inherited from Basilisk II. Items marked "verify" need a runtime test before any change.
 
-Bugs:
-- Apple Personal Diagnostics fails above 1023 MB. RAM is capped at 1023 MB as a workaround (`src/Unix/main_unix.cpp:440`), so the bug is not fixed.
-
 Features:
-- Add support for 2MB ROMs (Quadra 840AV). `src/Unix/main_unix.cpp:523` accepts only up to 1MB.
-- Add support for System 6.0.x. Declined: `readme.md` lists it under "Never to be implemented". The `system6` branch (`origin/system6`) has the earlier attempt.
 - Sound in. Not implemented; only constants exist in `src/include/audio_defs.h`.
 - More accurate Time Manager. Verify what is inaccurate. The signal handshake on every `PrimeTime`/`RmvTime` was replaced in `a05f11f9`; nothing else is known to be wrong.
 - Serial driver: XOn/XOff handshaking. Not implemented; host `IXON` is cleared (`src/Unix/serial_unix.cpp:66`).
