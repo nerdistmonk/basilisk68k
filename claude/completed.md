@@ -557,7 +557,7 @@ The user asked me to compare our UAE 0.8 interpreter with the WinUAE-derived cor
 - **Verified** under gdb: the short image's `open_bincue` returns NULL; a 1000-frame .bin with the same cue sheet loads, with a last-track length of 250.
 - **Also fixed:** two `-Wsign-compare` warnings in `assert`s in `src/CrossPlatform/video_vosf.h` (`update_display_dga_vosf`), seen in a VOSF build with no build type (asserts are compiled out in Release). The comparisons were already unsigned; the cast makes it explicit. 0 warnings with `WITH_BINCUE`, `ENABLE_VOSF` and `ENABLE_STANDALONE_GUI` on, with no build type and with Release.
 
-### TRAPV frame address and packed decimal (`HASH`)
+### TRAPV frame address and packed decimal (`94a14c5c`)
 
 The user asked me to take the CPU leftovers (TRAPV, ROXR) and the three known FPU bugs from the FPU unnormal entry.
 
