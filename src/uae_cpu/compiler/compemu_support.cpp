@@ -4567,6 +4567,19 @@ MIDFUNC(2,fcmp_rr,(FR d, FR s))
 }
 MENDFUNC(2,fcmp_rr,(FR d, FR s))
 
+MIDFUNC(3,fcmp_result_rr,(FW d, FR r, FR s))
+{
+    clobber_flags();
+    r=f_readreg(r);
+    s=f_readreg(s);
+    d=f_writereg(d);
+    raw_fcmp_result_rr(d,r,s);
+    f_unlock(r);
+    f_unlock(s);
+    f_unlock(d);
+}
+MENDFUNC(3,fcmp_result_rr,(FW d, FR r, FR s))
+
 MIDFUNC(2,fdiv_rr,(FRW d, FR s))
 {
     s=f_readreg(s);

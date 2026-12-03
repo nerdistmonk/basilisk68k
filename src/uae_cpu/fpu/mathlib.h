@@ -512,15 +512,17 @@ PRIVATE inline void FFPU get_source_flags(fpu_register const & r)
 	fl_source.in_range	= !fl_source.zero && !fl_source.infinity && !fl_source.nan;
 }
 
+// The 68k default NaN: positive, all mantissa bits set
 PRIVATE inline void FFPU make_nan(fpu_register & r)
 {
-	// FIXME: is that correct ?
 #if USE_LONG_DOUBLE || USE_QUAD_DOUBLE
 	fp_declare_init_shape(sxp, r, extended);
+	sxp->ieee.negative	= 0;
 	sxp->ieee.exponent	= FP_EXTENDED_EXP_MAX;
 	sxp->ieee.mantissa0	= 0xffffffff;
 #else
 	fp_declare_init_shape(sxp, r, double);
+	sxp->ieee.negative	= 0;
 	sxp->ieee.exponent	= FP_DOUBLE_EXP_MAX;
 	sxp->ieee.mantissa0	= 0xfffff;
 #endif
@@ -528,6 +530,21 @@ PRIVATE inline void FFPU make_nan(fpu_register & r)
 #ifdef USE_QUAD_DOUBLE
 	sxp->ieee.mantissa2	= 0xffffffff;
 	sxp->ieee.mantissa3	= 0xffffffff;
+#endif
+}
+
+// Set the quiet bit of a NaN, as the 68k does when an SNaN is used
+PRIVATE inline void FFPU make_nan_quiet(fpu_register & r)
+{
+#if USE_LONG_DOUBLE
+	fp_declare_init_shape(sxp, r, extended);
+	sxp->ieee.mantissa0 |= 0x40000000;
+#elif USE_QUAD_DOUBLE
+	fp_declare_init_shape(sxp, r, extended);
+	sxp->ieee.mantissa0 |= 0x8000;
+#else
+	fp_declare_init_shape(sxp, r, double);
+	sxp->ieee.mantissa0 |= 0x80000;
 #endif
 }
 
@@ -583,29 +600,6 @@ PRIVATE inline void FFPU make_inf_negative(fpu_register & r)
 {
 	// assign a constant: setting the bit fields left the x87 integer bit as it was
 	r = -HUGE_VALL;
-}
-
-PRIVATE inline fpu_register FFPU fast_fgetexp(fpu_register const & r)
-{
-#if USE_LONG_DOUBLE || USE_QUAD_DOUBLE
-	fp_declare_init_shape(sxp, r, extended);
-	return (sxp->ieee.exponent - FP_EXTENDED_EXP_BIAS);
-#else
-	fp_declare_init_shape(sxp, r, double);
-	return (sxp->ieee.exponent - FP_DOUBLE_EXP_BIAS);
-#endif
-}
-
-// Normalize to range 1..2
-PRIVATE inline void FFPU fast_remove_exponent(fpu_register & r)
-{
-#if USE_LONG_DOUBLE || USE_QUAD_DOUBLE
-	fp_declare_init_shape(sxp, r, extended);
-	sxp->ieee.exponent = FP_EXTENDED_EXP_BIAS;
-#else
-	fp_declare_init_shape(sxp, r, double);
-	sxp->ieee.exponent = FP_DOUBLE_EXP_BIAS;
-#endif
 }
 
 // The sign of the quotient is the exclusive-OR of the sign bits
@@ -1106,6 +1100,21 @@ PRIVATE inline fpu_extended fp_do_round_to_nearest(fpu_extended x)
 		r += 1.0;
 	return r;
 }
+#endif
+
+// Exact scaling, exponent and remainder functions
+#if USE_LONG_DOUBLE || USE_QUAD_DOUBLE
+# define fp_scalbn		scalbnl
+# define fp_logb		logbl
+# define fp_ilogb		ilogbl
+# define fp_fmod		fmodl
+# define fp_remainder	remainderl
+#else
+# define fp_scalbn		scalbn
+# define fp_logb		logb
+# define fp_ilogb		ilogb
+# define fp_fmod		fmod
+# define fp_remainder	remainder
 #endif
 
 #endif /* FPU_MATHLIB_H */

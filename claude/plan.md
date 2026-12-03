@@ -28,7 +28,7 @@ None.
 
 Seen during the frame buffer fix (2026-12-03).
 
-- **Rare crash at start-up.** The emulator sometimes dies with a segmentation fault within about 15 seconds of launch, before the Mac screen appears. Seen with the IIci ROM, `displaycolordepth 0`, JIT on, both with and without disks: the build before the frame buffer fix crashed 1 time in 30 diskless start-ups, the build with it 2 in 50. The log stops after "Using prefs file", but stdout to a file is buffered, so the crash point is unknown. Not caught under gdb (one boot), and no core dump was captured (`fs.suid_dumpable` is 0 and `runuser` drops the core limit). Not yet tried with the JIT off.
+- **Rare crash at start-up.** The emulator sometimes dies with a segmentation fault within about 15 seconds of launch, before the Mac screen appears. Seen with the IIci ROM, `displaycolordepth 0`, JIT on, both with and without disks: the build before the frame buffer fix crashed 1 time in 30 diskless start-ups, the build with it 2 in 50. The log stops after "Using prefs file", but stdout to a file is buffered, so the crash point is unknown. Not caught under gdb (one boot), and no core dump was captured (`fs.suid_dumpable` is 0 and `runuser` drops the core limit). Not yet tried with the JIT off. Seen again on 2026-12-03 during the FPU bug-hunt runs: Quadra 650 ROM, JIT on, with a disk, 1 crash in about 25 test runs, again right after "Using prefs file"; the retry passed.
 - The guest crashed once after quitting Full Tilt! Space Cadet pinball mid-play, on the binary before `a05f11f9`. Not reproduced.
 
 ## Inherited TODO items
@@ -44,7 +44,15 @@ Features:
 None of these is started. The original steps 1–8 are finished, moot or dropped (see `completed.md`). Known limits left by the user's choice are in `unimplemented.md`.
 
 - Improve the vendored UAE CPU core in place, in small verified pieces (as with the FPU, `ROL.L`, JIT checksum and fs-uae CPU fixes). `readme.md` lists this as in progress under "Yet to be implemented features". Replacing the core with fs-uae's is off the table, by the user's choice (2026-12-03). The FPU keeps host long double arithmetic and its bugs are fixed one at a time; SoftFloat is declined (2026-12-03). fs-uae's MMU may still be ported into our core; see the "Cheaper alternative" in `fs-uae_plan.md`.
-- FPU bug hunt (proposed 2026-12-03, not started; waiting for the user's go-ahead). A new guest test app checking behaviour Motorola documents exactly: FPSR exception and accrued bits (divide by zero, 0/0, square root of a negative number, inexact, overflow, underflow); FMOVE to integer with each rounding mode and out of range; FINT and FINTRZ; FPCR rounding precision; FMOD and FREM quotient bits; FMOVECR constants; FGETEXP, FGETMAN and FSCALE edge cases; FSGLMUL and FSGLDIV; signalling NaNs, NaN propagation, and FCMP and FBcc with NaNs (BSUN). Confirm each failure at runtime, then report the list to the user before fixing.
+- FPU bug hunt. `claude/cputest/fputest4.s`/`.py`: 82 checks, expected values per Motorola and cross-checked against fs-uae's 68k SoftFloat (an oracle built from `fs-uae/softfloat/`). The first run (79 checks) failed 51 with the JIT off and 54 with it on. The user chose to fix the wrong-answer bugs first and the status flags afterwards; the wrong-answer fixes are done but not committed (see "FPU wrong-answer fixes from the bug hunt" in `completed.md`). Now 43 failures with the JIT off and 44 with it on; IIci and Q650 are identical. Still open:
+  - Waiting for the user: should the JIT check for NaN operands and results itself (FADD, FSUB, FMUL, FDIV, FSQRT and the like)? It still gives the x87 default NaN `ffff0000 c0000000 0` and returns the source NaN instead of the destination. Doing it natively costs a little speed on every such instruction; handing those cases to the interpreter costs more.
+  - No FPSR exception flags at all except INEX2 on FMOVE-to-integer and FINT: no DZ, OPERR, OVFL, UNFL, SNAN, or INEX2 on arithmetic or FMOVECR. The exception byte is never cleared between instructions.
+  - FMOVE to integer out of range (and of infinity or NaN) gives 0x80000000 or a wrapped word or byte, with no saturation or OPERR (already known). Quiet NaN to integer should give the NaN's top mantissa bits.
+  - FPCR rounding precision and rounding mode are ignored by arithmetic (FMOVE-to-integer, FINT and FMOVECR honour the mode). RM 1-1 gives +0, not -0. FSGLMUL and FSGLDIV round to nearest whatever the mode.
+  - FINT -0.4 gives +0 (already known).
+  - FCMP/FTST in the interpreter wipe the quotient and accrued bytes; the JIT keeps them but does not clear the exception byte.
+  - FBcc/FScc signalling predicates with NaN never set BSUN and accrued IOP.
+  - fs-uae details where Motorola is vague: overflow sets INEX2 only if mantissa bits are lost; FMOVE of a quiet NaN to integer sets OPERR.
 - A/UX MMU support. It would need an MMU ported into our core, for example fs-uae's `cpummu30.cpp` (`readme.md`, "Yet to be implemented features").
 - Multiple monitors: a second window with its own resolution. Planning only: `multimon_plan.md`. Its open questions are not answered yet.
 

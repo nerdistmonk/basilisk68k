@@ -2373,6 +2373,45 @@ LOWFUNC(NONE,NONE,2,raw_fcmp_rr,(FR d, FR s))
 }
 LENDFUNC(NONE,NONE,2,raw_fcmp_rr,(FR d, FR s))
 
+/* d = r - s for the FCMP condition codes. Infinities of the same sign compare
+   equal, but their difference is a NaN: then d = 1/s, a zero with the sign of
+   s. Needs fucomi, which every x86-64 processor has. */
+LOWFUNC(NONE,NONE,3,raw_fcmp_result_rr,(FW d, FR r, FR s))
+{
+    int pr,ps;
+
+    usereg(r);
+    usereg(s);
+    pr=stackpos(r);
+    ps=stackpos(s);
+
+    emit_byte(0xd9);
+    emit_byte(0xc0+pr);   /* fld r */
+    emit_byte(0xd8);
+    emit_byte(0xe1+ps);   /* fsub s */
+    emit_byte(0xdb);
+    emit_byte(0xe8);      /* fucomi st(0): parity set if the result is a NaN */
+    emit_byte(0x7b);
+    emit_byte(14);        /* jnp done */
+    emit_byte(0xd9);
+    emit_byte(0xc1+ps);   /* fld s */
+    emit_byte(0xdf);
+    emit_byte(0xea+pr);   /* fucomip r */
+    emit_byte(0x75);
+    emit_byte(8);         /* jne done: not equal */
+    emit_byte(0x7a);
+    emit_byte(6);         /* jp done: an operand is a NaN */
+    emit_byte(0xdd);
+    emit_byte(0xd8);      /* drop the NaN */
+    emit_byte(0xd9);
+    emit_byte(0xe8);      /* fld1 */
+    emit_byte(0xd8);
+    emit_byte(0xf1+ps);   /* fdiv s */
+    /* done: */
+    tos_make(d);
+}
+LENDFUNC(NONE,NONE,3,raw_fcmp_result_rr,(FW d, FR r, FR s))
+
 LOWFUNC(NONE,NONE,2,raw_fmul_rr,(FRW d, FR s))
 {
     int ds;

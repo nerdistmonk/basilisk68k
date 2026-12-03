@@ -3,10 +3,10 @@
 set -e
 K=$(cd "$(dirname "$0")" && pwd); OUT=${1:-/tmp/cputest}
 mkdir -p "$OUT"
-for p in "cputest CPUTest" "fputest2 FPUTest2" "fputest3 FPUTest3"; do
+for p in "cputest CPUTest" "fputest2 FPUTest2" "fputest3 FPUTest3" "fputest4 FPUTest4 2048"; do
 	set -- $p
 	m68k-linux-gnu-as -m68040 -o "$OUT/$1.o" "$K/$1.s"
 	m68k-linux-gnu-objcopy -O binary "$OUT/$1.o" "$OUT/$1.code"
-	python3 "$K/mkapp.py" "$OUT/$1.code" "$2" "$OUT/$1.bin"
+	python3 "$K/mkapp.py" "$OUT/$1.code" "$2" "$OUT/$1.bin" $3
 	echo "$OUT/$1.bin"
 done

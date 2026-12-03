@@ -620,6 +620,32 @@ The user chose to remove it.
 - **Removed.** `src/uae_cpu/fpu/fpu_uae.cpp` and `fpu_uae.h`; the `FPE` CMake option; the `FPU_UAE` branches in `core.h`, `flags.h`, `impl.h` and `types.h`; and the flag code only the old core used: the x86 native flags (`flags.cpp`, deleted, and its block in `flags.h`) and the generic flags. The IEEE core always uses lazy flags, as before. The float format probe still stops on non-IEEE hosts. A leftover `-DFPE=...` now only gets CMake's "Manually-specified variables were not used" warning. Also corrected the `fpu_ieee.h` header comments, which named `fpu_uae.h` and `fpu_uae.cpp`.
 - **Verified.** Built the JIT on and JIT off configurations before and after: `config.h` is identical, and all 129 (JIT on) and 106 (JIT off) object files disassemble identically. The signed-zero app passes every check (38 of 38) on the IIci and on the Quadra 650 with the JIT on and off, and the packed decimal app passes 72 of 72 on the IIci and on the Quadra 650 with the JIT on. Special > Shut Down exits on every run. 0 warnings with JIT on, JIT off, and VOSF + standalone GUI + BIN/CUE (no build type and Release).
 
+### FPU wrong-answer fixes from the bug hunt (not yet committed)
+
+From the FPU bug hunt (`plan.md`). The user chose to fix the wrong results first and the FPSR status flags later. The CPU-core additions came from the user's fs-uae fork, so fs-uae is the reference where Motorola is vague. The FPU keeps host long double arithmetic.
+
+- **Interpreter** (`src/uae_cpu/fpu/fpu_ieee.cpp`, `mathlib.h`, `fpu_ieee.h`):
+  - **NaNs.** The default NaN is the 68k's positive `7fff0000 ffffffff ffffffff` (`make_nan`), not the x87's negative one. A NaN operand now passes through, quieted: the destination's NaN first, then the source's. Any other NaN result becomes the default NaN. FMOVEM.X loads keep NaN payloads.
+  - **Denormals.** A 68k exponent of 0 scales the mantissa by 2^-16446, an x87 one by 2^-16445. Stores shift the mantissa left by one, which is exact. Loads shift it right, so an odd 68k denormal loses its last bit; ties round away from zero, so the smallest denormal stays nonzero (`fputest3` relies on that: denormal times -Inf must give -Inf).
+  - **FMOD and FREM** compute the remainder with `fmodl`/`remainderl` and the low 7 quotient bits and sign exactly; 2^80 by 3 gives 1 with quotient 0x55. Invalid operands give the default NaN and quotient 0, as fs-uae does.
+  - **FSGLMUL and FSGLDIV** round to a 24-bit significand but keep the full exponent range (2^100 * 2^100 no longer overflows). FSGLMUL first truncates both operands to 24 bits, as fs-uae does. Both round to nearest, like the other arithmetic, which ignores the FPCR mode for now.
+  - **FMOVECR** uses fs-uae's 64-bit constant table with its per-mode rounding offsets, then rounds to single or double precision when the FPCR asks.
+  - **FGETEXP and FGETMAN** of ±0 return ±0; of an infinity, the default NaN.
+  - **FSCALE** of 2^16000 by 1000 gives infinity, and of 1 by -16500 gives zero, instead of wrapping the exponent.
+  - **FCMP** of two infinities of the same sign gives Z (and N for -Inf), not NaN.
+  - The 68040-only opcodes on a 68881/68882 still go to `op_illg`.
+- **JIT** (`src/uae_cpu/compiler/compemu_fpp.cpp`, `codegen_x86.cpp`, `compemu_support.cpp`, `compemu.h`):
+  - FMOVECR, FMOD, FSGLDIV and FSGLMUL go to the interpreter (`FAIL(1)`), like FREM and FSCALE already did. The JIT's own FMOVECR constants are removed.
+  - The extended store fix-up (renamed `fix_ext_store_bits`) also shifts a denormal's mantissa left by one, without a branch (`cmov`).
+  - FCMP uses a new native routine, `fcmp_result_rr`: it subtracts as before, and only when the result is a NaN from two equal operands (same-sign infinities) does it replace it with 1/src, a zero with the source's sign. It uses `fucomi`, which every x86-64 processor has; the JIT is built only for x86-64.
+  - **Not changed, waiting for the user:** JIT arithmetic still gives the x87 default NaN and does not propagate the destination NaN.
+- **Confirmed and verified.**
+  - Before changing code, every bug was confirmed in the guest with `fputest4`. Host checks matched every expected value; FMOD and FREM matched exact rational arithmetic on 3000 random cases.
+  - `fputest4` gained three FCMP checks (-Inf with -Inf, a single-precision memory operand, and FP0 with itself) to cover the JIT routine's paths. Now 82 checks: 43 failures with the JIT off and 44 with it on, all in the deferred groups (status flags, integer conversion, rounding mode and precision, FINT -0.4, and JIT NaNs). Against the baseline no check went from pass to fail. IIci and Quadra 650 give identical results.
+  - `cputest` 0 failures, the packed decimal app 72 of 72, and `fputest3` 0 failures, on the IIci with the JIT off and the Quadra 650 with the JIT on. The first `fputest3` run failed 10 checks because loads rounded the smallest denormal to zero; that was fixed by rounding ties away from zero.
+  - Special > Shut Down exits on every run. One Quadra 650 JIT start-up crashed before the ROM loaded (the known start-up crash in `plan.md`); the retry passed.
+  - 0 warnings with Release (JIT on), JIT off, and VOSF + standalone GUI + BIN/CUE (no build type and Release).
+
 ## Verification log (completed work)
 
 "Runtime" means run under Xvfb as `macemutest`. "Build" means compile-only.

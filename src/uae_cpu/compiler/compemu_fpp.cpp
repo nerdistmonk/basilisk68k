@@ -91,9 +91,12 @@ static void fpuop_illg(uae_u32 opcode, [[maybe_unused]] uae_u32 extra)
 
 static uae_s32 temp_fp[4];  /* To convert between FP/integer */
 
-/* After fmov_ext_mr into temp_fp: the 68881 stores an infinity with an
-   all-zero mantissa, the x87 keeps the integer bit set. Clear it. */
-STATIC_INLINE void clear_ext_inf_integer_bit (void)
+/* After fmov_ext_mr into temp_fp, convert the x87 bits to the 68881 format:
+   - the 68881 stores an infinity with an all-zero mantissa, the x87 keeps
+     the integer bit set. Clear it.
+   - with exponent 0, the x87 scales the mantissa by 2^-16445 and the 68881
+     by 2^-16446, so a denormal mantissa is shifted left by one. */
+STATIC_INLINE void fix_ext_store_bits (void)
 {
     mov_l_rm(S2,(uintptr)temp_fp+8);
     and_l_ri(S2,0x7fff);
@@ -108,6 +111,23 @@ STATIC_INLINE void clear_ext_inf_integer_bit (void)
     test_l_rr(S2,S2);
     cmov_l_rr(S3,S4,4); /* equal: the value is an infinity */
     mov_l_mr((uintptr)temp_fp+4,S3);
+
+    mov_l_rm(S3,(uintptr)temp_fp);   /* low mantissa */
+    mov_l_rm(S6,(uintptr)temp_fp+4); /* high mantissa */
+    mov_l_rr(S2,S3);
+    shrl_l_ri(S2,31);
+    mov_l_rr(S5,S6);
+    shll_l_ri(S5,1);
+    or_l(S5,S2);                     /* high mantissa shifted left */
+    mov_l_rr(S4,S3);
+    shll_l_ri(S4,1);                 /* low mantissa shifted left */
+    mov_l_rm(S2,(uintptr)temp_fp+8);
+    and_l_ri(S2,0x7fff);
+    test_l_rr(S2,S2);
+    cmov_l_rr(S4,S3,5); /* not equal: the exponent is not 0, keep the bits */
+    cmov_l_rr(S5,S6,5);
+    mov_l_mr((uintptr)temp_fp,S4);
+    mov_l_mr((uintptr)temp_fp+4,S5);
 }
 
 /* return register number, or -1 for failure */
@@ -482,7 +502,7 @@ STATIC_INLINE int put_fp_value (int val, uae_u32 opcode, uae_u16 extra)
      case 2:
 	fmov_ext_mr((uintptr)temp_fp,val);
 	delay;
-	clear_ext_inf_integer_bit();
+	fix_ext_store_bits();
 	mov_l_rm(S2,(uintptr)temp_fp+8);
 	shll_l_ri(S2,16); /* the 16 bits after the exponent are written as zero */
 	writelong_clobber(ad,S2,S3);
@@ -933,23 +953,6 @@ void comp_frestore_opp (uae_u32 opcode)
 	m68k_areg (regs, opcode & 7) = ad;
 }
 
-#if USE_LONG_DOUBLE
-static const fpu_register const_e		= 2.7182818284590452353602874713526625L;
-static const fpu_register const_log10_e	= 0.4342944819032518276511289189166051L;
-static const fpu_register const_loge_10	= 2.3025850929940456840179914546843642L;
-#else
-static const fpu_register const_e		= 2.7182818284590452354;
-static const fpu_register const_log10_e	= 0.43429448190325182765;
-static const fpu_register const_loge_10	= 2.30258509299404568402;
-#endif
-
-static const fpu_register power10[]		= {
-	1e0, 1e1, 1e2, 1e4, 1e8, 1e16, 1e32, 1e64, 1e128, 1e256
-#if USE_LONG_DOUBLE
-,	1e512L, 1e1024L, 1e2048L, 1e4096L
-#endif
-};
-
 #if USE_X86_FPUCW
 /* 128 words, indexed through the low byte of the 68k fpu control word */
 static uae_u16 x86_fpucw[]={
@@ -1029,7 +1032,7 @@ void comp_fpp_opp (uae_u32 opcode, uae_u16 extra)
 				if (list & 0x80) {
 					fmov_ext_mr((uintptr)temp_fp,reg);
 					delay;
-					clear_ext_inf_integer_bit();
+					fix_ext_store_bits();
 					sub_l_ri(ad,4); 
 					mov_l_rm(S2,(uintptr)temp_fp);
 					writelong_clobber(ad,S2,S3);
@@ -1049,7 +1052,7 @@ void comp_fpp_opp (uae_u32 opcode, uae_u16 extra)
 				if (list & 0x80) {
 					fmov_ext_mr((uintptr)temp_fp,reg);
 					delay;
-					clear_ext_inf_integer_bit();
+					fix_ext_store_bits();
 					mov_l_rm(S2,(uintptr)temp_fp+8);
 					shll_l_ri(S2,16); /* the 16 bits after the exponent are written as zero */
 					writelong_clobber(ad,S2,S3);
@@ -1171,70 +1174,8 @@ void comp_fpp_opp (uae_u32 opcode, uae_u16 extra)
 	case 2: /* Extremely common */
 		reg = (extra >> 7) & 7;
 		if ((extra & 0xfc00) == 0x5c00) {
-			switch (extra & 0x7f) {
-			case 0x00:
-				fmov_pi(reg);
-				break;
-			case 0x0b:
-				fmov_log10_2(reg);
-				break;
-			case 0x0c:
-#if USE_LONG_DOUBLE
-				fmov_ext_rm(reg,(uintptr)&const_e);
-#else
-				fmov_rm(reg,(uintptr)&const_e);
-#endif
-				break;
-			case 0x0d:
-				fmov_log2_e(reg);
-				break;
-			case 0x0e:
-#if USE_LONG_DOUBLE
-				fmov_ext_rm(reg,(uintptr)&const_log10_e);
-#else
-				fmov_rm(reg,(uintptr)&const_log10_e);
-#endif
-				break;
-			case 0x0f:
-				fmov_0(reg);
-				break;
-			case 0x30:
-				fmov_loge_2(reg);
-				break;
-			case 0x31:
-#if USE_LONG_DOUBLE
-				fmov_ext_rm(reg,(uintptr)&const_loge_10);
-#else
-				fmov_rm(reg,(uintptr)&const_loge_10);
-#endif
-				break;
-			case 0x32:
-				fmov_1(reg);
-				break;
-			case 0x33:
-			case 0x34:
-			case 0x35:
-			case 0x36:
-			case 0x37:
-			case 0x38:
-			case 0x39:
-			case 0x3a:
-			case 0x3b:
-#if USE_LONG_DOUBLE
-			case 0x3c:
-			case 0x3d:
-			case 0x3e:
-			case 0x3f:
-				fmov_ext_rm(reg,(uintptr)(power10+(extra & 0x7f)-0x32));
-#else
-				fmov_rm(reg,(uintptr)(power10+(extra & 0x7f)-0x32));
-#endif
-				break;
-			default:
-				/* This is not valid, so we fail */
-				FAIL(1);
-				return;
-			}
+			/* FMOVECR: the interpreter applies the rounding mode and precision */
+			FAIL(1);
 			return;
 		}
 		
@@ -1456,6 +1397,9 @@ void comp_fpp_opp (uae_u32 opcode, uae_u16 extra)
 			MAKE_FPSR (reg);
 			break;
 		case 0x21:		/* FMOD */
+			/* Handled by the interpreter: the quotient byte must be computed */
+			FAIL(1);
+			return;
 			dont_care_fflags();
 			src=get_fp_value (opcode, extra);
 			if (src < 0) {
@@ -1490,6 +1434,9 @@ void comp_fpp_opp (uae_u32 opcode, uae_u16 extra)
 			MAKE_FPSR (reg);
 			break;
 		case 0x24:		/* FSGLDIV */
+			/* Handled by the interpreter: the result must be rounded to single precision */
+			FAIL(1);
+			return;
 			dont_care_fflags();
 			src=get_fp_value (opcode, extra);
 			if (src < 0) {
@@ -1519,6 +1466,9 @@ void comp_fpp_opp (uae_u32 opcode, uae_u16 extra)
 			return;
 			break;
 		case 0x27:		/* FSGLMUL */
+			/* Handled by the interpreter: the operands and result must be rounded to single precision */
+			FAIL(1);
+			return;
 			dont_care_fflags();
 			src=get_fp_value (opcode, extra);
 			if (src < 0) {
@@ -1558,8 +1508,7 @@ void comp_fpp_opp (uae_u32 opcode, uae_u16 extra)
 				FAIL(1);  /* Illegal instruction */
 				return;
 			}
-			fmov_rr(FP_RESULT,reg);
-			fsub_rr(FP_RESULT,src); /* Right way? */
+			fcmp_result_rr(FP_RESULT,reg,src);
 			break;
 		case 0x3a:		/* FTST */
 			src=get_fp_value (opcode, extra);

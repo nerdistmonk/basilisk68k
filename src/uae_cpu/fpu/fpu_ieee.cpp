@@ -187,14 +187,6 @@ PRIVATE void FFPU dump_first_bytes([[maybe_unused]] uae_u8 * buffer, [[maybe_unu
 #endif
 }
 
-// Quotient Byte is loaded with the sign and least significant
-// seven bits of the quotient.
-PRIVATE inline void FFPU make_quotient(fpu_register const & quotient, uae_u32 sign)
-{
-	uae_u32 lsb = (uae_u32)fp_fabs(quotient) & 0x7f;
-	FPU fpsr.quotient = sign | (lsb << 16);
-}
-
 // to_single
 PRIVATE inline fpu_register FFPU make_single(uae_u32 value)
 {
@@ -270,6 +262,10 @@ PRIVATE inline uae_u32 FFPU extract_single(fpu_register const & src)
 // does the same through its FPSP. It also ignores the integer bit of Inf/NaN.
 // The x87 treats both encodings as invalid operands and turns them into NaN,
 // so convert them to the equivalent normalized x87 encoding on load.
+// A 68k exponent of 0 scales the mantissa by 2^-16446 but an x87 one by
+// 2^-16445, so a 68k denormal loses its lowest bit here. A tie rounds away
+// from zero, so the smallest 68k denormal does not become zero;
+// extract_extended undoes the shift on the way out.
 PRIVATE inline void FFPU normalize_extended_bits(uae_u32 & wrd1, uae_u32 & wrd2, uae_u32 & wrd3)
 {
 	uae_u32 exp = (wrd1 >> 16) & 0x7fff;
@@ -277,7 +273,17 @@ PRIVATE inline void FFPU normalize_extended_bits(uae_u32 & wrd1, uae_u32 & wrd2,
 		wrd2 |= 0x80000000;
 		return;
 	}
-	if (exp == 0 || (wrd2 & 0x80000000))
+	if (exp == 0) {
+		uae_u64 man = ((uae_u64)wrd2 << 32) | wrd3;
+		uae_u64 half = (man >> 1) + (man & 1);
+		// rounding up can carry into the integer bit: the smallest normal
+		if (half & UVAL64(0x8000000000000000))
+			wrd1 = (wrd1 & 0x8000ffff) | (1 << 16);
+		wrd2 = (uae_u32)(half >> 32);
+		wrd3 = (uae_u32)half;
+		return;
+	}
+	if (wrd2 & 0x80000000)
 		return;
 	uae_u64 man = ((uae_u64)wrd2 << 32) | wrd3;
 	if (man == 0)
@@ -390,11 +396,13 @@ PRIVATE inline void FFPU make_extended_no_normalize(
 			make_zero_positive(result);
 		return;
 	}
+#if !USE_LONG_DOUBLE
 	// is it NaN?
 	if ((wrd1 & 0x7fff0000) == 0x7fff0000 && wrd2 != 0 && wrd3 != 0) {
 		make_nan(result);
 		return;
 	}
+#endif
 #if USE_QUAD_DOUBLE
 	// is it inf?
 	if ((wrd1 & 0x7ffff000) == 0x7fff0000 && wrd2 == 0 && wrd3 == 0) {
@@ -412,6 +420,7 @@ PRIVATE inline void FFPU make_extended_no_normalize(
 	srp->ieee.mantissa2 = (wrd3 & 0xffff) << 16;
 	srp->ieee.mantissa3 = 0;
 #elif USE_LONG_DOUBLE
+	// NaNs pass through with their payload, as FMOVEM moves bits unchanged
 	normalize_extended_bits(wrd1, wrd2, wrd3);
 	fp_declare_init_shape(srp, result, extended);
 	srp->ieee.negative	= (wrd1 >> 31) & 1;
@@ -465,6 +474,11 @@ PRIVATE inline void FFPU extract_extended(fpu_register const & src,
 	*wrd2 = p[1];
 	*wrd1 = ( (uae_u32)*((uae_u16 *)&p[2]) ) << 16;
 #endif
+	// x87 denormal to 68k denormal (see normalize_extended_bits); exact
+	if ((*wrd1 & 0x7fff0000) == 0) {
+		*wrd2 = (*wrd2 << 1) | (*wrd3 >> 31);
+		*wrd3 <<= 1;
+	}
 #else
 	fp_declare_init_shape(srp, src, double);
 	fpu_debug(("extract_extended (%d,%d,%X,%X)\n",
@@ -1333,6 +1347,129 @@ void FFPU fpuop_restore(uae_u32 opcode)
 	}
 }
 
+// Number of operands of an arithmetic opmode that writes FPn (or sets the
+// condition codes, for FCMP and FTST): 1, 2, or 0 if it is not one
+PRIVATE inline int FFPU arithmetic_operands(uae_u32 op)
+{
+	switch (op) {
+	case 0x00: case 0x01: case 0x02: case 0x03: case 0x04: case 0x06:
+	case 0x08: case 0x09: case 0x0a: case 0x0c: case 0x0d: case 0x0e:
+	case 0x0f: case 0x10: case 0x11: case 0x12: case 0x14: case 0x15:
+	case 0x16: case 0x18: case 0x19: case 0x1a: case 0x1c: case 0x1d:
+	case 0x1e: case 0x1f: case 0x30: case 0x31: case 0x32: case 0x33:
+	case 0x34: case 0x35: case 0x36: case 0x37: case 0x3a:
+		return 1;
+	case 0x20: case 0x21: case 0x22: case 0x23: case 0x24: case 0x25:
+	case 0x26: case 0x27: case 0x28: case 0x38:
+		return 2;
+	case 0x40: case 0x41: case 0x44: case 0x45: case 0x58: case 0x5a:
+	case 0x5c: case 0x5e:
+		return FPU is_integral ? 1 : 0;
+	case 0x60: case 0x62: case 0x63: case 0x64: case 0x66: case 0x67:
+	case 0x68: case 0x6c:
+		return FPU is_integral ? 2 : 0;
+	}
+	return 0;
+}
+
+// Round x to a significand of the given number of bits in an FPCR rounding
+// mode, keeping the full exponent range
+PRIVATE inline fpu_register FFPU round_significand(fpu_register const & x, int bits, uae_u32 mode)
+{
+	if (x == 0 || isinf(x) || isnan(x))
+		return x;
+	int e = fp_ilogb(x);
+	fpu_register m = fp_scalbn(x, bits - 1 - e);
+	switch (mode) {
+	case FPCR_ROUND_ZERO: m = fp_round_to_zero(m); break;
+	case FPCR_ROUND_MINF: m = fp_round_to_minus_infinity(m); break;
+	case FPCR_ROUND_PINF: m = fp_round_to_plus_infinity(m); break;
+	default:              m = fp_round_to_nearest(m); break;
+	}
+	return fp_scalbn(m, e - (bits - 1));
+}
+
+// FMOD and FREM: dest becomes the remainder of dest / src with the quotient
+// rounded toward zero (FMOD) or to nearest (FREM), and the quotient byte gets
+// the low 7 bits of that quotient. NaN operands are handled by the caller.
+PRIVATE inline void FFPU fmod_frem(fpu_register & dest, fpu_register const & src, bool rem)
+{
+	uae_u32 sign = get_quotient_sign(dest, src);
+	uae_u32 q = 0;
+	if (isinf(dest) || src == 0) {
+		make_nan(dest);
+		sign = 0;
+	}
+	else if (!isinf(src) && dest != 0) {
+		fpu_register a = fp_fabs(src);
+		fpu_register mod = fp_fmod(dest, src);
+		// what is left over 128*|src| holds the low 7 quotient bits; when that
+		// would overflow, |dest| is already smaller. Every subtraction is exact.
+		fpu_register a128 = a * 128;
+		fpu_register t = isinf(a128) ? fp_fabs(dest) : fp_fabs(fp_fmod(dest, a128));
+		for (int bit = 6; bit >= 0; bit--) {
+			fpu_register step = fp_scalbn(a, bit);
+			if (t >= step) {
+				t -= step;
+				q |= 1 << bit;
+			}
+		}
+		if (rem) {
+			fpu_register r = fp_remainder(dest, src);
+			if (r != mod)
+				q = (q + 1) & 0x7f;
+			mod = r;
+		}
+		dest = mod;
+	}
+	FPU fpsr.quotient = sign | (q << 16);
+}
+
+// The MC68881/68882 constant ROM. The values are the exact 68k bit patterns;
+// rndoff adjusts the last bit of an inexact constant in each rounding mode
+// (RN, RZ, RM, RP), as measured on real hardware by WinUAE/fs-uae.
+struct fmovecr_entry {
+	uae_u32 wrd1, wrd2, wrd3;
+	uae_s8 rndoff[4];
+};
+
+static const fmovecr_entry fmovecr_table[22] = {
+	{ 0x40000000, 0xc90fdaa2, 0x2168c235, {0,-1,-1, 0} }, // 0x00 pi
+	{ 0x3ffd0000, 0x9a209a84, 0xfbcff798, {0, 0, 0, 1} }, // 0x0b log10(2)
+	{ 0x40000000, 0xadf85458, 0xa2bb4a9a, {0, 0, 0, 1} }, // 0x0c e
+	{ 0x3fff0000, 0xb8aa3b29, 0x5c17f0bc, {0,-1,-1, 0} }, // 0x0d log2(e)
+	{ 0x3ffd0000, 0xde5bd8a9, 0x37287195, {0, 0, 0, 0} }, // 0x0e log10(e)
+	{ 0x00000000, 0x00000000, 0x00000000, {0, 0, 0, 0} }, // 0x0f 0.0
+	{ 0x3ffe0000, 0xb17217f7, 0xd1cf79ac, {0,-1,-1, 0} }, // 0x30 ln(2)
+	{ 0x40000000, 0x935d8ddd, 0xaaa8ac17, {0,-1,-1, 0} }, // 0x31 ln(10)
+	{ 0x3fff0000, 0x80000000, 0x00000000, {0, 0, 0, 0} }, // 0x32 1e0
+	{ 0x40020000, 0xa0000000, 0x00000000, {0, 0, 0, 0} }, // 0x33 1e1
+	{ 0x40050000, 0xc8000000, 0x00000000, {0, 0, 0, 0} }, // 0x34 1e2
+	{ 0x400c0000, 0x9c400000, 0x00000000, {0, 0, 0, 0} }, // 0x35 1e4
+	{ 0x40190000, 0xbebc2000, 0x00000000, {0, 0, 0, 0} }, // 0x36 1e8
+	{ 0x40340000, 0x8e1bc9bf, 0x04000000, {0, 0, 0, 0} }, // 0x37 1e16
+	{ 0x40690000, 0x9dc5ada8, 0x2b70b59e, {0,-1,-1, 0} }, // 0x38 1e32
+	{ 0x40d30000, 0xc2781f49, 0xffcfa6d5, {0, 0, 0, 1} }, // 0x39 1e64
+	{ 0x41a80000, 0x93ba47c9, 0x80e98ce0, {0,-1,-1, 0} }, // 0x3a 1e128
+	{ 0x43510000, 0xaa7eebfb, 0x9df9de8e, {0,-1,-1, 0} }, // 0x3b 1e256
+	{ 0x46a30000, 0xe319a0ae, 0xa60e91c7, {0,-1,-1, 0} }, // 0x3c 1e512
+	{ 0x4d480000, 0xc9767586, 0x81750c17, {0, 0, 0, 1} }, // 0x3d 1e1024
+	{ 0x5a920000, 0x9e8b3b5d, 0xc53d5de5, {0,-1,-1, 0} }, // 0x3e 1e2048
+	{ 0x75250000, 0xc4605202, 0x8a20979b, {0,-1,-1, 0} }  // 0x3f 1e4096
+};
+
+// Index into fmovecr_table of a ROM offset, or -1 if there is no constant
+PRIVATE inline int fmovecr_index(uae_u32 offset)
+{
+	if (offset == 0x00)
+		return 0;
+	if (offset >= 0x0b && offset <= 0x0f)
+		return offset - 0x0b + 1;
+	if (offset >= 0x30 && offset <= 0x3f)
+		return offset - 0x30 + 6;
+	return -1;
+}
+
 void FFPU fpuop_arithmetic(uae_u32 opcode, uae_u32 extra)
 {
 	int reg;
@@ -1666,109 +1803,27 @@ void FFPU fpuop_arithmetic(uae_u32 opcode, uae_u32 extra)
 		reg = (extra >> 7) & 7;
 		if ((extra & 0xfc00) == 0x5c00) {
 			fpu_debug(("FMOVECR memory->FPP\n"));
-			switch (extra & 0x7f) {
-			case 0x00:
-				// FPU registers[reg] = 4.0 * atan(1.0);
-				FPU registers[reg] = 3.1415926535897932384626433832795;
-				fpu_debug(("FP const: Pi\n"));
-				break;
-			case 0x0b:
-				// FPU registers[reg] = log10 (2.0);
-				FPU registers[reg] = 0.30102999566398119521373889472449;
-				fpu_debug(("FP const: Log 10 (2)\n"));
-				break;
-			case 0x0c:
-				// FPU registers[reg] = exp (1.0);
-				FPU registers[reg] = 2.7182818284590452353602874713527;
-				fpu_debug(("FP const: e\n"));
-				break;
-			case 0x0d:
-				// FPU registers[reg] = log (exp (1.0)) / log (2.0);
-				FPU registers[reg] = 1.4426950408889634073599246810019;
-				fpu_debug(("FP const: Log 2 (e)\n"));
-				break;
-			case 0x0e:
-				// FPU registers[reg] = log (exp (1.0)) / log (10.0);
-				FPU registers[reg] = 0.43429448190325182765112891891661;
-				fpu_debug(("FP const: Log 10 (e)\n"));
-				break;
-			case 0x0f:
-				FPU registers[reg] = 0.0;
-				fpu_debug(("FP const: zero\n"));
-				break;
-			case 0x30:
-				// FPU registers[reg] = log (2.0);
-				FPU registers[reg] = 0.69314718055994530941723212145818;
-				fpu_debug(("FP const: ln(2)\n"));
-				break;
-			case 0x31:
-				// FPU registers[reg] = log (10.0);
-				FPU registers[reg] = 2.3025850929940456840179914546844;
-				fpu_debug(("FP const: ln(10)\n"));
-				break;
-			case 0x32:
-				// ??
-				FPU registers[reg] = 1.0e0;
-				fpu_debug(("FP const: 1.0e0\n"));
-				break;
-			case 0x33:
-				FPU registers[reg] = 1.0e1;
-				fpu_debug(("FP const: 1.0e1\n"));
-				break;
-			case 0x34:
-				FPU registers[reg] = 1.0e2;
-				fpu_debug(("FP const: 1.0e2\n"));
-				break;
-			case 0x35:
-				FPU registers[reg] = 1.0e4;
-				fpu_debug(("FP const: 1.0e4\n"));
-				break;
-			case 0x36:
-				FPU registers[reg] = 1.0e8;
-				fpu_debug(("FP const: 1.0e8\n"));
-				break;
-			case 0x37:
-				FPU registers[reg] = 1.0e16;
-				fpu_debug(("FP const: 1.0e16\n"));
-				break;
-			case 0x38:
-				FPU registers[reg] = 1.0e32;
-				fpu_debug(("FP const: 1.0e32\n"));
-				break;
-			case 0x39:
-				FPU registers[reg] = 1.0e64;
-				fpu_debug(("FP const: 1.0e64\n"));
-				break;
-			case 0x3a:
-				FPU registers[reg] = 1.0e128;
-				fpu_debug(("FP const: 1.0e128\n"));
-				break;
-			case 0x3b:
-				FPU registers[reg] = 1.0e256;
-				fpu_debug(("FP const: 1.0e256\n"));
-				break;
-#if USE_LONG_DOUBLE || USE_QUAD_DOUBLE
-			case 0x3c:
-				FPU registers[reg] = 1.0e512L;
-				fpu_debug(("FP const: 1.0e512\n"));
-				break;
-			case 0x3d:
-				FPU registers[reg] = 1.0e1024L;
-				fpu_debug(("FP const: 1.0e1024\n"));
-				break;
-			case 0x3e:
-				FPU registers[reg] = 1.0e2048L;
-				fpu_debug(("FP const: 1.0e2048\n"));
-				break;
-			case 0x3f:
-				FPU registers[reg] = 1.0e4096L;
-				fpu_debug(("FP const: 1.0e4096\n"));
-#endif
-				break;
-			default:
+			int i = fmovecr_index(extra & 0x7f);
+			if (i < 0) {
 				m68k_setpc (m68k_getpc () - 4);
 				op_illg (opcode);
-				break;
+			}
+			else {
+				const fmovecr_entry & c = fmovecr_table[i];
+				uae_u32 mode = get_rounding_mode();
+				// the adjustment never carries out of the last word
+				FPU registers[reg] = make_extended(c.wrd1, c.wrd2, c.wrd3 + (uae_u32)(uae_s32)c.rndoff[mode >> 4]);
+				switch (get_rounding_precision()) {
+				case FPCR_PRECISION_EXTENDED:
+					break;
+				case FPCR_PRECISION_SINGLE:
+					FPU registers[reg] = round_significand(FPU registers[reg], 24, mode);
+					break;
+				default:
+					FPU registers[reg] = round_significand(FPU registers[reg], 53, mode);
+					break;
+				}
+				fpu_debug(("FP const %02X\n", extra & 0x7f));
 			}
 			// these *do* affect the status reg
 			make_fpsr(FPU registers[reg]);
@@ -1783,6 +1838,30 @@ void FFPU fpuop_arithmetic(uae_u32 opcode, uae_u32 extra)
 			return;
 		}
 		fpu_debug(("returned from get_fp_value m68k_getpc()=%X\n",m68k_getpc()));
+
+		// A NaN operand is the result, made quiet: the destination's if both
+		// are NaNs. Every opmode passes it through unchanged otherwise.
+		{
+			uae_u32 op = extra & 0x7f;
+			int operands = arithmetic_operands(op);
+			bool dest_nan = operands == 2 && isnan(FPU registers[reg]);
+			if (dest_nan || (operands && isnan(src))) {
+				fpu_register nan = dest_nan ? FPU registers[reg] : src;
+				make_nan_quiet(nan);
+				if (op == 0x38 || op == 0x3a)
+					set_fpsr(0);
+				else {
+					if ((op & 0x78) == 0x30)
+						FPU registers[extra & 7] = nan;
+					FPU registers[reg] = nan;
+					if (op == 0x21 || op == 0x25)
+						FPU fpsr.quotient = 0;
+				}
+				make_fpsr(nan);
+				dump_registers( "END  ");
+				return;
+			}
+		}
 		
 		if (FPU is_integral) {
 			// 68040-specific operations
@@ -1897,9 +1976,7 @@ void FFPU fpuop_arithmetic(uae_u32 opcode, uae_u32 extra)
 				// Continue decode-execute 6888x instructions below
 				goto process_6888x_instructions;
 			}
-			fpu_debug(("END m68k_getpc()=%X\n",m68k_getpc()));
-			dump_registers( "END  ");
-			return;
+			goto arithmetic_done;
 		}
 
 	process_6888x_instructions:		
@@ -2031,22 +2108,24 @@ void FFPU fpuop_arithmetic(uae_u32 opcode, uae_u32 extra)
 			if( isinf(src) ) {
 				make_nan( FPU registers[reg] );
 			}
+			else if( src == 0 ) {
+				FPU registers[reg] = src;
+			}
 			else {
-				FPU registers[reg] = fast_fgetexp( src );
+				FPU registers[reg] = fp_logb( src );
 			}
 			make_fpsr(FPU registers[reg]);
 			break;
 		case 0x1f:		/* FGETMAN */
 			fpu_debug(("FGETMAN %.04f\n",(double)src));
-			if( src == 0 ) {
-				FPU registers[reg] = 0;
-			}
-			else if( isinf(src) ) {
+			if( isinf(src) ) {
 				make_nan( FPU registers[reg] );
 			}
-			else {
+			else if( src == 0 ) {
 				FPU registers[reg] = src;
-				fast_remove_exponent( FPU registers[reg] );
+			}
+			else {
+				FPU registers[reg] = fp_scalbn( src, -fp_ilogb(src) );
 			}
 			make_fpsr(FPU registers[reg]);
 			break;
@@ -2057,14 +2136,8 @@ void FFPU fpuop_arithmetic(uae_u32 opcode, uae_u32 extra)
 			break;
 		case 0x21:		/* FMOD */
 			fpu_debug(("FMOD %.04f\n",(double)src));
-			// FPU registers[reg] = FPU registers[reg] - (fpu_register) ((int) (FPU registers[reg] / src)) * src;
-			{
-				fpu_register quot = fp_round_to_zero(FPU registers[reg] / src);
-				uae_u32 sign = get_quotient_sign(FPU registers[reg],src);
-				FPU registers[reg] = FPU registers[reg] - quot * src;
-				make_fpsr(FPU registers[reg]);
-				make_quotient(quot, sign);
-			}
+			fmod_frem(FPU registers[reg], src, false);
+			make_fpsr(FPU registers[reg]);
 			break;
 		case 0x23:		/* FMUL */
 			fpu_debug(("FMUL %.04f\n",(double)src));
@@ -2100,55 +2173,39 @@ void FFPU fpuop_arithmetic(uae_u32 opcode, uae_u32 extra)
 			break;
 		case 0x24:		/* FSGLDIV */
 			fpu_debug(("FSGLDIV %.04f\n",(double)src));
-			FPU registers[reg] = (float)(FPU registers[reg] / src);
+			// single-precision significand, extended exponent range
+			FPU registers[reg] = round_significand(FPU registers[reg] / src, 24, FPCR_ROUND_NEAR);
 			make_fpsr(FPU registers[reg]);
 			break;
 		case 0x25:		/* FREM */
 			fpu_debug(("FREM %.04f\n",(double)src));
-			// FPU registers[reg] = FPU registers[reg] - (double) ((int) (FPU registers[reg] / src + 0.5)) * src;
-			{
-				fpu_register quot = fp_round_to_nearest(FPU registers[reg] / src);
-				uae_u32 sign = get_quotient_sign(FPU registers[reg],src);
-				FPU registers[reg] = FPU registers[reg] - quot * src;
-				make_fpsr(FPU registers[reg]);
-				make_quotient(quot,sign);
-			}
+			fmod_frem(FPU registers[reg], src, true);
+			make_fpsr(FPU registers[reg]);
 			break;
 
 		case 0x26:		/* FSCALE */
 			fpu_debug(("FSCALE %.04f\n",(double)src));
 			// TODO: overflow flags
-			get_dest_flags(FPU registers[reg]);
-			get_source_flags(src);
-			if (fl_source.in_range && fl_dest.in_range) {
-				// When the absolute value of the source operand is >= 2^14,
-				// an overflow or underflow always results.
-				// Here (int) cast is okay.
-				int scale_factor = (int)fp_round_to_zero(src);
-#if USE_LONG_DOUBLE || USE_QUAD_DOUBLE
-				fp_declare_init_shape(sxp, FPU registers[reg], extended);
-				sxp->ieee.exponent += scale_factor;
-#else
-				fp_declare_init_shape(sxp, FPU registers[reg], double);
-				uae_u32 exp = sxp->ieee.exponent + scale_factor;
-				if (exp < FP_EXTENDED_EXP_BIAS - FP_DOUBLE_EXP_BIAS)
-					exp = 0;
-				else if (exp > FP_EXTENDED_EXP_BIAS + FP_DOUBLE_EXP_BIAS)
-					exp = FP_DOUBLE_EXP_MAX;
-				else
-					exp += FP_DOUBLE_EXP_BIAS - FP_EXTENDED_EXP_BIAS;
-				sxp->ieee.exponent = exp;
-#endif
-			}
-			else if (fl_source.infinity) {
+			if (isinf(src)) {
 				// Returns NaN for any Infinity source
 				make_nan( FPU registers[reg] );
+			}
+			else if (FPU registers[reg] != 0 && !isinf(FPU registers[reg])) {
+				// the integer part of the source; beyond +/-2^15 the result
+				// overflows or underflows anyway
+				fpu_register n = fp_round_to_zero(src);
+				int scale_factor = n > 32768 ? 32768 : n < -32768 ? -32768 : (int)n;
+				FPU registers[reg] = fp_scalbn(FPU registers[reg], scale_factor);
 			}
 			make_fpsr(FPU registers[reg]);
 			break;
 		case 0x27:		/* FSGLMUL */
 			fpu_debug(("FSGLMUL %.04f\n",(double)src));
-			FPU registers[reg] = (float)(FPU registers[reg] * src);
+			// the product of the operands' top 24 significand bits is exact,
+			// then rounded to 24 bits keeping the extended exponent range
+			FPU registers[reg] = round_significand(
+				round_significand(FPU registers[reg], 24, FPCR_ROUND_ZERO) *
+				round_significand(src, 24, FPCR_ROUND_ZERO), 24, FPCR_ROUND_NEAR);
 			make_fpsr(FPU registers[reg]);
 			break;
 		case 0x28:		/* FSUB */
@@ -2179,7 +2236,11 @@ void FFPU fpuop_arithmetic(uae_u32 opcode, uae_u32 extra)
 		case 0x38:		/* FCMP */
 			fpu_debug(("FCMP %.04f\n",(double)src));
 			set_fpsr(0);
-			make_fpsr(FPU registers[reg] - src);
+			// equal infinities compare equal; their difference would be a NaN
+			if (isinf(FPU registers[reg]) && isinf(src) && !isneg(FPU registers[reg]) == !isneg(src))
+				make_fpsr(isneg(src) ? -0.0 : 0.0);
+			else
+				make_fpsr(FPU registers[reg] - src);
 			break;
 		case 0x3a:		/* FTST */
 			fpu_debug(("FTST %.04f\n",(double)src));
@@ -2190,7 +2251,20 @@ void FFPU fpuop_arithmetic(uae_u32 opcode, uae_u32 extra)
 			fpu_debug(("ILLEGAL F OP %X\n",opcode));
 			m68k_setpc (m68k_getpc () - 4);
 			op_illg (opcode);
-			break;
+			dump_registers( "END  ");
+			return;
+		}
+
+	arithmetic_done:
+		// a NaN made from non-NaN operands (0/0, inf-inf, ...) is the 68k
+		// default NaN, not the host's
+		if ((extra & 0x7f) != 0x38 && (extra & 0x7f) != 0x3a) {
+			if (isnan(FPU registers[reg])) {
+				make_nan(FPU registers[reg]);
+				make_fpsr(FPU registers[reg]);
+			}
+			if ((extra & 0x78) == 0x30 && isnan(FPU registers[extra & 7]))
+				make_nan(FPU registers[extra & 7]);
 		}
 		fpu_debug(("END m68k_getpc()=%X\n",m68k_getpc()));
 		dump_registers( "END  ");

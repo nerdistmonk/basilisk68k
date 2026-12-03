@@ -55,31 +55,21 @@ PRIVATE inline void FFPU get_dest_flags(fpu_register const & r);
 PRIVATE inline void FFPU get_source_flags(fpu_register const & r);
 
 PRIVATE inline void FFPU make_nan(fpu_register & r);
+PRIVATE inline void FFPU make_nan_quiet(fpu_register & r);
 PRIVATE inline void FFPU make_zero_positive(fpu_register & r);
 PRIVATE inline void FFPU make_zero_negative(fpu_register & r);
 PRIVATE inline void FFPU make_inf_positive(fpu_register & r);
 PRIVATE inline void FFPU make_inf_negative(fpu_register & r);
-
-PRIVATE inline fpu_register FFPU fast_fgetexp(fpu_register const & r);
 
 // May be optimized for particular processors
 #ifndef FPU_USE_NATIVE_FLAGS
 PRIVATE inline void FFPU make_fpsr(fpu_register const & r);
 #endif
 
-// Normalize to range 1..2
-PRIVATE inline void FFPU fast_remove_exponent(fpu_register & r);
-
 // The sign of the quotient is the exclusive-OR of the sign bits
 // of the source and destination operands.
 PRIVATE inline uae_u32 FFPU get_quotient_sign(
 	fpu_register const & ra, fpu_register const & rb
-);
-
-// Quotient Byte is loaded with the sign and least significant
-// seven bits of the quotient.
-PRIVATE inline void FFPU make_quotient(
-	fpu_register const & quotient, uae_u32 sign
 );
 
 // to_single

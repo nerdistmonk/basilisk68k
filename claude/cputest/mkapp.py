@@ -2,9 +2,10 @@ import struct, sys
 code = open(sys.argv[1], 'rb').read()
 name = sys.argv[2].encode('mac_roman')
 out = sys.argv[3]
+below = int(sys.argv[4]) if len(sys.argv) > 4 else 1024  # A5 world size below A5
 
 # CODE 0: above A5, below A5, jump table size, jump table offset, one entry
-code0 = struct.pack('>IIII', 32 + 8, 1024, 8, 32) + struct.pack('>HHHH', 0, 0x3F3C, 1, 0xA9F0)
+code0 = struct.pack('>IIII', 32 + 8, below, 8, 32) + struct.pack('>HHHH', 0, 0x3F3C, 1, 0xA9F0)
 # CODE 1: first jump table entry offset, entry count, code
 code1 = struct.pack('>HH', 0, 1) + code
 res = [(b'CODE', 0, code0), (b'CODE', 1, code1)]
