@@ -27,7 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
-- `PENDING`: the JIT rounds FADD, FSUB, FMUL, FDIV and FSQRT once at FPCR single or double precision, so denormal results match fs-uae; `fputest5` has 62 checks.
+- `e0c05946`: the JIT rounds FADD, FSUB, FMUL, FDIV and FSQRT once at FPCR single or double precision, so denormal results match fs-uae; `fputest5` has 62 checks.
 - `b5dd867a`: the FPU honours the FPCR rounding precision and mode in every op (interpreter and JIT); the JIT leaves the 68040 FSxxx/FDxxx ops to the interpreter.
 - `c33e9687`: the interpreter FPU sets the FPSR exception status and accrued flags; fputest4 has 97 checks.
 - `e9a2ad1d`: FMOVE to integer saturates, FINT keeps -0, and the basic FPU ops honour the FPCR rounding precision and mode.
@@ -733,7 +733,7 @@ The user chose "Do it the right way" for the rounding gaps found by `fputest5` (
   - 0 warnings with Release (JIT on), JIT off, and VOSF + standalone GUI + BIN/CUE (no build type and Release). The `-m32 -mno-sse` check was not rerun: the sandbox has no 32-bit headers, and the non-SSE code it covers is unchanged.
   - Harness flake, not from this change: in 3 of about 25 JIT runs the emulator segfaulted before reading the ROM (twice) or reached the desktop without starting the test app (once). The early segfault happened once before this work too (`fputest2`, JIT on). A rerun passes.
 
-### JIT FPU: one rounding for single and double denormals (`PENDING`)
+### JIT FPU: one rounding for single and double denormals (`e0c05946`)
 
 `b5dd867a` left a JIT residual in `unimplemented.md`: at FPCR single or double precision, a denormal result could be rounded twice. The user asked why it was filed as unimplemented, and approved confirming it in the guest and fixing it.
 
