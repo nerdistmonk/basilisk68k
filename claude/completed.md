@@ -27,7 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
-- `HASH`: the `-DENABLE_VOSF=ON` build is warning-free again.
+- `e85036a6`: the `-DENABLE_VOSF=ON` build is warning-free again.
 - `ef57a53b`: palette changes are applied at the Mac VBL, in the same frame as the pixels drawn for them.
 - `06a9a926`: the screen is updated at the Mac VBL, so frames are no longer repeated, skipped or mixed when the redraw thread's clock drifts past the Mac's.
 - `894544c7`: the standalone `basilisk68kGUI` honours `--config` and passes it to `basilisk68k`; the slot ROM vendor and part number are "R.Shaklfrd-Claude" and "basilisk68k".
@@ -520,7 +520,7 @@ Found while fixing `06a9a926`; fixed at the user's request.
 - **Fix.** Without VOSF, `update_display_at_vbl` calls `handle_palette_changes` before the changed-block check, inside the same `frameskip` gate, so colours and pixels go out together. The redraw thread still applies the palette when VOSF is in use. Gamma is a no-op under SDL3, so it is not involved.
 - **Verified:** release build, 0 warnings. VOSF build: only its two known warnings. Probe build of this change, same test: 0 of 1797 and 0 of 1796 VBLs wrong, with the palette applied once per tick (3600 times). The end screenshot differs from the baseline run only in the menu-bar clock. Special > Shut Down exits on both runs. Lower depths use the same palette path; not run separately.
 
-### VOSF build warnings (`HASH`)
+### VOSF build warnings (`e85036a6`)
 
 The user pointed out that the code is meant to be warning-free. The `-DENABLE_VOSF=ON` build had 2 warnings since its re-run on 2026-12-03, which I recorded as "known" instead of fixing.
 
