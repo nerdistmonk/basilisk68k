@@ -27,7 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
-- `HASH`: 2.0 audit policy fixes: extfs refuses `.` and `..`, extfs refuses over-long host paths, disk images do not grow on write, `SysGetFileSize(NULL)` is 0, dead `TM_QUEUE` code removed, the shared folder's own Finder info is kept inside it.
+- `e50d7c01`: 2.0 audit policy fixes: extfs refuses `.` and `..`, extfs refuses over-long host paths, disk images do not grow on write, `SysGetFileSize(NULL)` is 0, dead `TM_QUEUE` code removed, the shared folder's own Finder info is kept inside it.
 - `dc3eed1c`: 2.0 audit fixes: CD-ROM TOC over 99 tracks, SCSI buffer size wrap, standalone GUI path length, R15 in the instruction skipper.
 - `b0da99f4`: CPU speed limit presets calibrated against MacBench 2.0 Processor scores of real Macs, one rate per speed.
 - `7a523241`: model menu reads "Mac IICI (System 7.0+)" and "Quadra 650 (System 7.1+)"; readme names the Quadra 650.
@@ -441,7 +441,7 @@ Four suspects from the bug sweep, each confirmed with ASan/UBSan or a crash befo
 - **R15 in the instruction skipper (`ix86_skip_instruction`, `src/CrossPlatform/sigsegv.cpp`):** the bound check had a stray `- 1`, so a faulting load into R15 crashed while the same load into R14 was skipped. Both are skipped now. This only matters with `ignoresegv` on; ROM-write faults are stores and never reached the check.
 - **Verified:** ASan/UBSan build and release build, 0 warnings. No guest boot; none of these paths run in a normal boot without a real CD drive, SCSI device, the standalone GUI or `ignoresegv`.
 
-### Audit policy items from the 2.0 bug sweep (`HASH`)
+### Audit policy items from the 2.0 bug sweep (`e50d7c01`)
 
 Five of the six policy items, fixed on the user's word. The sixth (guest pointers passed to drivers are not range-checked against Mac RAM) is left as it is by the user's choice. Each was confirmed before the fix: the extfs one in a booted guest, the others with harnesses in the ASan/UBSan build. The `TM_QUEUE` code is dead at compile time, so it had nothing to confirm.
 
