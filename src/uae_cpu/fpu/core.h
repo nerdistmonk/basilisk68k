@@ -154,8 +154,7 @@ struct fpu_t {
 	/* --- Extra FPE-dependant defines                                    --- */
 	/* ---------------------------------------------------------------------- */
 	
-	#if			(defined(FPU_UAE) && defined(USE_X87_ASSEMBLY)) \
-			||	(defined(FPU_IEEE) && defined(USE_X87_ASSEMBLY))
+	#if defined(FPU_IEEE) && defined(USE_X87_ASSEMBLY)
 	
 	#define		CW_RESET				0x0040	// initial CW value after RESET
 	#define		CW_FINIT				0x037F	// initial CW value after FINIT

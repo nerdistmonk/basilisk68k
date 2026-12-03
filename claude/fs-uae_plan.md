@@ -4,7 +4,7 @@ Status: full replacement declined by the user (2026-12-03). The core is improved
 
 ## Why
 
-Our `src/uae_cpu` is the old UAE 0.8-era core (`src/uae_cpu/newcpu.cpp` header; `fpu/fpu_uae.h` calls it "the old UAE FPU core"). It has no 68060 support and no MMU translation. Its FPU uses host floating point, not SoftFloat, so results can differ from real hardware.
+Our `src/uae_cpu` is the old UAE 0.8-era core (`src/uae_cpu/newcpu.cpp` header). It has no 68060 support and no MMU translation. Its FPU uses host floating point, not SoftFloat, so results can differ from real hardware.
 
 fs-uae (`nerdistmonk/fs-uae`, a fork of FrodeSolheim/fs-uae) has:
 - CPU models 68000 through 68060 (`cpuemu_0` through `cpuemu_50`, 15 files).

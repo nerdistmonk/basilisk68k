@@ -85,10 +85,10 @@ static inline void FFPU set_fpcr(uae_u32 new_fpcr)
 }
 
 /* -------------------------------------------------------------------------- */
-/* --- Specific to original UAE or new IEEE-based FPU core                --- */
+/* --- Specific to the IEEE-based FPU core                                --- */
 /* -------------------------------------------------------------------------- */
 
-#if defined(FPU_UAE) || defined(FPU_IEEE)
+#if defined(FPU_IEEE)
 
 /* Retrieve a floating-point register value and convert it to double precision */
 static inline double FFPU fpu_get_register(int r)

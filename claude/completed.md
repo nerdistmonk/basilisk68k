@@ -612,6 +612,14 @@ Both found while testing the infinity store fix; the user asked me to fix them.
 - **VOSF colour fix.** The swap is skipped when VOSF is in use.
 - **Confirmed and verified.** Two new checks in the looped signed-zero test app: FMOVEM.X `(An)` and `-(An)` stores of -0 over `deadbeef`. The baseline (HEAD `ab8fe194`) failed three padding checks on the Quadra 650 with the JIT on (FMOVE.X +0 gave `0000beef`, both FMOVEM stores `8000beef`). With the fix, the app passes every check on the IIci and on the Quadra 650 with the JIT on and off (UBSan `shift-exponent` build), and on the VOSF build on the Quadra 650 with the JIT on; the packed decimal app passes 72 of 72. No UBSan reports. The VOSF build in millions now shows a white menu bar and the grey desktop, and its screen matches the non-VOSF build pixel for pixel except the clock. Before the fix the menu bar was yellow (`255,255,0`). Special > Shut Down exits on every run. 0 warnings with VOSF + standalone GUI + BIN/CUE (no build type and Release), JIT off, and `FPE=uae` with JIT off.
 
+### Old UAE FPU core removal (`HASH`)
+
+The user chose to remove it.
+
+- **Why.** `fpu_uae.cpp` was used only when built with `FPE=uae` and the JIT off; the default and the JIT always used the IEEE core. It had none of this session's FPU fixes: it failed 28 packed decimal checks and lacked the signed zero and infinity fixes.
+- **Removed.** `src/uae_cpu/fpu/fpu_uae.cpp` and `fpu_uae.h`; the `FPE` CMake option; the `FPU_UAE` branches in `core.h`, `flags.h`, `impl.h` and `types.h`; and the flag code only the old core used: the x86 native flags (`flags.cpp`, deleted, and its block in `flags.h`) and the generic flags. The IEEE core always uses lazy flags, as before. The float format probe still stops on non-IEEE hosts. A leftover `-DFPE=...` now only gets CMake's "Manually-specified variables were not used" warning. Also corrected the `fpu_ieee.h` header comments, which named `fpu_uae.h` and `fpu_uae.cpp`.
+- **Verified.** Built the JIT on and JIT off configurations before and after: `config.h` is identical, and all 129 (JIT on) and 106 (JIT off) object files disassemble identically. The signed-zero app passes every check (38 of 38) on the IIci and on the Quadra 650 with the JIT on and off, and the packed decimal app passes 72 of 72 on the IIci and on the Quadra 650 with the JIT on. Special > Shut Down exits on every run. 0 warnings with JIT on, JIT off, and VOSF + standalone GUI + BIN/CUE (no build type and Release).
+
 ## Verification log (completed work)
 
 "Runtime" means run under Xvfb as `macemutest`. "Build" means compile-only.

@@ -35,40 +35,10 @@
 #undef USE_QUAD_DOUBLE
 
 /* -------------------------------------------------------------------------- */
-/* --- Original UAE fpu core                                              --- */
-/* -------------------------------------------------------------------------- */
-
-#if defined(FPU_UAE)
-
-/* 4-byte floats */
-#if SIZEOF_FLOAT == 4
-typedef float uae_f32;
-#elif SIZEOF_DOUBLE == 4
-typedef double uae_f32;
-#else
-#error "No 4 byte float type, you lose."
-#endif
-
-/* 8-byte floats */
-#if SIZEOF_DOUBLE == 8
-typedef double uae_f64;
-#elif SIZEOF_LONG_DOUBLE == 8
-typedef long double uae_f64;
-#else
-#error "No 8 byte float type, you lose."
-#endif
-
-/* Original UAE FPU registers are only 8 bytes long */
-typedef uae_f64		fpu_register;
-typedef fpu_register	fpu_extended;
-typedef uae_f64		fpu_double;
-typedef uae_f32		fpu_single;
-
-/* -------------------------------------------------------------------------- */
 /* --- C99 implementation                                                 --- */
 /* -------------------------------------------------------------------------- */
 
-#elif defined(FPU_IEEE)
+#if defined(FPU_IEEE)
 
 #if HOST_FLOAT_FORMAT != IEEE_FLOAT_FORMAT
 #error "No IEEE float format, you lose."

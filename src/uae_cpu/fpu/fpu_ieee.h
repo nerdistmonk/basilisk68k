@@ -1,5 +1,5 @@
 /*
- *  fpu/fpu_uae.h - Extra Definitions for the old UAE FPU core
+ *  fpu/fpu_ieee.h - Extra Definitions for the IEEE FPU core
  *
  *  Basilisk II (C) 1997-2008 Christian Bauer
  *
@@ -28,7 +28,7 @@
 #ifndef FPU_IEEE_H
 #define FPU_IEEE_H
 
-/* NOTE: this file shall be included from fpu/fpu_uae.cpp */
+/* NOTE: this file shall be included from fpu/fpu_ieee.cpp */
 #undef	PUBLIC
 #define PUBLIC	extern
 

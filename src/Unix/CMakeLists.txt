@@ -1,7 +1,7 @@
 # basilisk68k (68k Macintosh emulator) build for Linux with GCC and SDL3.
 #
 # Replaces configure.ac and Makefile.in. It keeps the autotools options
-# (ENABLE_*, WITH_*, FPE, ADDRESSING), the same runtime probes and the same
+# (ENABLE_*, WITH_*, ADDRESSING), the same runtime probes and the same
 # config.h macros. Build with:
 #   cmake -S src/Unix -B build && cmake --build build -j
 # Set PKG_CONFIG_PATH if SDL3 is not in the default pkg-config path.
@@ -30,13 +30,8 @@ option(ENABLE_VOSF "Enable video on SEGV signals" OFF)
 option(ENABLE_JIT_COMPILER "Enable the JIT compiler" ON)
 option(WITH_BINCUE "Allow CD-ROM images in bin/cue mode" OFF)
 option(ENABLE_WERROR "Treat compiler warnings in the project's own code as errors" OFF)
-set(FPE "auto" CACHE STRING "FPU emulation core: auto, ieee or uae")
 set(ADDRESSING "fastest" CACHE STRING "Addressing mode: fastest, real, direct or banks")
-set_property(CACHE FPE PROPERTY STRINGS auto ieee uae)
 set_property(CACHE ADDRESSING PROPERTY STRINGS fastest real direct banks)
-if(NOT FPE MATCHES "^(auto|ieee|uae)$")
-  message(FATAL_ERROR "FPE must be auto, ieee or uae (got '${FPE}').")
-endif()
 if(NOT ADDRESSING MATCHES "^(fastest|real|direct|banks)$")
   message(FATAL_ERROR "ADDRESSING must be fastest, real, direct or banks (got '${ADDRESSING}').")
 endif()
@@ -303,12 +298,9 @@ set(HAVE_SLIRP ${CAN_SLIRP})
 
 # Float format (IEEE 754 little-endian or big-endian). The probe exits 2 for any other format.
 bii_run_probe(BII_PROBE_FLOAT_FORMAT float_format.c)
-if(BII_PROBE_FLOAT_FORMAT STREQUAL "0")
-  set(FLOAT_IS_IEEE ON)
-elseif(BII_PROBE_FLOAT_FORMAT STREQUAL "1")
-  set(FLOAT_IS_IEEE ON)
+if(BII_PROBE_FLOAT_FORMAT STREQUAL "1")
   set(FLOAT_BIG_ENDIAN ON)
-else()
+elseif(NOT BII_PROBE_FLOAT_FORMAT STREQUAL "0")
   message(FATAL_ERROR "Only IEEE 754 floating point hosts are supported.")
 endif()
 if(FLOAT_BIG_ENDIAN AND NOT WORDS_BIGENDIAN)
@@ -358,47 +350,16 @@ if(WANT_JIT AND NOT CAN_JIT)
   set(WANT_JIT OFF)
 endif()
 
-# FPU core (the JIT supports only the IEEE core).
-if(FPE STREQUAL "auto")
-  set(fpe_order ieee uae)
-else()
-  set(fpe_order ${FPE})
-endif()
-if(WANT_JIT)
-  if(NOT FPE MATCHES "^(auto|ieee)$")
-    message(WARNING "Forcing use of the IEEE FPU core, as the JIT compiler supports only this one.")
-  endif()
-  set(fpe_order ieee)
-endif()
-
-set(FPE_CORE "")
-foreach(core IN LISTS fpe_order)
-  if(core STREQUAL "ieee" AND FLOAT_IS_IEEE)
-    set(FPE_CORE "ieee")
-    break()
-  elseif(core STREQUAL "uae")
-    set(FPE_CORE "uae")
-    break()
-  endif()
+# FPU core.
+set(FPU_SOURCE ../uae_cpu/fpu/fpu_ieee.cpp)
+set(FPU_DEFINE FPU_IEEE)
+set(CMAKE_REQUIRED_LIBRARIES m)
+foreach(fn isnanl isinfl logl log10l expl powl fabsl sqrtl sinl cosl tanl sinhl coshl tanhl
+           asinl acosl atanl asinhl acoshl atanhl floorl ceill)
+  bii_have_macro("${fn}" have_var)
+  check_function_exists("${fn}" ${have_var})
 endforeach()
-if(FPE_CORE STREQUAL "")
-  message(FATAL_ERROR "Sorry, no suitable FPU core found in ${FPE}")
-endif()
-
-if(FPE_CORE STREQUAL "ieee")
-  set(FPU_SOURCE ../uae_cpu/fpu/fpu_ieee.cpp)
-  set(FPU_DEFINE FPU_IEEE)
-  set(CMAKE_REQUIRED_LIBRARIES m)
-  foreach(fn isnanl isinfl logl log10l expl powl fabsl sqrtl sinl cosl tanl sinhl coshl tanhl
-             asinl acosl atanl asinhl acoshl atanhl floorl ceill)
-    bii_have_macro("${fn}" have_var)
-    check_function_exists("${fn}" ${have_var})
-  endforeach()
-  unset(CMAKE_REQUIRED_LIBRARIES)
-else()
-  set(FPU_SOURCE ../uae_cpu/fpu/fpu_uae.cpp)
-  set(FPU_DEFINE FPU_UAE)
-endif()
+unset(CMAKE_REQUIRED_LIBRARIES)
 
 if(WANT_JIT)
   set(JIT_SOURCES ../uae_cpu/compiler/compemu_support.cpp ../uae_cpu/compiler/compemu_fpp.cpp)
