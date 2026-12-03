@@ -23,12 +23,6 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 
 - **FPU accuracy.** The FPU uses host x87 long doubles, not SoftFloat. Options given to the user: keep it and fix individual bugs; a hybrid that keeps Basilisk's FPU decoder and does the arithmetic with SoftFloat `floatx80` (from WinUAE/fs-uae, several sessions of work, slower per FPU instruction, JIT FPU compilation turned off); or the full fs-uae core (`fs-uae_plan.md`). I recommended the hybrid. Not decided. Known FPU bugs, not fixed, are listed in `completed.md` (FPU unnormal entry): `fp_do_isnan`, packed decimal, and the `wrd1 && 0x7fff0000` typo.
 
-## Open audit items (2.0)
-
-- Guest pointers passed to drivers are not range-checked against Mac RAM. Left as it is by the user's choice.
-- Live-guest checks for the sparse-bundle fix are not done; it was checked with a harness only. The user reports Ethernet (internet) and the shared folder (extfs) working on `b25649f4`. The SCSI scatter/gather fix is compile-only (no SCSI device).
-- Parallel printing (`lp`) is untested. It needs hardware.
-
 ## Observed, not investigated
 
 Seen during the pinball work (Full Tilt! Space Cadet).
