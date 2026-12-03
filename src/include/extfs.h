@@ -32,7 +32,8 @@ extern int16 ExtFSHFS(uint32 vcb, uint16 selectCode, uint32 paramBlock, uint32 g
 // System specific and internal functions/data
 extern void extfs_init(void);
 extern void extfs_exit(void);
-extern void add_path_component(char *path, const char *component);
+extern const char *extfs_root_path(void);	// Host path of the shared folder, as used for its own Finder info
+extern bool add_path_component(char *path, const char *component);	// false (path unchanged, errno ENAMETOOLONG) if the result does not fit MAX_PATH_LENGTH
 extern void get_finfo(const char *path, uint32 finfo, uint32 fxinfo, bool is_dir);
 extern void set_finfo(const char *path, uint32 finfo, uint32 fxinfo, bool is_dir);
 extern uint32 get_rfork_size(const char *path);

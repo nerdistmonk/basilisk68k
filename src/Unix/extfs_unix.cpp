@@ -61,14 +61,18 @@ void extfs_exit(void)
  *  Add component to path name
  */
 
-void add_path_component(char *path, const char *component)
+bool add_path_component(char *path, const char *component)
 {
-	int l = strlen(path);
-	if (l < MAX_PATH_LENGTH-1 && l > 0 && path[l-1] != '/') {
-		path[l] = '/';
-		path[l+1] = 0;
+	size_t l = strlen(path);
+	bool add_slash = l > 0 && path[l-1] != '/';
+	if (l + add_slash + strlen(component) >= (size_t)MAX_PATH_LENGTH) {
+		errno = ENAMETOOLONG;
+		return false;
 	}
-	strncat(path, component, MAX_PATH_LENGTH-1 - strlen(path));
+	if (add_slash)
+		path[l++] = '/';
+	strcpy(path + l, component);
+	return true;
 }
 
 
@@ -77,6 +81,7 @@ void add_path_component(char *path, const char *component)
  *
  *  Finder info:
  *    /path/.finf/file
+ *    /root/.finf/.finf for the shared folder itself
  *  Resource fork:
  *    /path/.rsrc/file
  *
@@ -138,6 +143,15 @@ static int open_helper(const char *path, const char *add, int flag)
 
 static int open_finf(const char *path, int flag)
 {
+	// The shared folder's own Finder info is kept inside it, in <root>/.finf/.finf,
+	// not in a .finf folder next to it, which is outside the shared folder
+	if (path[0] && !strcmp(path, extfs_root_path())) {
+		char root_finf[MAX_PATH_LENGTH];
+		strcpy(root_finf, path);
+		if (!add_path_component(root_finf, ".finf"))
+			return -1;
+		return open_helper(root_finf, ".finf/", flag);
+	}
 	return open_helper(path, ".finf/", flag);
 }
 
@@ -351,12 +365,12 @@ bool extfs_remove(const char *path)
 		if (errno == EISDIR || errno == ENOTEMPTY) {
 			helper_path[0] = 0;
 			strncpy(helper_path, path, MAX_PATH_LENGTH-1);
-			add_path_component(helper_path, ".finf");
-			rmdir(helper_path);
+			if (add_path_component(helper_path, ".finf"))
+				rmdir(helper_path);
 			helper_path[0] = 0;
 			strncpy(helper_path, path, MAX_PATH_LENGTH-1);
-			add_path_component(helper_path, ".rsrc");
-			rmdir(helper_path);
+			if (add_path_component(helper_path, ".rsrc"))
+				rmdir(helper_path);
 			return rmdir(path) == 0;
 		} else
 			return false;

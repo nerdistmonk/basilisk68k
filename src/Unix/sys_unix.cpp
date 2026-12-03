@@ -615,6 +615,14 @@ size_t Sys_write(void *arg, void *buffer, loff_t offset, size_t length)
 	if (fh->generic_disk)
 		return fh->generic_disk->write(buffer, offset, length);
 
+	// A disk image keeps its size; like sparse bundles, stop at the end of the image
+	if (fh->is_file) {
+		if (offset >= fh->file_size)
+			return 0;
+		if ((loff_t)length > fh->file_size - offset)
+			length = fh->file_size - offset;
+	}
+
 	// Seek to position
 	if (lseek(fh->fd, offset + fh->start_byte, SEEK_SET) < 0)
 		return 0;
@@ -632,7 +640,7 @@ loff_t SysGetFileSize(void *arg)
 {
 	mac_file_handle *fh = (mac_file_handle *)arg;
 	if (!fh)
-		return true;
+		return 0;
 
 #if defined(BINCUE)
 	if (fh->is_bincue)

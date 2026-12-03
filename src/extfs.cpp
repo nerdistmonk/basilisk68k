@@ -263,21 +263,31 @@ static void retire_fsitem(FSItem *p)
 
 static char full_path[MAX_PATH_LENGTH];
 
-static void add_path_comp(const char *s)
+const char *extfs_root_path(void)
 {
-	add_path_component(full_path, s);
+	return RootPath;
 }
 
-static void get_path_for_fsitem(FSItem *p)
+static bool add_path_comp(const char *s)
+{
+	return add_path_component(full_path, s);
+}
+
+// Returns false (errno ENAMETOOLONG) if the host path does not fit full_path
+static bool get_path_for_fsitem(FSItem *p)
 {
 	if (p->id == ROOT_PARENT_ID) {
 		full_path[0] = 0;
+		return true;
 	} else if (p->id == ROOT_ID) {
-		strncpy(full_path, RootPath, MAX_PATH_LENGTH-1);
-		full_path[MAX_PATH_LENGTH-1] = 0;
+		if (strlen(RootPath) >= (size_t)MAX_PATH_LENGTH) {
+			errno = ENAMETOOLONG;
+			return false;
+		}
+		strcpy(full_path, RootPath);
+		return true;
 	} else {
-		get_path_for_fsitem(p->parent);
-		add_path_comp(p->name);
+		return get_path_for_fsitem(p->parent) && add_path_comp(p->name);
 	}
 }
 
@@ -870,6 +880,12 @@ static int16 get_path_component_name(uint32 rec)
  *  Get FSItem and full path (->full_path) for file/dir specified in ParamBlock
  */
 
+// "." and ".." are legal Mac names, but on the host they are this directory and its parent
+static bool is_host_dot_name(const char *name)
+{
+	return !strcmp(name, ".") || !strcmp(name, "..");
+}
+
 static int16 get_item_and_path(uint32 pb, uint32 dirID, FSItem *&item, bool no_vol_name = false)
 {
 	M68kRegisters r;
@@ -933,8 +949,12 @@ static int16 get_item_and_path(uint32 pb, uint32 dirID, FSItem *&item, bool no_v
 						char name[32];
 						strn2cstr(name, (char *)Mac2HostAddr(ReadMacInt32(parseRec + ppNamePtr)) + ReadMacInt16(parseRec + ppStartOffset) + 1, ReadMacInt16(parseRec + ppComponentLength));
 						D(bug("  entering %s\n", name));
-						p = find_fsitem_guest(name, p);
-						current_dir = p->id;
+						if (is_host_dot_name(name)) {
+							result = bdNamErr;
+						} else {
+							p = find_fsitem_guest(name, p);
+							current_dir = p->id;
+						}
 
 						// startOffset = start of next component
 						WriteMacInt16(parseRec + ppStartOffset, ReadMacInt16(parseRec + ppStartOffset) + ReadMacInt16(parseRec + ppComponentLength) + 1);
@@ -956,7 +976,10 @@ static int16 get_item_and_path(uint32 pb, uint32 dirID, FSItem *&item, bool no_v
 					char name[32];
 					strn2cstr(name, (char *)Mac2HostAddr(ReadMacInt32(parseRec + ppNamePtr)) + ReadMacInt16(parseRec + ppStartOffset) + 1, ReadMacInt16(parseRec + ppComponentLength));
 					D(bug("  object is %s\n", name));
-					item = find_fsitem_guest(name, p);
+					if (is_host_dot_name(name))
+						result = bdNamErr;
+					else
+						item = find_fsitem_guest(name, p);
 				}
 			}
 		}
@@ -976,7 +999,8 @@ static int16 get_item_and_path(uint32 pb, uint32 dirID, FSItem *&item, bool no_v
 
 	// Eat the path
 	if (result == noErr) {
-		get_path_for_fsitem(item);
+		if (!get_path_for_fsitem(item))
+			result = bdNamErr;
 		D(bug("  path %s\n", full_path));
 	}
 	return result;
@@ -1260,7 +1284,8 @@ static int16 fs_get_file_info(uint32 pb, uint32 dirID)
 		FSItem *p = find_fsitem_by_id(current_dir);
 		if (p == NULL)
 			return dirNFErr;
-		get_path_for_fsitem(p);
+		if (!get_path_for_fsitem(p))
+			return bdNamErr;
 
 		// Look for nth item in directory and add name to path
 		DIR *d = opendir(full_path);
@@ -1278,7 +1303,10 @@ read_next_de:
 				goto read_next_de;	// Suppress names beginning with '.' (MacOS could interpret these as driver names)
 			//!! suppress directories
 		}
-		add_path_comp(de->d_name);
+		if (!add_path_comp(de->d_name)) {
+			closedir(d);
+			return bdNamErr;
+		}
 
 		// Get FSItem for queried item
 		fs_item = find_fsitem(de->d_name, p);
@@ -1359,7 +1387,8 @@ static int16 fs_get_cat_info(uint32 pb)
 		fs_item = find_fsitem_by_id(ReadMacInt32(pb + ioDrDirID));
 		if (fs_item == NULL)
 			return dirNFErr;
-		get_path_for_fsitem(fs_item);
+		if (!get_path_for_fsitem(fs_item))
+			return bdNamErr;
 
 	} else if (dir_index == 0) {	// Query item specified by ioDirID and ioNamePtr
 
@@ -1378,7 +1407,8 @@ static int16 fs_get_cat_info(uint32 pb)
 		FSItem *p = find_fsitem_by_id(current_dir);
 		if (p == NULL)
 			return dirNFErr;
-		get_path_for_fsitem(p);
+		if (!get_path_for_fsitem(p))
+			return bdNamErr;
 
 		// Look for nth item in directory and add name to path
 		DIR *d = opendir(full_path);
@@ -1395,7 +1425,10 @@ read_next_de:
 			if (de->d_name[0] == '.')
 				goto read_next_de;	// Suppress names beginning with '.' (MacOS could interpret these as driver names)
 		}
-		add_path_comp(de->d_name);
+		if (!add_path_comp(de->d_name)) {
+			closedir(d);
+			return bdNamErr;
+		}
 
 		// Get FSItem for queried item
 		fs_item = find_fsitem(de->d_name, p);
@@ -1532,7 +1565,8 @@ static int16 fs_make_fsspec(uint32 pb, uint32 dirID, uint32 vcb)
 	strcpy(leaf, fs_item->guest_name);
 	retire_fsitem(fs_item);
 	for (bool check_leaf_parent = !dir_target; parent_item != NULL && parent_item->id >= ROOT_ID; check_leaf_parent = false) {
-		get_path_for_fsitem(parent_item);
+		if (!get_path_for_fsitem(parent_item))
+			return bdNamErr;
 		if (stat(full_path, &st) == 0) {
 			if (check_leaf_parent && S_ISDIR(st.st_mode)) {
 				WriteMacInt16(spec + fsSpecVRefNum, vol_ref_num);
@@ -1660,10 +1694,10 @@ static int16 fs_close(uint32 pb)
 	// Close file
 	if (ReadMacInt8(fcb + fcbFlags) & fcbResourceMask) {
 		FSItem *item = find_fsitem_by_id(ReadMacInt32(fcb + fcbFlNm));
-		if (item) {
-			get_path_for_fsitem(item);
+		if (item && get_path_for_fsitem(item))
 			close_rfork(full_path, fd);
-		}
+		else if (item)
+			close(fd);
 	} else
 		close(fd);
 	WriteMacInt32(fcb + fcbCatPos, (uint32)-1);
@@ -2109,7 +2143,8 @@ static int16 fs_cat_move(uint32 pb)
 		return result;
 
 	// Append old file/dir name
-	add_path_comp(fs_item->name);
+	if (!add_path_comp(fs_item->name))
+		return bdNamErr;
 
 	// Does the new name already exist?
 	if (access(full_path, F_OK) == 0)

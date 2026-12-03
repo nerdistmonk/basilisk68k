@@ -37,13 +37,7 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 
 ## Open audit items (2.0)
 
-- Policy items from the sweep, left as they are until the user decides:
-  - Guest pointers passed to drivers are not range-checked against Mac RAM.
-  - extfs does not stop `..` from leaving the shared folder root.
-  - `add_path_component` (`src/Unix/extfs_unix.cpp`) silently truncates long paths.
-  - `Sys_write` can grow an image file past its end.
-  - `SysGetFileSize(NULL)` returns true.
-  - The `TM_QUEUE` code in `src/timer.cpp` is dead.
+- Guest pointers passed to drivers are not range-checked against Mac RAM. Left as it is by the user's choice.
 - Live-guest checks for the sparse-bundle fix are not done; it was checked with a harness only. The user reports Ethernet (internet) and the shared folder (extfs) working on `b25649f4`. The SCSI scatter/gather fix is compile-only (no SCSI device).
 - Audio output is not verified with sound. This includes the warn-and-drop of oversized and out-of-RAM blocks (`723472d6`). No run has produced an audio block yet: the PipeWire null sink hangs SDL's audio open without a session manager (WirePlumber fails here, no logind), and the dummy driver's test Mac never played a sound. MpegDec (on the user's uploaded disk) did not open a window.
 - Parallel printing (`lp`) is untested. It needs hardware.

@@ -34,9 +34,6 @@
 #include "debug.h"
 
 
-#define TM_QUEUE 0			// Enable TMQueue management (doesn't work)
-
-
 // Definitions for Time Manager
 enum {	// TMTask struct
 	tmAddr = 6,
@@ -98,39 +95,6 @@ inline static TMDesc *find_desc(uint32 tm)
 		desc = desc->next;
 	}
 	return NULL;
-}
-
-
-/*
- *  Enqueue task in Time Manager queue
- */
-
-static void enqueue_tm([[maybe_unused]] uint32 tm)
-{
-#if TM_QUEUE
-	uint32 tm_var = ReadMacInt32(0xb30);
-	WriteMacInt32(tm + qLink, ReadMacInt32(tm_var));
-	WriteMacInt32(tm_var, tm);
-#endif
-}
-
-
-/*
- *  Remove task from Time Manager queue
- */
-
-static void dequeue_tm([[maybe_unused]] uint32 tm)
-{
-#if TM_QUEUE
-	uint32 p = ReadMacInt32(0xb30);
-	while (p) {
-		uint32 next = ReadMacInt32(p + qLink);
-		if (next == tm) {
-			WriteMacInt32(p + qLink, ReadMacInt32(next + qLink));
-			return;
-		}
-	}
-#endif
 }
 
 
@@ -264,9 +228,8 @@ int16 RmvTime(uint32 tm)
 #endif
 	if (ReadMacInt16(tm + qType) & 0x8000) {
 
-		// Yes, make task inactive and remove it from the Time Manager queue
+		// Yes, make task inactive
 		WriteMacInt16(tm + qType, ReadMacInt16(tm + qType) & 0x7fff);
-		dequeue_tm(tm);
 #if PRECISE_TIMING_POSIX
 		// Look for next task to be called and set wakeup_time
 		update_wakeup_time();
@@ -347,12 +310,11 @@ int16 PrimeTime(uint32 tm, int32 time)
 		timer_add_time(desc->wakeup, now, delay);
 	}
 
-	// Make task active and enqueue it in the Time Manager queue
+	// Make task active
 #if PRECISE_TIMING_POSIX
 	pthread_mutex_lock(&wakeup_time_lock);
 #endif
 	WriteMacInt16(tm + qType, ReadMacInt16(tm + qType) | 0x8000);
-	enqueue_tm(tm);
 #if PRECISE_TIMING_POSIX
 	// Look for next task to be called and set wakeup_time
 	update_wakeup_time();
@@ -413,9 +375,8 @@ void TimerInterrupt(void)
 		TMDesc *desc = find_desc(tm);
 		if (desc && (ReadMacInt16(tm + qType) & 0x8000) && timer_cmp_time(desc->wakeup, now) <= 0) {
 
-			// Found one, mark as inactive and remove it from the Time Manager queue
+			// Found one, mark as inactive
 			WriteMacInt16(tm + qType, ReadMacInt16(tm + qType) & 0x7fff);
-			dequeue_tm(tm);
 
 			// Call timer function
 			uint32 addr = ReadMacInt32(tm + tmAddr);
