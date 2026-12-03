@@ -612,7 +612,7 @@ Both found while testing the infinity store fix; the user asked me to fix them.
 - **VOSF colour fix.** The swap is skipped when VOSF is in use.
 - **Confirmed and verified.** Two new checks in the looped signed-zero test app: FMOVEM.X `(An)` and `-(An)` stores of -0 over `deadbeef`. The baseline (HEAD `ab8fe194`) failed three padding checks on the Quadra 650 with the JIT on (FMOVE.X +0 gave `0000beef`, both FMOVEM stores `8000beef`). With the fix, the app passes every check on the IIci and on the Quadra 650 with the JIT on and off (UBSan `shift-exponent` build), and on the VOSF build on the Quadra 650 with the JIT on; the packed decimal app passes 72 of 72. No UBSan reports. The VOSF build in millions now shows a white menu bar and the grey desktop, and its screen matches the non-VOSF build pixel for pixel except the clock. Before the fix the menu bar was yellow (`255,255,0`). Special > Shut Down exits on every run. 0 warnings with VOSF + standalone GUI + BIN/CUE (no build type and Release), JIT off, and `FPE=uae` with JIT off.
 
-### Old UAE FPU core removal (`HASH`)
+### Old UAE FPU core removal (`c0f9dcc4`)
 
 The user chose to remove it.
 
