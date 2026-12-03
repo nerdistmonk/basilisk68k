@@ -578,7 +578,7 @@ The user asked me to take the CPU leftovers (TRAPV, ROXR) and the three known FP
 - **Builds:** 0 warnings with VOSF + standalone GUI + BIN/CUE (no build type and Release), JIT off, `FPE=uae`, and `FPE=uae` with JIT off.
 - **Not changed:** the `FPE=uae` core (used only with `FPE=uae` and the JIT off) has its own packed decimal code with the same faults and more (for example, -0 written as +0). The test fails 28 checks on it. It is not the default core.
 
-### FPU signed zero and infinity results (`HASH`)
+### FPU signed zero and infinity results (`a222c0cf`)
 
 Both found while testing packed decimal; the user asked me to fix them.
 
