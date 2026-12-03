@@ -50,7 +50,6 @@ extern void update_sdl_video(SDL_Surface *screen, int numrects, SDL_Rect *rects)
 
 // Prototypes
 static void vosf_do_set_dirty_area(uintptr first, uintptr last);
-static void vosf_set_dirty_area(int x, int y, int w, int h, unsigned screen_width, unsigned screen_height, unsigned bytes_per_row);
 
 // Variables for Video on SEGV support
 static uint8 *the_host_buffer;	// Host frame buffer in VOSF mode
@@ -320,54 +319,6 @@ static void vosf_do_set_dirty_area(uintptr first, uintptr last)
 		}
 		addr += mainBuffer.pageSize;
 	}
-}
-
-static void vosf_set_dirty_area(int x, int y, int w, int h, unsigned screen_width, unsigned screen_height, unsigned bytes_per_row)
-{
-	if (x < 0) {
-		w -= -x;
-		x = 0;
-	}
-	if (y < 0) {
-		h -= -y;
-		y = 0;
-	}
-	if (w <= 0 || h <= 0)
-		return;
-	if (unsigned(x + w) > screen_width)
-		w -= unsigned(x + w) - screen_width;
-	if (unsigned(y + h) > screen_height)
-		h -= unsigned(y + h) - screen_height;
-	LOCK_VOSF;
-	if (bytes_per_row >= screen_width) {
-		const int bytes_per_pixel = bytes_per_row / screen_width;
-		if (bytes_per_row <= mainBuffer.pageSize) {
-			const uintptr a0 = mainBuffer.memStart + y * bytes_per_row + x * bytes_per_pixel;
-			const uintptr a1 = mainBuffer.memStart + (y + h - 1) * bytes_per_row + (x + w - 1) * bytes_per_pixel;
-			vosf_do_set_dirty_area(a0, a1);
-		} else {
-			for (int j = y; j < y + h; j++) {
-				const uintptr a0 = mainBuffer.memStart + j * bytes_per_row + x * bytes_per_pixel;
-				const uintptr a1 = a0 + (w - 1) * bytes_per_pixel;
-				vosf_do_set_dirty_area(a0, a1);
-			}
-		}
-	} else {
-		const int pixels_per_byte = screen_width / bytes_per_row;
-		if (bytes_per_row <= mainBuffer.pageSize) {
-			const uintptr a0 = mainBuffer.memStart + y * bytes_per_row + x / pixels_per_byte;
-			const uintptr a1 = mainBuffer.memStart + (y + h - 1) * bytes_per_row + (x + w - 1) / pixels_per_byte;
-			vosf_do_set_dirty_area(a0, a1);
-		} else {
-			for (int j = y; j < y + h; j++) {
-				const uintptr a0 = mainBuffer.memStart + j * bytes_per_row + x / pixels_per_byte;
-				const uintptr a1 = mainBuffer.memStart + j * bytes_per_row + (x + w - 1) / pixels_per_byte;
-				vosf_do_set_dirty_area(a0, a1);
-			}
-		}
-	}
-	mainBuffer.dirty = true;
-	UNLOCK_VOSF;
 }
 
 

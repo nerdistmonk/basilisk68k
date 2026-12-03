@@ -521,7 +521,7 @@ static float get_mag_rate()
 	return m < 1 ? 1 : m > 4 ? 4 : m;
 }
 
-static SDL_Surface *init_sdl_video(int width, int height, int depth, Uint32 flags, int pitch)
+static SDL_Surface *init_sdl_video(int width, int height, int depth, Uint32 flags, [[maybe_unused]] int pitch)
 {
     if (guest_surface) {
         delete_sdl_video_surfaces();

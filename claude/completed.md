@@ -27,6 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
+- `HASH`: the `-DENABLE_VOSF=ON` build is warning-free again.
 - `ef57a53b`: palette changes are applied at the Mac VBL, in the same frame as the pixels drawn for them.
 - `06a9a926`: the screen is updated at the Mac VBL, so frames are no longer repeated, skipped or mixed when the redraw thread's clock drifts past the Mac's.
 - `894544c7`: the standalone `basilisk68kGUI` honours `--config` and passes it to `basilisk68k`; the slot ROM vendor and part number are "R.Shaklfrd-Claude" and "basilisk68k".
@@ -518,6 +519,14 @@ Found while fixing `06a9a926`; fixed at the user's request.
   - Both in bursts about every 400 ticks (6.6 s).
 - **Fix.** Without VOSF, `update_display_at_vbl` calls `handle_palette_changes` before the changed-block check, inside the same `frameskip` gate, so colours and pixels go out together. The redraw thread still applies the palette when VOSF is in use. Gamma is a no-op under SDL3, so it is not involved.
 - **Verified:** release build, 0 warnings. VOSF build: only its two known warnings. Probe build of this change, same test: 0 of 1797 and 0 of 1796 VBLs wrong, with the palette applied once per tick (3600 times). The end screenshot differs from the baseline run only in the menu-bar clock. Special > Shut Down exits on both runs. Lower depths use the same palette path; not run separately.
+
+### VOSF build warnings (`HASH`)
+
+The user pointed out that the code is meant to be warning-free. The `-DENABLE_VOSF=ON` build had 2 warnings since its re-run on 2026-12-03, which I recorded as "known" instead of fixing.
+
+- `vosf_set_dirty_area` (`src/CrossPlatform/video_vosf.h`) lost its last callers when the SheepShaver code went in `7f5b16f5`. Removed with its prototype. `vosf_do_set_dirty_area` is still used and kept.
+- `init_sdl_video`'s `pitch` is used only without VOSF, so it is marked `[[maybe_unused]]`.
+- **Verified:** clean VOSF build with the standalone GUI (146 files), 0 warnings. Release build, 0 warnings. The VOSF `video_sdl3.cpp.o` disassembly is identical to the build before the change.
 
 ## Verification log (completed work)
 
