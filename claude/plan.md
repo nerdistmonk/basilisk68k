@@ -39,7 +39,6 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 
 - Guest pointers passed to drivers are not range-checked against Mac RAM. Left as it is by the user's choice.
 - Live-guest checks for the sparse-bundle fix are not done; it was checked with a harness only. The user reports Ethernet (internet) and the shared folder (extfs) working on `b25649f4`. The SCSI scatter/gather fix is compile-only (no SCSI device).
-- Audio output is not verified with sound. This includes the warn-and-drop of oversized and out-of-RAM blocks (`723472d6`). No run has produced an audio block yet: the PipeWire null sink hangs SDL's audio open without a session manager (WirePlumber fails here, no logind), and the dummy driver's test Mac never played a sound. MpegDec (on the user's uploaded disk) did not open a window.
 - Parallel printing (`lp`) is untested. It needs hardware.
 
 ## Observed, not investigated
@@ -61,11 +60,6 @@ Moved from the old `TODO` file, inherited from Basilisk II. Items marked "verify
 Features:
 - Sound in. Not implemented; only constants exist in `src/include/audio_defs.h`.
 - Serial driver: XOn/XOff handshaking. Not implemented; host `IXON` is cleared (`src/Unix/serial_unix.cpp:66`).
-
-Driver codes:
-- Sony: rdVerify and Tag Buffer. Not implemented; the Tag Buffer is only zeroed on read (`src/sony.cpp:355`).
-- Disk: rdVerify. The `rdVerify` constant (64, `src/include/macos_util.h:138`) is unused. If it is a command flag, a read-verify falls into the write branch (`src/disk.cpp:334`). Unconfirmed; verify before changing.
-- CD-ROM: track lists, positioning type 3, TOC type 5, ReadHeader, ReadMCN, ReadISRC, ReadAudio and ReadAllSubcodes. These return FATAL in `src/cdrom.cpp`.
 
 ## Planned work
 

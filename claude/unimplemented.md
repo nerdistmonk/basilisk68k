@@ -18,6 +18,17 @@
 - **Classic ROM support is unverified.** Classic ROMs load only in an `ADDRESSING=banks` build: `CheckROM()` accepts only 32-bit-clean ROMs with direct or real addressing (`src/rom_patches.cpp:832-837`). The settings window offers only the IIci and Quadra 650 models, and no Classic ROM is in the test set. Two items from the inherited TODO list were never checked:
   - Mouse button and movement are said to be broken with the ROM mouse handler.
   - Sound output.
+- **Rare CD-ROM driver requests** (`src/cdrom.cpp`). These `.AppleCD` control calls print `FATAL: ... unimplemented call` and return `controlErr`. The emulator keeps running; the Mac program just gets the error:
+  - ReadHeader (102): the header of a data sector.
+  - ReadMCN (110): the disc's catalogue (barcode) number.
+  - ReadISRC (111): a track's recording code.
+  - ReadAudio (115): raw digital audio from a music track, as used by QuickTime's CD import. Normal audio CD playback does not use it.
+  - ReadAllSubcodes (116): raw subchannel data, such as CD+G graphics.
+  - SetTrackList, GetTrackList and GetTrackIndex (122–124): playlists kept by the driver.
+  - Audio positioning type 3 (a playlist index, `position2msf`) returns `paramErr` without a message.
+  - Judged not worth implementing (2026-12-03), with the user's agreement: they are rarely used, and no CD image or program that sends them is in the test set. Data reads, ReadTOC (types 1–5), audio playback and Get/SetPlayMode work. Moved from the inherited TODO list, whose "TOC type 5" entry was out of date: type 5 (session information) is implemented.
+- **Read-verify is treated as a plain read** (`src/disk.cpp:334`). A Mac program asks for a read-verify by adding `rdVerify` (64, `src/include/macos_util.h:138`) to `ioPosMode` on a normal Read. A real driver compares the disk with the caller's buffer and returns `dataVerErr` (-68) on a mismatch. `DiskPrime` ignores the flag: it reads the disk into the buffer and reports success. The inherited TODO feared a read-verify would fall into the write branch. It does not: read or write is chosen from `ioTrap` (the Read or Write trap), not `ioPosMode`. The floppy (`src/sony.cpp:348`) and CD-ROM (`src/cdrom.cpp:604`) drivers behave the same way. Judged not worth implementing (2026-12-03), with the user's agreement. The disk is a host file, and a failed host write is already returned to the guest, so a verify has nothing to catch. Found by reading the code; no guest program that issues a read-verify was run.
+- **Floppy sector tags are not kept** (`src/sony.cpp`). 400K and 800K Mac floppies stored 12 hidden tag bytes per sector (file number, fork, block number, date), which the floppy driver copied to low memory (`0x2fc`–`0x307`) on each read. Floppy images here are plain 512-byte sectors, so there are no tags. On a read, the driver zeroes that 12-byte area (`src/sony.cpp:355`). Control call 8 (Set tag buffer) is accepted and ignored (`src/sony.cpp:446`). Tags the Mac supplies on a write are dropped. HFS and System 7 do not use tags. Only very old disk repair tools, tag-preserving duplicators and some copy protection relied on them. The floppy driver's rdVerify is covered by the read-verify entry above. Judged not worth implementing (2026-12-03), with the user's agreement. Moved from the inherited TODO list. Found by reading the code; not runtime-tested.
 
 ## Quirks
 
