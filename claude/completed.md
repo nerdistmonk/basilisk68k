@@ -27,7 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
-- `HASH`: the screen is updated at the Mac VBL, so frames are no longer repeated, skipped or mixed when the redraw thread's clock drifts past the Mac's.
+- `06a9a926`: the screen is updated at the Mac VBL, so frames are no longer repeated, skipped or mixed when the redraw thread's clock drifts past the Mac's.
 - `894544c7`: the standalone `basilisk68kGUI` honours `--config` and passes it to `basilisk68k`; the slot ROM vendor and part number are "R.Shaklfrd-Claude" and "basilisk68k".
 - `2ce1c047`: the frame buffer is mapped once at the largest mode's size, so a colour-depth switch no longer overwrites the JIT translation cache.
 - `ce01ad13`: Time Manager, `Microseconds` and the 60 Hz tick use the monotonic clock, so a host clock step no longer stalls or rushes them.
@@ -488,7 +488,7 @@ The frame buffer is now mapped once, sized for the largest mode in the mode list
 
 - **Verified:** ASan/UBSan build and release build, no new warnings. Release build, JIT on, `displaycolordepth 8`: 256 → Thousands → Millions → 256, each redrawn, with the frame buffer and JIT cache mappings unchanged in `/proc/<pid>/maps`. ASan/UBSan build, JIT off, `displaycolordepth 8`: 256 → Thousands → Black & White → Thousands, no reports up to exit. Release build, JIT on, `displaycolordepth 0`: six boots, one of them switched to Thousands. Special > Shut Down exits on every run. A rare start-up crash seen during this testing also happens without the fix (see `plan.md`, "Observed, not investigated").
 
-### Screen updated at the Mac VBL (`HASH`)
+### Screen updated at the Mac VBL (`06a9a926`)
 
 Suggested by the user as a video timing check.
 
