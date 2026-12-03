@@ -7,7 +7,7 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 ## Status
 
 - Version 2.0 is released: tag `v2.0` at `7fcf9488`, the Latest GitHub release (2026-12-03).
-- The last code change is `e85036a6` (VOSF build warnings fixed, see `completed.md`).
+- The last code change is the CPU core fixes ported from fs-uae (see `completed.md`, "CPU core fixes from fs-uae").
 - Supported machines: the IIci ROM as `modelid 5` (68030 with FPU) and the Quadra 650 ROM as `modelid 14` (68040). The settings window calls them "Mac IICI (System 7.0+)" and "Quadra 650 (System 7.1+)". `modelid 14` is the Quadra 900's ID, so Mac OS identifies it as a Quadra 900 (Gestalt machine type 20).
 - The Quadra 900 ROM is dropped by the user's choice (see `completed.md`, Closed by decision). Do not spend time on it.
 
@@ -23,6 +23,7 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 ## Open decisions
 
 - **FPU accuracy.** The FPU uses host x87 long doubles, not SoftFloat. Options given to the user: keep it and fix individual bugs; a hybrid that keeps Basilisk's FPU decoder and does the arithmetic with SoftFloat `floatx80` (from WinUAE/fs-uae, several sessions of work, slower per FPU instruction, JIT FPU compilation turned off); or the full fs-uae core (now off the table, see Planned work). I recommended the hybrid. Not decided. Known FPU bugs, not fixed, are listed in `completed.md` (FPU unnormal entry): `fp_do_isnan`, packed decimal, and the `wrd1 && 0x7fff0000` typo.
+- **CPU undefined flags.** Left out of the fs-uae CPU fixes: the flags the 68k manuals call undefined, which fs-uae sets per CPU model from hardware tests. These are the DIVU/DIVS flags on overflow and divide by zero, CHK and CHK2 flags, the BCD V flag on the 68030, and the MULL register write order on the 020/030 when Dh and Dl are the same register. Low value: software should not rely on them. Offered to the user; not decided.
 
 ## Observed, not investigated
 
@@ -30,6 +31,7 @@ Seen during the frame buffer fix (2026-12-03).
 
 - **Rare crash at start-up.** The emulator sometimes dies with a segmentation fault within about 15 seconds of launch, before the Mac screen appears. Seen with the IIci ROM, `displaycolordepth 0`, JIT on, both with and without disks: the build before the frame buffer fix crashed 1 time in 30 diskless start-ups, the build with it 2 in 50. The log stops after "Using prefs file", but stdout to a file is buffered, so the crash point is unknown. Not caught under gdb (one boot), and no core dump was captured (`fs.suid_dumpable` is 0 and `runuser` drops the core limit). Not yet tried with the JIT off.
 - The guest crashed once after quitting Full Tilt! Space Cadet pinball mid-play, on the binary before `a05f11f9`. Not reproduced.
+- `TRAPV` passes the next instruction's address as the format 2 frame's instruction address (`gencpu.c`, `i_TRAPV`); the 68020 manual gives the `TRAPV` itself, as CHK and TRAPcc now do. Seen while fixing those (2026-12-03); not confirmed at runtime.
 
 ## Inherited TODO items
 
@@ -43,7 +45,7 @@ Features:
 
 None of these is started. The original steps 1–8 are finished, moot or dropped (see `completed.md`). Known limits left by the user's choice are in `unimplemented.md`.
 
-- Improve the vendored UAE CPU core in place, in small verified pieces (as with the FPU, `ROL.L` and JIT checksum fixes). `readme.md` lists this as in progress under "Yet to be implemented features". Replacing the core with fs-uae's is off the table, by the user's choice (2026-12-03). Pieces of fs-uae (MMU, SoftFloat) may still be ported into our core; see the "Cheaper alternative" in `fs-uae_plan.md`.
+- Improve the vendored UAE CPU core in place, in small verified pieces (as with the FPU, `ROL.L`, JIT checksum and fs-uae CPU fixes). `readme.md` lists this as in progress under "Yet to be implemented features". Replacing the core with fs-uae's is off the table, by the user's choice (2026-12-03). Pieces of fs-uae (MMU, SoftFloat) may still be ported into our core; see the "Cheaper alternative" in `fs-uae_plan.md`.
 - A/UX MMU support. It would need an MMU ported into our core, for example fs-uae's `cpummu30.cpp` (`readme.md`, "Yet to be implemented features").
 - Multiple monitors: a second window with its own resolution. Planning only: `multimon_plan.md`. Its open questions are not answered yet.
 

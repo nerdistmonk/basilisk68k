@@ -202,7 +202,7 @@ static int PositionToTrack(CueSheet *cs, unsigned int position)
 
 static bool AddTrack(CueSheet *cs)
 {
-	int skip = prestart;
+	unsigned int skip = prestart;
 	Track *prev;
 	Track *curr = &(cs->tracks[cs->tcnt]);
 
@@ -815,7 +815,7 @@ bool CDPlay_bincue(void *fh, uint8 start_m, uint8 start_s, uint8 start_f,
 
 		track = PositionToTrack(player->cs, player->audiostart);
 
-		int cur_track = PositionToTrack(player->cs, cur_position_frames);
+		[[maybe_unused]] int cur_track = PositionToTrack(player->cs, cur_position_frames);
 		MSF cur_msf;
 		FramesToMSF(cur_position_frames, &cur_msf);
 		D(bug("Track position check: requested play start %d m %d s %d f == track %d, current pos %d m %d s %d f == track %d\n",
@@ -851,8 +851,9 @@ bool CDPlay_bincue(void *fh, uint8 start_m, uint8 start_s, uint8 start_f,
 				player->silence/cs->raw_sector_size));
 			D(bug(" Stop %02u:%02u:%02u\n", end_m, end_s, end_f));
 		}
-		else
+		else {
 			D(bug("CDPlay_bincue: play beyond last track !\n"));
+		}
 
 		if (cs->tracks[track].tcf != AUDIO) {
 			D(bug("CDPlay_bincue: not playing data track %d!\n", track));

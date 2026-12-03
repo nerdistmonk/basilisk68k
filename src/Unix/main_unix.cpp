@@ -663,7 +663,7 @@ void QuitEmulator(void)
  *  or a dynamically recompiling emulator)
  */
 
-void FlushCodeCache(void *start, uint32 size)
+void FlushCodeCache([[maybe_unused]] void *start, [[maybe_unused]] uint32 size)
 {
 #if USE_JIT
     if (UseJIT)

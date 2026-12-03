@@ -1279,6 +1279,9 @@ void FFPU fpuop_restore(uae_u32 opcode)
 			}
 		}
 	}
+	// A NULL frame resets the FPU, as on the real chip.
+	if ((d & 0xff000000) == 0)
+		fpu_reset();
 	if ((opcode & 0x38) == 0x18) {
 		m68k_areg (regs, opcode & 7) = ad;
 		fpu_debug(("frestore_opp post-increment %X -> A%d\n",ad,opcode & 7));

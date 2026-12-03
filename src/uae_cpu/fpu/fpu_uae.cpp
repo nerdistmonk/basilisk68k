@@ -1482,6 +1482,9 @@ void FFPU fpuop_restore(uae_u32 opcode)
 			}
 		}
 	}
+	// A NULL frame resets the FPU, as on the real chip.
+	if ((d & 0xff000000) == 0)
+		fpu_reset();
 	if ((opcode & 0x38) == 0x18) {
 		m68k_areg (regs, opcode & 7) = ad;
 		fpu_debug(("frestore_opp post-increment %X -> A%d\n",ad,opcode & 7));
@@ -2166,13 +2169,13 @@ void FFPU fpuop_arithmetic(uae_u32 opcode, uae_u32 extra)
 				FPU registers[reg] *= src;
 			}
 			else if (fl_dest.nan || fl_source.nan || 
-					fl_dest.zero && fl_source.infinity || 
-					fl_dest.infinity && fl_source.zero ) {
+					(fl_dest.zero && fl_source.infinity) || 
+					(fl_dest.infinity && fl_source.zero) ) {
 				make_nan( FPU registers[reg] );
 			}
 			else if (fl_dest.zero || fl_source.zero ) {
-				if (fl_dest.negative && !fl_source.negative ||
-					!fl_dest.negative && fl_source.negative)  {
+				if ((fl_dest.negative && !fl_source.negative) ||
+					(!fl_dest.negative && fl_source.negative))  {
 					make_zero_negative(FPU registers[reg]);
 				}
 				else {
@@ -2180,8 +2183,8 @@ void FFPU fpuop_arithmetic(uae_u32 opcode, uae_u32 extra)
 				}
 			}
 			else {
-				if( fl_dest.negative && !fl_source.negative ||
-				!fl_dest.negative && fl_source.negative)  {
+				if( (fl_dest.negative && !fl_source.negative) ||
+				(!fl_dest.negative && fl_source.negative))  {
 					make_inf_negative(FPU registers[reg]);
 				}
 				else {
