@@ -27,7 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
-- `PENDING`: FPU condition codes: N is set for NaN results with the sign bit set, and writing the FPSR keeps N with NaN and the I bit; `fputest6` added (19 checks).
+- `5e07ba43`: FPU condition codes: N is set for NaN results with the sign bit set, and writing the FPSR keeps N with NaN and the I bit; `fputest6` added (19 checks).
 - `e0c05946`: the JIT rounds FADD, FSUB, FMUL, FDIV and FSQRT once at FPCR single or double precision, so denormal results match fs-uae; `fputest5` has 62 checks.
 - `b5dd867a`: the FPU honours the FPCR rounding precision and mode in every op (interpreter and JIT); the JIT leaves the 68040 FSxxx/FDxxx ops to the interpreter.
 - `c33e9687`: the interpreter FPU sets the FPSR exception status and accrued flags; fputest4 has 97 checks.
@@ -746,7 +746,7 @@ The user chose "Do it the right way" for the rounding gaps found by `fputest5` (
   - `cputest`, `fputest2`, `fputest3`: 0 failures in all three configurations. `fputest4`: 0 with the JIT off; with the JIT on, 30 flag-only failures, identical to before.
   - 0 warnings with Release (JIT on), JIT off, and VOSF + standalone GUI + BIN/CUE (no build type and Release).
 
-### FPU condition codes: N for negative NaNs, FPSR write keeps N and I (`PENDING`)
+### FPU condition codes: N for negative NaNs, FPSR write keeps N and I (`5e07ba43`)
 
 fs-uae sets N from the sign of every result, NaNs included, and keeps the condition codes as written to the FPSR (with its JIT on, it rebuilds a signed NaN, zero or infinity, as we do). The user approved confirming the N item in the guest and fixing it, and then the infinity bit found on the way.
 
