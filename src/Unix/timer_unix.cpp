@@ -71,13 +71,13 @@ uint32 TimerDateTime(void)
 
 
 /*
- *  Get current time
+ *  Get current time (monotonic, so a host clock step does not stall or rush timer tasks)
  */
 
 void timer_current_time(tm_time_t &t)
 {
 #if defined(HAVE_CLOCK_GETTIME)
-	clock_gettime(CLOCK_REALTIME, &t);
+	clock_gettime(CLOCK_MONOTONIC, &t);
 #else
 	gettimeofday(&t, NULL);
 #endif
@@ -209,14 +209,14 @@ int32 timer_host2mac_time(tm_time_t hosttime)
 
 
 /*
- *  Get current value of microsecond timer
+ *  Get current value of microsecond timer (monotonic, as timer_current_time())
  */
 
 uint64 GetTicks_usec(void)
 {
 #if defined(HAVE_CLOCK_GETTIME)
 	struct timespec t;
-	clock_gettime(CLOCK_REALTIME, &t);
+	clock_gettime(CLOCK_MONOTONIC, &t);
 	return (uint64)t.tv_sec * 1000000 + t.tv_nsec / 1000;
 #else
 	struct timeval t;

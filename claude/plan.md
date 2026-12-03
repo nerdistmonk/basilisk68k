@@ -56,7 +56,6 @@ Moved from the old `TODO` file, inherited from Basilisk II. Items marked "verify
 
 Features:
 - Sound in. Not implemented; only constants exist in `src/include/audio_defs.h`.
-- More accurate Time Manager. Verify what is inaccurate. The signal handshake on every `PrimeTime`/`RmvTime` was replaced in `a05f11f9`; nothing else is known to be wrong.
 - Serial driver: XOn/XOff handshaking. Not implemented; host `IXON` is cleared (`src/Unix/serial_unix.cpp:66`).
 - Fix the video mode switch to cope with a different `mac_frame_base`. The `CrsrBase` override is no longer in the code, but direct-addressing builds still use the host buffer base (`src/SDL/video_sdl3.cpp:369`). Verify.
 

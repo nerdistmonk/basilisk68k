@@ -60,7 +60,7 @@ static volatile bool timer_thread_cancel = false;
 static tm_time_t wakeup_time_max = { 0x7fffffff, 999999999 };
 static tm_time_t wakeup_time = wakeup_time_max;
 static pthread_mutex_t wakeup_time_lock = PTHREAD_MUTEX_INITIALIZER;
-static pthread_cond_t wakeup_time_cond = PTHREAD_COND_INITIALIZER;	// CLOCK_REALTIME, same as timer_current_time()
+static pthread_cond_t wakeup_time_cond;	// CLOCK_MONOTONIC, same as timer_current_time(); set up in TimerInit()
 static void *timer_func(void *arg);
 #endif
 #endif
@@ -145,6 +145,11 @@ void TimerInit(void)
 #if PRECISE_TIMING
 	// Start timer thread
 #if PRECISE_TIMING_POSIX
+	pthread_condattr_t attr;
+	pthread_condattr_init(&attr);
+	pthread_condattr_setclock(&attr, CLOCK_MONOTONIC);
+	pthread_cond_init(&wakeup_time_cond, &attr);
+	pthread_condattr_destroy(&attr);
 	timer_thread_active = timer_thread_init();
 #endif
 #endif
