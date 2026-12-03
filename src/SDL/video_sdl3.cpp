@@ -130,6 +130,7 @@ static SDL_Mutex * sdl_update_video_mutex = NULL;   // Mutex to protect sdl_upda
 static int screen_depth;							// Depth of current screen
 static SDL_Palette *sdl_palette = NULL;				// Color palette to be used as CLUT and gamma table
 static bool sdl_palette_changed = false;			// Flag: Palette changed, redraw thread must set new colors
+static bool force_full_update = false;				// Flag: next VBL update must treat the whole screen as changed
 static bool toggle_fullscreen = false;
 static bool did_add_event_watch = false;
 
@@ -456,6 +457,7 @@ public:
 static void update_display_window_vosf(driver_base *drv);
 #endif
 static void update_display_static(driver_base *drv);
+static void update_display_at_vbl(void);
 
 static driver_base *drv = NULL;	// Pointer to currently used driver object
 
@@ -1404,6 +1406,7 @@ void VideoInterrupt(void)
 	if (toggle_fullscreen)
 		do_toggle_fullscreen();
 
+	update_display_at_vbl();
 	present_sdl_video();
 
 	// Temporarily give up frame buffer lock
@@ -1678,6 +1681,15 @@ static int event2keycode(SDL_KeyboardEvent const &key)
 	return CODE_INVALID;
 }
 
+// Ensure each byte of the_buffer_copy differs from the_buffer to force a full update.
+static void invalidate_buffer_copy()
+{
+	const VIDEO_MODE &mode = VideoMonitors[0]->get_current_mode();
+	const int len = VIDEO_MODE_ROW_BYTES * VIDEO_MODE_Y;
+	for (int i = 0; i < len; i++)
+		the_buffer_copy[i] = !the_buffer[i];
+}
+
 static void force_complete_window_refresh()
 {
 	if (display_type == DISPLAY_WINDOW) {
@@ -1686,13 +1698,12 @@ static void force_complete_window_refresh()
 			LOCK_VOSF;
 			PFLAG_SET_ALL;
 			UNLOCK_VOSF;
+			invalidate_buffer_copy();
+			return;
 		}
 #endif
-		// Ensure each byte of the_buffer_copy differs from the_buffer to force a full update.
-		const VIDEO_MODE &mode = VideoMonitors[0]->get_current_mode();
-		const int len = VIDEO_MODE_ROW_BYTES * VIDEO_MODE_Y;
-		for (int i = 0; i < len; i++)
-			the_buffer_copy[i] = !the_buffer[i];
+		// the_buffer_copy belongs to the emulation thread, which updates the display at the Mac VBL
+		__atomic_store_n(&force_full_update, true, __ATOMIC_RELEASE);
 	}
 }
 
@@ -2209,16 +2220,35 @@ static void video_refresh_window_static(void)
 	// Ungrab mouse if requested
 	possibly_ungrab_mouse();
 
-	// Update display (static variant)
+	// The display itself is updated at the Mac VBL, see update_display_at_vbl()
+}
+
+// Find what the Mac changed and mark it for presenting. Runs on the emulation thread at the
+// Mac VBL, just before present_sdl_video(), so every presented frame matches the Mac frame
+// buffer at that VBL. When this ran on the redraw thread's own clock, frames were repeated, skipped
+// or mixed whenever the two clocks drifted past each other.
+static void update_display_at_vbl(void)
+{
+#ifdef ENABLE_VOSF
+	if (use_vosf)
+		return;
+#endif
+	if (drv == NULL)
+		return;
+
 	static uint32 tick_counter = 0;
-	if (++tick_counter >= frame_skip) {
-		tick_counter = 0;
-		const VIDEO_MODE &mode = drv->mode;
-		if ((int)VIDEO_MODE_DEPTH >= VIDEO_DEPTH_8BIT)
-			update_display_static_bbox(drv);
-		else
-			update_display_static(drv);
-	}
+	if (++tick_counter < frame_skip)
+		return;
+	tick_counter = 0;
+
+	if (__atomic_exchange_n(&force_full_update, false, __ATOMIC_ACQ_REL))
+		invalidate_buffer_copy();
+
+	const VIDEO_MODE &mode = drv->mode;
+	if ((int)VIDEO_MODE_DEPTH >= VIDEO_DEPTH_8BIT)
+		update_display_static_bbox(drv);
+	else
+		update_display_static(drv);
 }
 
 

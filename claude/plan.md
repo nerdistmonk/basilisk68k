@@ -6,7 +6,7 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 
 ## Status
 
-- The last code change is `894544c7` (standalone GUI `--config`, slot ROM vendor and part number, see `completed.md`).
+- The last code change is `HASH` (screen updated at the Mac VBL, see `completed.md`).
 - Supported machines: the IIci ROM as `modelid 5` (68030 with FPU) and the Quadra 650 ROM as `modelid 14` (68040). The settings window calls them "Mac IICI (System 7.0+)" and "Quadra 650 (System 7.1+)". `modelid 14` is the Quadra 900's ID, so Mac OS identifies it as a Quadra 900 (Gestalt machine type 20).
 - The Quadra 900 ROM is dropped by the user's choice (see `completed.md`, Closed by decision). Do not spend time on it.
 
@@ -25,7 +25,7 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 
 ## Open verification
 
-- **Video timing check (suggested by the user, 2026-12-02).** The Mac's 60 Hz interrupt (VBL) and the window copy run on separate host clocks that are not synchronised. The tick thread (`tick_func`, `src/Unix/main_unix.cpp`) fires every 16625 µs (60.15 Hz). The redraw thread (`redraw_func`, `src/SDL/video_sdl3.cpp`, `VIDEO_REFRESH_HZ 60`) copies the frame buffer every 16667 µs, times `frameskip`. So the copy drifts against the Mac's frames (one frame shown twice or skipped about every 6.7 s at `frameskip 1`), and it can catch a frame that is half drawn. With the speed limit on, the Mac takes realistic time to draw each frame, which makes a half-drawn copy more likely. The limit itself does not change VBL timing; its 2 ms sleep slices can delay the guest's VBL handling by up to about 2 ms. Not measured: whether any of this is visible in games. A possible direction is copying the screen right after the guest's VBL. Ask before changing anything.
+- **Palette timing (found 2026-12-03, not measured).** In 256 colours and fewer, the Mac's palette changes (`set_palette`, emulation thread) are applied by the redraw thread (`handle_palette_changes`, `src/SDL/video_sdl3.cpp`) on its own 60.00 Hz clock. So a new palette can reach the screen a frame after the pixels drawn for it, and palette fades or colour cycling may show the same 6.6 s beat that `HASH` removed for pixels. A possible fix is applying the palette in `update_display_at_vbl`. Ask before changing anything.
 
 ## Open audit items (2.0)
 

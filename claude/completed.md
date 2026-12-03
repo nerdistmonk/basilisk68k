@@ -27,6 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
+- `HASH`: the screen is updated at the Mac VBL, so frames are no longer repeated, skipped or mixed when the redraw thread's clock drifts past the Mac's.
 - `894544c7`: the standalone `basilisk68kGUI` honours `--config` and passes it to `basilisk68k`; the slot ROM vendor and part number are "R.Shaklfrd-Claude" and "basilisk68k".
 - `2ce1c047`: the frame buffer is mapped once at the largest mode's size, so a colour-depth switch no longer overwrites the JIT translation cache.
 - `ce01ad13`: Time Manager, `Microseconds` and the 60 Hz tick use the monotonic clock, so a host clock step no longer stalls or rushes them.
@@ -486,6 +487,24 @@ From the inherited TODO item "Fix the video mode switch to cope with a different
 The frame buffer is now mapped once, sized for the largest mode in the mode list (built in `VideoInit` before the first map), and kept at the same address until `VideoExit`. A mode switch clears the part the new mode uses and reuses it. `vm_release_framebuffer` only restores read/write access, since VOSF may leave pages read-only. Cost: the largest mode's buffer for the whole run, about 1.2 MB for a 640x480 window.
 
 - **Verified:** ASan/UBSan build and release build, no new warnings. Release build, JIT on, `displaycolordepth 8`: 256 → Thousands → Millions → 256, each redrawn, with the frame buffer and JIT cache mappings unchanged in `/proc/<pid>/maps`. ASan/UBSan build, JIT off, `displaycolordepth 8`: 256 → Thousands → Black & White → Thousands, no reports up to exit. Release build, JIT on, `displaycolordepth 0`: six boots, one of them switched to Thousands. Special > Shut Down exits on every run. A rare start-up crash seen during this testing also happens without the fix (see `plan.md`, "Observed, not investigated").
+
+### Screen updated at the Mac VBL (`HASH`)
+
+Suggested by the user as a video timing check.
+
+- **Fault.** The Mac's 60 Hz interrupt comes from the tick thread every 16625 µs (60.15 Hz), and the emulation thread presents the screen inside it (`VideoInterrupt` → `present_sdl_video`). The check for changed 64×64 blocks (`update_display_static_bbox` / `update_display_static`) ran in the redraw thread every 16667 µs (60.00 Hz). In 256 colours and millions, the present copies the live Mac buffer, but only inside the rectangle from that thread's last check. In other depths, the pixels were converted at the check. A VBL with no check since the previous one presented nothing, so the frame repeated and the next jumped two. Changes made after the last check, outside its rectangle, appeared a frame late, mixing two frames. The clocks cross every 6.6 s, and timing jitter (including the speed limiter's 2 ms sleeps) gave bursts of about 30 bad VBLs at each crossing.
+- **Confirmed** with a guest test app and a probe build. The app redraws on every Ticks change: 30 s of full-screen fills, then 30 s of a 32×32 square moving 4 px per tick. The probe compares a shadow of the host texture with the live Mac buffer at each present. Settings match the user's: Q650 ROM, `modelid 14`, 68040, `cpulimit` 40 MHz, JIT off, `frameskip 1`, 640×480.
+  - 256 colours: in the full-screen phase, 75 of 1790 frames repeated, 75 skipped and 41 mixed. In the square phase, 163 of 1791 VBLs presented nothing.
+  - Millions: 482 presents in the full-screen phase differed from the Mac buffer. In the square phase, 159 of 1791 VBLs presented nothing.
+- **Fix.** `update_display_at_vbl` (`src/SDL/video_sdl3.cpp`) runs the check on the emulation thread in `VideoInterrupt`, just before the present, still honouring `frameskip`. The redraw thread keeps event handling, mouse ungrab, the full-screen quit and palette changes. A window expose now sets `force_full_update` for the next VBL instead of writing `the_buffer_copy` from the redraw thread. VOSF builds with VOSF in use are unchanged.
+- **Cost.** The check now runs on the emulation thread. Per VBL (host microbenchmark of the same loop): 15–37 µs at 640×480, about 140 µs at 1152×870×32, and about 0.4 ms at 1920×1080×32 (2.4% of a frame). With the speed limit on it falls in the limiter's idle time.
+- **Verified:** release build, 0 warnings. VOSF build: only its two known warnings. Probe build of this change, same test and settings:
+  - 256 colours and millions: 0 empty presents, 0 presents differing from the Mac buffer, and every VBL showed the next frame in both phases. In millions the guest is still mid-fill at most VBLs, as on real hardware.
+  - Thousands: 0 differing presents and an even frame step during the test.
+  - A `displaycolordepth 1` boot ran and shut down cleanly.
+  - Release build, 256 colours, Monitors control panel: Thousands → Black & White → 256, each redrawn correctly.
+  - After covering the window with another X window and removing it, the screen was repainted; it differed from before only in the menu-bar clock.
+  - Special > Shut Down exits on every run.
 
 ## Verification log (completed work)
 
