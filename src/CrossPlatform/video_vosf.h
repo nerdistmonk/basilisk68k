@@ -475,8 +475,8 @@ static void update_display_dga_vosf(VIDEO_DRV_DGA_INIT)
 	const uint32 n_pixels_left = VIDEO_MODE_X - (n_chunks * n_pixels);
 	const uint32 src_chunk_size = TrivialBytesPerRow(n_pixels, VIDEO_MODE_DEPTH);
 	const uint32 dst_chunk_size = TrivialBytesPerRow(n_pixels, DepthModeForPixelDepth(VIDEO_DRV_DEPTH));
-	assert(src_chunk_size * n_chunks <= src_bytes_per_row);
-	assert(dst_chunk_size * n_chunks <= dst_bytes_per_row);
+	assert(src_chunk_size * n_chunks <= (uint32)src_bytes_per_row);
+	assert(dst_chunk_size * n_chunks <= (uint32)dst_bytes_per_row);
 	const uint32 src_chunk_size_left = src_bytes_per_row - (n_chunks * src_chunk_size);
 	const uint32 dst_chunk_size_left = dst_bytes_per_row - (n_chunks * dst_chunk_size);
 

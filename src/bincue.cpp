@@ -469,13 +469,17 @@ static bool LoadCueSheet(const char *cuefile, CueSheet *cs)
 
 
 		tlast = &cs->tracks[cs->tcnt - 1];
-		tlast->length = buf.st_size/cs->raw_sector_size
-						- tlast->start + totalPregap;
+		{
+			// Signed, so a last track starting past the end of the file is caught
+			off_t last_length = buf.st_size/cs->raw_sector_size
+								- (off_t)tlast->start + totalPregap;
 
-		if (tlast->length < 0) {
-			D(bug("Binary file too short \n"));
- 		  	goto fail;	
-   	    }
+			if (last_length < 0) {
+				D(bug("Binary file too short \n"));
+				goto fail;
+			}
+			tlast->length = last_length;
+		}
 
 		// save bin file length and pointer
 
