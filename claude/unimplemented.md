@@ -33,7 +33,7 @@
 ## Quirks
 
 - **`ignoresegv` defaults to true** (`src/prefs_items.cpp:145`). Real emulator faults are skipped silently by default. The SIGSEGV quit path runs only with `ignoresegv false`.
-- **The Quadra 650 reports itself as a Quadra 900.** The settings window's "Quadra 650" entry is `modelid 14`, the Quadra 900's ID, so Mac OS identifies it as a Quadra 900 (Gestalt machine type 20). Left as is for now (see `plan.md`, Open decisions).
+- **The Quadra 650 reports itself as a Quadra 900.** The settings window's "Quadra 650" entry is `modelid 14`, the Quadra 900's ID, so Mac OS identifies it as a Quadra 900 (Gestalt machine type 20). Kept by user choice (2026-12-03), as the safer option. Reporting a Quadra 650 would need `modelid 30` (Gestalt 36): a `case 30` in `ModelCPUType` (`src/include/mac_model.h`), the model menu and strings, and handling of saved `modelid 14` prefs.
 - **RAM is capped at 1023 MB** (`src/Unix/main_unix.cpp:440`). Apple Personal Diagnostics fails above that, so a larger `ramsize` is cut to 1023 MB. Not fixed by user choice: no 68k Mac came close (a real IIci takes at most 128 MB, a Quadra 650 at most 136 MB), and System 7 and Mac OS 8.1 were not built for that much.
 
 

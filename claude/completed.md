@@ -432,7 +432,8 @@ The limiter's estimated rates ran the Mac about 2.4× too fast. The user measure
   - 68030: 16 MHz 1.590M/s (IIci scaled to 16 MHz, 1.31; MacBench ships no 16 MHz result), 25 MHz 2.459M/s (IIci, 2.05), 33 MHz 3.565M/s (PowerBook 150, 2.99), 40 MHz 5.483M/s (IIfx, 4.60).
   - 68000 and 68020 keep their old, uncalibrated rates.
 - **Verified:** Release build, 0 warnings. As `macemutest` under Xvfb, Quadra 650 ROM, `modelid 14`, 68040 33 MHz, JIT off: MacBench Processor 10.17 (target 10.14). Special > Shut Down exits.
-- **Not measured:** the other presets on our side, and any preset with the JIT on.
+- **JIT on:** the user reports (2026-12-03) that scores with the JIT on are only very slightly slower than with it off, and that this is fine. Closed.
+- **Not measured:** the other presets on our side. The 68030 16 MHz rate stays scaled from the IIci, and the 68000 and 68020 rates stay uncalibrated estimates; accepted.
 
 ### Audit items from the 2.0 bug sweep (`dc3eed1c`)
 
@@ -633,3 +634,5 @@ These are accepted, and no further work is planned. The user made each decision.
   - The Q900 ROM waits about 4 s at the grey screen at every boot, and MacBench reports a divide-by-zero error (#126) with its Quadra 630 row at 0.00.
   - PRAM was reinitialised at every boot: the `CLKNOMEM` emulop (`src/emul_op.cpp`) clobbers D2 on reads, so the ROM's 'NuMc' validity check failed. A scratch fix that keeps D2's other bytes made the check pass, but the wait and the MacBench error stayed.
   - Theory, not confirmed: every XPRAM write from this ROM decodes as register 0x01 (D1 = `0x00008438`), overwriting the byte that holds the wait flag.
+- **Quadra 650 alert sounds: not a bug (2026-12-03).** The 2026-12-02 report of no alert sounds with the Quadra 650 ROM was a false alarm; the user confirmed alert sounds worked all along. The item is removed from `plan.md`. Do not reopen it.
+- **Quadra 650 keeps reporting as a Quadra 900 (2026-12-03).** The user chose to keep `modelid 14` as the safer option rather than add `modelid 30`. See `unimplemented.md`, Quirks.

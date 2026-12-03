@@ -6,7 +6,7 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 
 ## Status
 
-- The last code change is `b0da99f4` (CPU speed limit presets calibrated against MacBench, see `completed.md`).
+- The last code change is `2ce1c047` (frame buffer kept across mode switches, see `completed.md`).
 - Supported machines: the IIci ROM as `modelid 5` (68030 with FPU) and the Quadra 650 ROM as `modelid 14` (68040). The settings window calls them "Mac IICI (System 7.0+)" and "Quadra 650 (System 7.1+)". `modelid 14` is the Quadra 900's ID, so Mac OS identifies it as a Quadra 900 (Gestalt machine type 20).
 - The Quadra 900 ROM is dropped by the user's choice (see `completed.md`, Closed by decision). Do not spend time on it.
 
@@ -22,15 +22,12 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 ## Open decisions
 
 - **FPU accuracy.** The FPU uses host x87 long doubles, not SoftFloat. Options given to the user: keep it and fix individual bugs; a hybrid that keeps Basilisk's FPU decoder and does the arithmetic with SoftFloat `floatx80` (from WinUAE/fs-uae, several sessions of work, slower per FPU instruction, JIT FPU compilation turned off); or the full fs-uae core (`fs-uae_plan.md`). I recommended the hybrid. Not decided. Known FPU bugs, not fixed, are listed in `completed.md` (FPU unnormal entry): `fp_do_isnan`, packed decimal, and the `wrd1 && 0x7fff0000` typo.
-- **Quadra 650 identity.** Making the second model report as a Quadra 650 needs `modelid 30` (Gestalt 36): a `case 30` in `ModelCPUType` (`src/include/mac_model.h`), the model menu and strings, and handling of saved `modelid 14` prefs. Left as `modelid 14` for now; the user leaned towards leaving it unless something depends on it (for example the alert sound item below).
 
 ## Open verification
 
 - Gamepad support was tested only with SDL's virtual gamepad under Xvfb. Test it with a real controller.
 - The controller database lookup order is verified only for the custom path (`gamecontrollerdb` prefs). The config directory, executable directory and `DATADIR` fallbacks were read in code but not run.
-- **Quadra 650: no alert sounds (user report, 2026-12-02).** With the Quadra 650 ROM and `modelid 14`, the user hears no alert sounds. The IIci is fine. In the sandbox (SDL dummy audio driver), both ROMs open Basilisk's sound component and reach `PlaySourceBuffer` when Quack is clicked in the Sound control panel. The Quadra 650 ROM brings its own `thng` (80 bytes, against 72) and `sift` -16563 (5024 bytes, against 5020) resources, and the Sound panel's Add… button is enabled because the ROM sees a sound input. Not yet known: whether the blocks reaching SDL are silent, muted, or in a format `src/SDL/audio_sdl3.cpp` drops (it plays only `twos` and `raw `). The user paused this. The `modelid 14`/Quadra 650 ROM mismatch may matter; untested.
 - **Video timing check (suggested by the user, 2026-12-02).** The Mac's 60 Hz interrupt (VBL) and the window copy run on separate host clocks that are not synchronised. The tick thread (`tick_func`, `src/Unix/main_unix.cpp`) fires every 16625 µs (60.15 Hz). The redraw thread (`redraw_func`, `src/SDL/video_sdl3.cpp`, `VIDEO_REFRESH_HZ 60`) copies the frame buffer every 16667 µs, times `frameskip`. So the copy drifts against the Mac's frames (one frame shown twice or skipped about every 6.7 s at `frameskip 1`), and it can catch a frame that is half drawn. With the speed limit on, the Mac takes realistic time to draw each frame, which makes a half-drawn copy more likely. The limit itself does not change VBL timing; its 2 ms sleep slices can delay the guest's VBL handling by up to about 2 ms. Not measured: whether any of this is visible in games. A possible direction is copying the screen right after the guest's VBL. Ask before changing anything.
-- CPU speed limit presets: calibrated in `b0da99f4` from the user's MacBench 2.0 Processor runs with the JIT off. Only 68040 33 MHz was rerun after the change (10.17, target 10.14). Not measured with the JIT on. 68030 16 MHz is the IIci scaled down, since MacBench ships no 16 MHz result. The 68000 and 68020 rates are uncalibrated estimates.
 - The standalone `basilisk68kGUI` ignores `--config`. Only `main_unix` sets `UserPrefsPath` (`src/Unix/main_unix.cpp:322-323`), and `LoadPrefs` reads it at `src/Unix/prefs_unix.cpp:184`. The standalone uses the default prefs location.
 - Re-run `--enable-vosf` (`-DENABLE_VOSF=ON`). It was last booted before the VHD and x86 FPU removals and the rebrand.
 - Check the guest-side "V2.0" slot ROM board revision. Only the banner and `--help` are checked.
