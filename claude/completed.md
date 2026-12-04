@@ -27,7 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
-- PENDING: the version is now 2.2 (`version.h`, `src/Unix/CMakeLists.txt`).
+- `20b9019f`: the version is now 2.2 (`version.h`, `src/Unix/CMakeLists.txt`).
 - `ce47217f`: the FPU oracle tools and `tree2hfs.py` are added to `claude/tools/`.
 - `6435729e`: an exception whose vector holds an odd address raises an address error, as in fs-uae, instead of running at the odd address; an odd bus or address error vector (double fault) prints FATAL and quits; `cputest4` added (18 checks on the 68030, 16 on the 68040).
 - `b58b0104`: the settings window's RAM size list stops at 512 MB; the "1024 MB" choice is gone.
@@ -928,7 +928,7 @@ A second comparison of our CPU core with fs-uae (`nerdistmonk/fs-uae`), covering
 - **Banks build:** with VOSF, the settings window and BINCUE on, it builds with 0 warnings. Every app, run one at a time, gives the same result as the direct build with the JIT off, on the IIci and the Quadra 650. Speed, sound, network and CD-ROM were not checked.
 - Verified: `fputest6` IIci 0 bad (3 skipped) with the direct and banks builds; Quadra 650 JIT off 0, JIT on 3, none skipped. All guests shut down from the menu.
 
-### Version 2.2 (PENDING)
+### Version 2.2 (`20b9019f`)
 
 - The version is now 2.2 by the user's request (2026-12-04), for the CPU and FPU work since `v2.0`. `VERSION_MINOR` is 2 and `VERSION_STRING` reads "Basilisk68k V2.2 SDL3" (`src/include/version.h`; the string is not used by the code). `project(basilisk68k VERSION 2.2)` is in `src/Unix/CMakeLists.txt`.
 - The banner, the About dialog and the slot ROM board revision ("V2.2", the same length as before) take the version from `VERSION_MAJOR` and `VERSION_MINOR`.
