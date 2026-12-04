@@ -82,18 +82,16 @@ prefs_desc common_prefs_items[] = {
 	{"yearofs", TYPE_INT32, 0,			"year offset"},
 	{"dayofs", TYPE_INT32, 0,			"day offset"},
 	{"mag_rate", TYPE_STRING, 0,			"rate of magnification"},
-	{"gammaramp", TYPE_STRING, false,	"gamma ramp (on, off or fullscreen)"},
 	{"swap_opt_cmd", TYPE_BOOLEAN, false,	"swap option and command key"},
 	{"ignoresegv", TYPE_BOOLEAN, false,    "ignore illegal memory accesses"},
 	{"host_domain", TYPE_STRING, true,	"handle DNS requests for this domain on the host (slirp only)"},
 	{"title", TYPE_STRING, false,	"window title"},
 	{"sound_buffer", TYPE_INT32, false,	"sound buffer length"},
-	{"name_encoding", TYPE_INT32, false,	"file name encoding"},
 	{"cpulimit", TYPE_BOOLEAN, false,	"limit CPU to the speed of a real Mac at startup"},
 	{"cpuspeed", TYPE_INT32, false,	"CPU speed limit [MHz], snapped to the speeds Macs shipped with"},
 	{"speedhotkey", TYPE_STRING, false,	"hotkey toggling the CPU speed limit (ctrl+f12, esc+f12, ctrl+f11, ctrl+f10 or none)"},
 	{"init_grab", TYPE_BOOLEAN, false,	"initially grabbing mouse"},
-	{"xpram", TYPE_STRING, false, "path of xpram file"},
+	{"hardcursor", TYPE_BOOLEAN, false,	"never grab the mouse (overrides init_grab and click to grab)"},
 	{NULL, TYPE_END, false, NULL} // End of list
 };
 

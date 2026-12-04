@@ -507,6 +507,8 @@ static void draw_video_pane(void)
 
 	label("Renderer (next launch):");
 	combo_str_pref("##sdlrender", "sdlrender", sdlrender_items, 3, "opengl");
+	ImGui::SameLine();
+	check_pref("VSync", "sdl_vsync");
 
 	label("Scale factor:");
 	if (edit_text("##mag_rate", ed.mag_rate, 80))
@@ -678,6 +680,7 @@ static void draw_input_pane(void)
 	ImGui::Text("%s  ->  Cmd", swapped ? "Alt" : "Super");
 
 	ImGui::SeparatorText("Mouse");
+	check_pref("Never grab the mouse", "hardcursor");
 	label("Mouse wheel:");
 	int mode = PrefsFindInt32("mousewheelmode");
 	if (ImGui::RadioButton("Scrolls page##wheel", mode == 0))
