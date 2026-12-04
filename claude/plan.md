@@ -30,11 +30,7 @@ None.
 
 ## Inherited TODO items
 
-Moved from the old `TODO` file, inherited from Basilisk II.
-
-Features:
-- Sound in. Not implemented; only constants exist in `src/include/audio_defs.h`.
-- Serial driver: XOn/XOff handshaking. Not implemented; host `IXON` is cleared (`src/Unix/serial_unix.cpp:66`).
+None left. Each item from the old Basilisk II `TODO` file is done (`completed.md`) or left as is (`unimplemented.md`).
 
 ## Planned work
 
