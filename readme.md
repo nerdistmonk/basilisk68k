@@ -13,10 +13,10 @@
 - Renderer chosen in the Audio/Video pane: OpenGL (default), Software or Vulkan. A change applies on the next launch.
 - Focused on supporting the IICI and Quadra 650 specifically, with the correct CPU auto selected for which machine you choose. (Both systems work in 7.6.1)
 - Optional CPU speed limit (System pane) that runs the Mac at the speed of a real 68030 or 68040 at historically accurate clockspeeds, for software that misbehaves on an unrealistically fast CPU (e.g. Full Tilt! Pinball running in slow motion). A hotkey (Ctrl+F12 by default, configurable) toggles it while the Mac runs, and the window title shows when it is on. Prefs: `cpulimit`, `cpuspeed` (MHz), `speedhotkey`.
+- Newly modernized CPU/FPU core code, allowing for a more accurate imitation of the 68030 and 68040 with their FPU units while doing far more accurate arithmetic.
 
 ## Yet to be implemented features
-- Update UAE 68k vendor code to 2026 standards, in progress.
-- MMU support for AU/X, this is mostly tied to updating UAE vendor code as the newest FS-UAE has a working MMU.
+- MMU support for AU/X.
 
 ## Build Requirements
 - GNU/Linux x86-64
