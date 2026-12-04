@@ -94,12 +94,6 @@ static SDL_Thread *redraw_thread = NULL;			// Redraw thread
 static volatile bool thread_stop_req = false;
 static volatile bool thread_stop_ack = false;		// Acknowledge for thread_stop_req
 
-#ifdef ENABLE_VOSF
-static bool use_vosf = false;						// Flag: VOSF enabled
-#else
-static const bool use_vosf = false;					// VOSF not possible
-#endif
-
 static uint8 ctrl_keys_down = 0;					// Bit 0: Left Ctrl, bit 1: Right Ctrl (see track_ctrl_key)
 static bool quit_full_screen = false;				// Flag: full-screen close requested from redraw thread
 static bool fullscreen_key_latched = false;			// Flag: last Return key-down was Ctrl-Return, so its key-up toggles fullscreen
@@ -165,19 +159,9 @@ static bool SDLCALL on_sdl_event_generated(void *userdata, SDL_Event *event);
  *  SDL surface locking glue
  */
 
-#ifdef ENABLE_VOSF
-#define SDL_VIDEO_LOCK_VOSF_SURFACE(SURFACE) do {				\
-	if (sdl_window && SDL_GetWindowFlags(sdl_window) & (SDL_WINDOW_FULLSCREEN))	\
-		the_host_buffer = (uint8 *)(SURFACE)->pixels;			\
-} while (0)
-#else
-#define SDL_VIDEO_LOCK_VOSF_SURFACE(SURFACE)
-#endif
-
 #define SDL_VIDEO_LOCK_SURFACE(SURFACE) do {	\
 	if (SDL_MUSTLOCK(SURFACE)) {				\
 		SDL_LockSurface(SURFACE);				\
-		SDL_VIDEO_LOCK_VOSF_SURFACE(SURFACE);	\
 	}											\
 } while (0)
 
@@ -230,7 +214,7 @@ static void *vm_acquire_framebuffer(uint32 size)
 	return fb_mapping;
 }
 
-// Keeps the mapping for the next mode; VOSF may have left pages read-only
+// Keeps the mapping for the next mode, readable and writable
 static inline void vm_release_framebuffer([[maybe_unused]] void *fb, [[maybe_unused]] uint32 size)
 {
 	if (fb_mapping != VM_MAP_FAILED)
@@ -446,17 +430,11 @@ public:
 	SDL_Surface *s;	// The surface we draw into
 };
 
-#ifdef ENABLE_VOSF
-static void update_display_window_vosf(driver_base *drv);
-#endif
 static void update_display_static(driver_base *drv);
 static void update_display_at_vbl(void);
 
 static driver_base *drv = NULL;	// Pointer to currently used driver object
 
-#ifdef ENABLE_VOSF
-# include "video_vosf.h"
-#endif
 
 driver_base::driver_base(SDL_monitor_desc &m)
 	: monitor(m), mode(m.get_current_mode()), init_ok(false), s(NULL)
@@ -619,21 +597,13 @@ static SDL_Surface *init_sdl_video(int width, int height, int depth, Uint32 flag
             guest_surface = SDL_CreateSurface(width, height, SDL_GetPixelFormatForMasks(8, 0, 0, 0, 0));
             break;
 		case VIDEO_DEPTH_8BIT:
-#ifdef ENABLE_VOSF
-			guest_surface = SDL_CreateSurface(width, height, SDL_GetPixelFormatForMasks(8, 0, 0, 0, 0));
-#else
 			guest_surface = SDL_CreateSurfaceFrom(width, height, SDL_GetPixelFormatForMasks(8, 0, 0, 0, 0), the_buffer, pitch);
-#endif
 			break;
 		case VIDEO_DEPTH_16BIT:
 			guest_surface = SDL_CreateSurface(width, height, SDL_GetPixelFormatForMasks(16, 0xf800, 0x07e0, 0x001f, 0));
 			break;
 		case VIDEO_DEPTH_32BIT:
-#ifdef ENABLE_VOSF
-			guest_surface = SDL_CreateSurface(width, height, SDL_GetPixelFormatForMasks(32, 0x00ff0000, 0x0000ff00, 0x000000ff, 0xff000000));
-#else
 			guest_surface = SDL_CreateSurfaceFrom(width, height, SDL_GetPixelFormatForMasks(32, 0xff000000, 0x00ff0000, 0x0000ff00, 0x000000ff), the_buffer, pitch);
-#endif
 			host_surface = guest_surface;
 			break;
         default:
@@ -721,9 +691,8 @@ static int present_sdl_video()
 		SDL_UnlockMutex(sdl_update_video_mutex);
 		return -1;
 	}
-	// Without VOSF a 32-bit guest surface is the Mac's big-endian frame buffer.
-	// With VOSF the blitter has already written it in host order.
-	if (host_surface == guest_surface && !use_vosf)
+	// A 32-bit guest surface is the Mac's big-endian frame buffer
+	if (host_surface == guest_surface)
 		for (int y = 0; y < sdl_update_video_rect.h; y++) {
 			for (int x = 0; x < sdl_update_video_rect.w; x++)
 				dstPixels[x] = __builtin_bswap32(srcPixels[x]);
@@ -780,9 +749,6 @@ void driver_base::set_video_mode(int flags, int pitch)
 {
 	if ((s = init_sdl_video(VIDEO_MODE_X, VIDEO_MODE_Y, VIDEO_MODE_DEPTH, flags, pitch)) == NULL)
 		return;
-#ifdef ENABLE_VOSF
-	the_host_buffer = (uint8 *)s->pixels;
-#endif
 }
 
 void driver_base::init()
@@ -796,37 +762,11 @@ void driver_base::init()
 
 	int aligned_height = (VIDEO_MODE_Y + 15) & ~15;
 
-#ifdef ENABLE_VOSF
-	use_vosf = true;
-	// Allocate memory for frame buffer (SIZE is extended to page-boundary)
-	the_buffer_size = page_extend((aligned_height + 2) * pitch);
+	// Allocate memory for frame buffer
+	the_buffer_size = (aligned_height + 2) * pitch;
+	the_buffer_copy = (uint8 *)calloc(1, the_buffer_size);
 	the_buffer = (uint8 *)vm_acquire_framebuffer(the_buffer_size);
-	the_buffer_copy = (uint8 *)malloc(the_buffer_size);
-	D(bug("the_buffer = %p, the_buffer_copy = %p, the_host_buffer = %p\n", the_buffer, the_buffer_copy, the_host_buffer));
-
-	// Check whether we can initialize the VOSF subsystem and it's profitable
-	if (!video_vosf_init(monitor)) {
-		WarningAlert(GetString(STR_VOSF_INIT_ERR));
-		use_vosf = false;
-	}
-	else if (!video_vosf_profitable()) {
-		video_vosf_exit();
-		printf("VOSF acceleration is not profitable on this platform, disabling it\n");
-		use_vosf = false;
-	}
-    if (!use_vosf) {
-		free(the_buffer_copy);
-		vm_release_framebuffer(the_buffer, the_buffer_size);
-		the_host_buffer = NULL;
-	}
-#endif
-	if (!use_vosf) {
-		// Allocate memory for frame buffer
-		the_buffer_size = (aligned_height + 2) * pitch;
-		the_buffer_copy = (uint8 *)calloc(1, the_buffer_size);
-		the_buffer = (uint8 *)vm_acquire_framebuffer(the_buffer_size);
-		D(bug("the_buffer = %p, the_buffer_copy = %p\n", the_buffer, the_buffer_copy));
-	}
+	D(bug("the_buffer = %p, the_buffer_copy = %p\n", the_buffer, the_buffer_copy));
 
 	set_video_mode(display_type == DISPLAY_SCREEN ? SDL_WINDOW_FULLSCREEN : 0, pitch);
 
@@ -894,25 +834,11 @@ driver_base::~driver_base()
 		the_buffer = NULL;
 	}
 
-	// Free frame buffer(s)
-	if (!use_vosf) {
-		if (the_buffer_copy) {
-			free(the_buffer_copy);
-			the_buffer_copy = NULL;
-		}
+	// Free frame buffer copy
+	if (the_buffer_copy) {
+		free(the_buffer_copy);
+		the_buffer_copy = NULL;
 	}
-#ifdef ENABLE_VOSF
-	else {
-		if (the_buffer_copy) {
-			D(bug(" freeing the_buffer_copy at %p\n", the_buffer_copy));
-			free(the_buffer_copy);
-			the_buffer_copy = NULL;
-		}
-
-		// Deinitialize VOSF
-		video_vosf_exit();
-	}
-#endif
 
 	SDL_ShowCursor();
 }
@@ -1053,11 +979,6 @@ bool SDL_monitor_desc::video_open(void)
 
 bool VideoInit(void)
 {
-#ifdef ENABLE_VOSF
-	// Zero the mainBuffer structure
-	mainBuffer.dirtyPages = NULL;
-	mainBuffer.pageInfo = NULL;
-#endif
 
 	// Create Mutexes
 	if ((sdl_events_lock = SDL_CreateMutex()) == NULL)
@@ -1383,15 +1304,6 @@ void SDL_monitor_desc::set_palette(uint8 *pal, int num_in)
 			ExpandMap[i] = SDL_MapRGB(SDL_GetPixelFormatDetails(drv->s->format), NULL, pal[c*3+0], pal[c*3+1], pal[c*3+2]);
 		}
 
-#ifdef ENABLE_VOSF
-		if (use_vosf) {
-			// We have to redraw everything because the interpretation of pixel values changed
-			LOCK_VOSF;
-			PFLAG_SET_ALL;
-			UNLOCK_VOSF;
-			memset(the_buffer_copy, 0, VIDEO_MODE_ROW_BYTES * VIDEO_MODE_Y);
-		}
-#endif
 	}
 
 	// Have the new colors set at the next display update
@@ -1630,15 +1542,6 @@ static void invalidate_buffer_copy()
 static void force_complete_window_refresh()
 {
 	if (display_type == DISPLAY_WINDOW) {
-#ifdef ENABLE_VOSF
-		if (use_vosf) {	// VOSF refresh
-			LOCK_VOSF;
-			PFLAG_SET_ALL;
-			UNLOCK_VOSF;
-			invalidate_buffer_copy();
-			return;
-		}
-#endif
 		// the_buffer_copy belongs to the emulation thread, which updates the display at the Mac VBL
 		__atomic_store_n(&force_full_update, true, __ATOMIC_RELEASE);
 	}
@@ -2058,8 +1961,6 @@ static void update_display_static_bbox(driver_base *drv)
 // may specialise the code according to the current screen depth and
 // display type. A clever compiler would do that job by itself though...
 
-// NOTE: update_display_vosf is inlined too
-
 static inline void possibly_quit_dga_mode()
 {
 	// Quit full-screen mode if requested (something terrible has happened and we
@@ -2103,43 +2004,6 @@ static void video_refresh_dga(void)
 	video_refresh_window_static();
 }
 
-#ifdef ENABLE_VOSF
-#if DIRECT_ADDRESSING
-static void video_refresh_dga_vosf(void)
-{
-	// Quit full-screen mode if requested
-	possibly_quit_dga_mode();
-	
-	// Update display (VOSF variant)
-	static uint32 tick_counter = 0;
-	if (++tick_counter >= frame_skip) {
-		tick_counter = 0;
-		if (mainBuffer.dirty) {
-			LOCK_VOSF;
-			update_display_dga_vosf(drv);
-			UNLOCK_VOSF;
-		}
-	}
-}
-#endif
-
-static void video_refresh_window_vosf(void)
-{
-	// Ungrab mouse if requested
-	possibly_ungrab_mouse();
-	
-	// Update display (VOSF variant)
-	static uint32 tick_counter = 0;
-	if (++tick_counter >= frame_skip) {
-		tick_counter = 0;
-		if (mainBuffer.dirty) {
-			LOCK_VOSF;
-			update_display_window_vosf(drv);
-			UNLOCK_VOSF;
-		}
-	}
-}
-#endif // def ENABLE_VOSF
 
 static void video_refresh_window_static(void)
 {
@@ -2155,10 +2019,6 @@ static void video_refresh_window_static(void)
 // or mixed whenever the two clocks drifted past each other.
 static void update_display_at_vbl(void)
 {
-#ifdef ENABLE_VOSF
-	if (use_vosf)
-		return;
-#endif
 	if (drv == NULL)
 		return;
 
@@ -2189,20 +2049,10 @@ static void VideoRefreshInit(void)
 {
 	// TODO: set up specialised 8bpp VideoRefresh handlers ?
 	if (display_type == DISPLAY_SCREEN) {
-#if ENABLE_VOSF && (DIRECT_ADDRESSING)
-		if (use_vosf)
-			video_refresh = video_refresh_dga_vosf;
-		else
-#endif
-			video_refresh = video_refresh_dga;
+		video_refresh = video_refresh_dga;
 	}
 	else {
-#ifdef ENABLE_VOSF
-		if (use_vosf)
-			video_refresh = video_refresh_window_vosf;
-		else
-#endif
-			video_refresh = video_refresh_window_static;
+		video_refresh = video_refresh_window_static;
 	}
 }
 
@@ -2213,12 +2063,6 @@ static inline void do_video_refresh(void)
 
 	// Update display
 	video_refresh();
-
-	// Set new palette if it was changed. Without VOSF this is done at the Mac VBL, see update_display_at_vbl()
-#ifdef ENABLE_VOSF
-	if (use_vosf)
-		handle_palette_changes();
-#endif
 }
 
 // This function is called on non-threaded platforms from a timer interrupt
