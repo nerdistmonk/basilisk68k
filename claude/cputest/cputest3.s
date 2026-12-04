@@ -79,6 +79,16 @@ c0:	moveq	#0,%d6
 	ext.l	%d0
 	move.l	%d0,32+6*4(%a4)
 
+| ---- slot 24: MOVEM.L A0/A1/A2,-(A0): A0 is stored after A2 and A1
+	moveq	#49,%d2
+1:	lea	-64(%sp),%a0
+	move.l	%a0,%d1
+	movem.l	%a0-%a2,-(%a0)
+	dbra	%d2,1b
+	move.l	(%a0),%d0
+	sub.l	%d1,%d0
+	move.l	%d0,32+24*4(%a4)
+
 | ---- slots 7-8: first trace PC after TRAP #8 with T1 set,
 | minus the handler (7) and minus the instruction after the next one (8)
 	clr.l	28(%a4)

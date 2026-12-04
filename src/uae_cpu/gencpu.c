@@ -553,8 +553,15 @@ static void genmovemle (uae_u16 opcode)
     start_brace ();
     if (table68k[opcode].dmode == Apdi) {
 	printf ("\tuae_u16 amask = mask & 0xff, dmask = (mask >> 8) & 0xff;\n");
-	printf ("\twhile (amask) { srca -= %d; %s m68k_areg(regs, movem_index2[amask])); amask = movem_next[amask]; }\n",
-		size, putcode);
+	if (cpu_level > 1) {
+	    /* 68020 and later store An minus the operand size when An is in the list. */
+	    if (next_cpu_level < 1)
+		next_cpu_level = 1;
+	    printf ("\twhile (amask) { srca -= %d; %s m68k_areg(regs, movem_index2[amask]) - (movem_index2[amask] == (int)dstreg ? %d : 0)); amask = movem_next[amask]; }\n",
+		    size, putcode, size);
+	} else
+	    printf ("\twhile (amask) { srca -= %d; %s m68k_areg(regs, movem_index2[amask])); amask = movem_next[amask]; }\n",
+		    size, putcode);
 	printf ("\twhile (dmask) { srca -= %d; %s m68k_dreg(regs, movem_index2[dmask])); dmask = movem_next[dmask]; }\n",
 		size, putcode);
 	printf ("\tm68k_areg(regs, dstreg) = srca;\n");

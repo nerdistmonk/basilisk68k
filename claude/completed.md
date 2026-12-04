@@ -27,6 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
+- PENDING: MOVEM to -(An) with An in the list stores An minus the operand size on the 68020 and later (interpreter and JIT), as in fs-uae; `cputest3` has 23 checks.
 - `9dcb3f8f`: BCHG/BCLR/BSET to a PC-relative operand and static BTST to an immediate are illegal, and BKPT, CALLM and RTM stack the instruction's address, as in fs-uae; `cputest3` added (22 checks).
 - `2e610882`: JIT block-info pools are mapped below 4 GB, fixing the rare start-up segfault.
 - `03c2a7d6`: an unknown 68040 MMU opcode (e.g. `F520`) stacks the instruction's address in its line F frame, not the address 2 bytes past it.
@@ -814,6 +815,13 @@ A second comparison of our CPU core with fs-uae (`nerdistmonk/fs-uae`), covering
   - `src/uae_cpu/gencpu.c` stacked the address 2 bytes past BKPT, CALLM and RTM. BKPT now stacks its own address, as fs-uae does. fs-uae has CALLM and RTM only on the 68020, where its handler stacks PC+2; from the 68030 on they are not in its table, so the frame holds the instruction's address. The generated handler checks `CPUType` to do the same. The generated files now include `main.h` for `CPUType`.
 - **New test:** `claude/cputest/cputest3` (built by `build.sh`, read by `cputest3.py`) checks the master stack bit, MOVEM pre-decrement with the base register in the list, trace across TRAP, T0 trace, odd JMP, and these illegal forms. MOVEC PCR is checked to stay illegal.
 - **Verified:** `cputest3` on the IIci went from 15 bad to 9, and on the Quadra 650 (JIT off) from 14 to 8. The remaining failures are the five open CPU differences. With the JIT on, a copy with the odd JMP removed gives the same 8 on the Quadra 650. `cputest` and `cputest2` still pass on the IIci (JIT off) and the Quadra 650 (JIT on). 0 warnings in the release and the three warning builds. The 68020 CALLM/RTM path was checked in the generated code only: the test image runs Mac OS 7.6.1, which does not support the 68020, so it bombs at boot ("unimplemented trap") as a 68020 Mac II (model 6), with the old build too.
+
+### MOVEM to -(An) with An in the list (PENDING)
+
+- **Bug** (third CPU comparison, confirmed by `cputest3` slots 5 and 6): MOVEM to -(An) with An in the register list stored the initial An. On the 68020 and later it stores the initial An minus the operand size, and fs-uae's interpreter (`genmovemle`) does that from cpu level 2 on. The 68000 and 68010 store the initial An.
+- **Fix:** `src/uae_cpu/gencpu.c` `genmovemle` stores `An - size` for An at cpu level 2 and up, and generates the old handler for levels 0 and 1. `src/uae_cpu/compiler/gencomp.c` `genmovemle` loads `srca - size` for An instead of the register; the JIT only runs on the 68020 and later. fs-uae's x86 JIT takes a separate path for this case that subtracts the size once per stored register, so with other address registers above An it stores less than its own interpreter does. We follow the interpreter.
+- **New check:** slot 24, MOVEM.L A0-A2,-(A0), where A0 is stored after A2 and A1.
+- **Verified:** all three MOVEM checks pass on the IIci and the Quadra 650 (JIT off) and on the Quadra 650 with the JIT on. `cputest3` is now at 7 bad (IIci) and 6 (Quadra 650); the JIT run uses a copy without the odd JMP and also gives 6. A build with only the interpreter change failed all three checks under the JIT, so the JIT really translates these MOVEMs. `cputest` and `cputest2` still pass on the IIci (JIT off) and the Quadra 650 (JIT on). 0 warnings in the release and the three warning builds.
 
 ## Verification log (completed work)
 
