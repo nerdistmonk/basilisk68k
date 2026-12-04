@@ -27,7 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
-- PENDING: 68000/68010 support, Classic ROM support, 24-bit addressing and real addressing are removed; the generated 68020/030/040 code is unchanged, and the banks build compiles and boots again.
+- `548f5d7a`: 68000/68010 support, Classic ROM support, 24-bit addressing and real addressing are removed; the generated 68020/030/040 code is unchanged, and the banks build compiles and boots again.
 - `e7454cb1`: the Quadra 650 menu entry reads "(System 7.5+)" and the start-up line reads "by R.Shaklfrd-Claude".
 - `42ea3ff9`: an odd JMP, JSR, RTS, RTD, RTR, RTE, BSR, Bcc or DBcc target raises an address error with a format B (68020/030) or format 2 (68040) frame, as in fs-uae; the JIT hands odd targets to the interpreter instead of crashing the host. `cputest3` has 70 checks.
 - `be351028`: T0 traces change-of-flow instructions as in fs-uae (no more opcode guessing); the JIT interprets while T0 or T1 is set.
@@ -870,7 +870,7 @@ A second comparison of our CPU core with fs-uae (`nerdistmonk/fs-uae`), covering
 - **Change** (user request, 2026-12-04): the model menu (`src/Unix/prefs_editor_imgui.cpp`) and `STR_MODELID_14_LAB` (`src/user_strings.cpp`) read "Quadra 650 (System 7.5+)" instead of "(System 7.1+)". `STR_ABOUT_TEXT2`, printed only by the start-up line in `main_unix.cpp`, reads "by R.Shaklfrd-Claude" instead of "by Christian Bauer et al.". The About dialog's "© 1997-2008 Christian Bauer et al." copyright notice is unchanged.
 - **Verified:** the release build prints "Basilisk68k V2.0 by R.Shaklfrd-Claude"; the release binary and `basilisk68kGUI` contain the new label. 0 warnings in the release and the three warning builds.
 
-### 68000/68010 and real addressing removed (PENDING)
+### 68000/68010 and real addressing removed (`548f5d7a`)
 
 - **Decision** (user, 2026-12-04): drop the 68000/68010 and real addressing, keep banks addressing (the future MMU needs per-access translation, and fs-uae does not allow the JIT with the MMU). The user warned that this code has fooled earlier sessions into calling live code dead, so every removal below was traced first.
 - **Why each part was dead or unwanted:**
