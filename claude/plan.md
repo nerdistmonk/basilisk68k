@@ -26,7 +26,7 @@ None.
 
 ## Observed, not investigated
 
-- Seen during the frame buffer fix (2026-12-03): the guest crashed once after quitting Full Tilt! Space Cadet pinball mid-play, on the binary before `a05f11f9`. Not reproduced.
+None.
 
 ## Inherited TODO items
 
@@ -34,11 +34,9 @@ None left. Each item from the old Basilisk II `TODO` file is done (`completed.md
 
 ## Planned work
 
-The CPU core work is at its last step, the MMU; the rest is not started. The three fs-uae comparisons are finished and every difference they found is fixed (see `completed.md`, up to `42ea3ff9`). The FPU bug hunt is finished: see `completed.md`, from "FPU wrong-answer fixes from the bug hunt" on, and `unimplemented.md` for the limits left. The original steps 1–8 are finished, moot or dropped (see `completed.md`). Known limits left by the user's choice are in `unimplemented.md`.
+None. The CPU core work is finished. The three fs-uae comparisons are finished and every difference they found is fixed (see `completed.md`, up to `42ea3ff9`). The FPU bug hunt is finished: see `completed.md`, from "FPU wrong-answer fixes from the bug hunt" on, and `unimplemented.md` for the limits left. The original steps 1–8 are finished, moot or dropped (see `completed.md`). The MMU port and A/UX support are dropped by the user's choice (see `completed.md`, Closed by decision). Known limits left by the user's choice are in `unimplemented.md`.
 
-- Improve the vendored UAE CPU core in place, in small verified pieces (as with the FPU, `ROL.L`, JIT checksum and fs-uae CPU fixes). `readme.md` lists this as in progress under "Yet to be implemented features". Replacing the core with fs-uae's is off the table, by the user's choice (2026-12-03). The FPU keeps host long double arithmetic and its bugs are fixed one at a time; SoftFloat is declined (2026-12-03). Porting fs-uae's MMU into our core, keeping our glue, is the next item.
-- Next: port fs-uae's MMU. The user's torture test (2026-12-04) found no crash and nothing to fix first (see `completed.md`, User report), and the odd exception vector found by reading the code is fixed (`6435729e`). The port: `cpummu30.cpp` for the 68030, with `mmu030_table_search` and the PMOVE/PTEST/PFLUSH handlers, and `cpummu.cpp` for the 68040. Ask before starting it. uae4arm (`lubomyr/uae4arm`) is no use here: its MMU instructions (`mmu_op30fake_*` in `src/newcpu.cpp`) are stubs, where PFLUSH only clears MMUSR and PTEST only matches the TTRs.
-- A/UX MMU support. It needs the MMU port above (`readme.md`, "Yet to be implemented features").
+Any later CPU or FPU fix is made in the vendored UAE core, in place, in small verified pieces (as with the FPU, `ROL.L`, JIT checksum and fs-uae CPU fixes). Replacing the core with fs-uae's is off the table, by the user's choice (2026-12-03). The FPU keeps host long double arithmetic and its bugs are fixed one at a time; SoftFloat is declined (2026-12-03).
 
 ## Working rules
 
@@ -56,7 +54,7 @@ These come from the user's instructions. Follow them in every session.
 - Commit and push only on explicit instruction. Use `git -c user.name=nerdistmonk -c user.email=5949983+nerdistmonk@users.noreply.github.com`. Add the trailer `Co-authored-by: copilot-swe-agent[bot] <198982749+Copilot@users.noreply.github.com>`.
 - Close background processes cleanly. Stop emulators by literal PID. Do not use `pkill`, `killall` or `kill $VAR`.
 - Shut a running Mac down with Special > Shut Down before quitting the emulator. Killing it is like pulling the power cord and can corrupt the disk image.
-- fs-uae is the only reference for CPU, FPU and MMU behaviour. Don't use other emulators' code (ARAnyM is ruled out, see `completed.md`, Closed by decision) or manuals over it.
+- fs-uae is the only reference for CPU and FPU behaviour. Don't use other emulators' code (ARAnyM is ruled out, see `completed.md`, Closed by decision) or manuals over it.
 - The decisions recorded in `completed.md` are the user's. Do not reverse them without asking.
 
 ## Environment

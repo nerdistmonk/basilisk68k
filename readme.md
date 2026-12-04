@@ -16,9 +16,6 @@
 - Newly modernized CPU/FPU core code, allowing for a more accurate imitation of the 68030 and 68040 with their FPU units while doing far more accurate arithmetic.
 - The new CPU core has been tested in over 350 different metrics, it scores identical to qemu in the paranoia.c floating point test, where qemu has one reported flaw, compared to BasiliskII which reports 1 serious defect and two flaws.
 
-## Yet to be implemented features
-- MMU support for AU/X.
-
 ## Build Requirements
 - GNU/Linux x86-64
 - GCC (tested with 14.2 and 16.2)
