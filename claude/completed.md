@@ -27,6 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
+- PENDING: T0 traces change-of-flow instructions as in fs-uae (no more opcode guessing); the JIT interprets while T0 or T1 is set.
 - `b650fdc8`: a T1 trace stays pending across exceptions 5-7 and 32-47 before the 68040, as in fs-uae.
 - `909d3874`: exceptions keep the M bit; only an interrupt taken on the master stack clears it, as in fs-uae. Fixes the corrupted interrupt stack pointer after RTE.
 - `471211ae`: MOVEM to -(An) with An in the list stores An minus the operand size on the 68020 and later (interpreter and JIT), as in fs-uae; `cputest3` has 23 checks.
@@ -836,6 +837,19 @@ A second comparison of our CPU core with fs-uae (`nerdistmonk/fs-uae`), covering
 - **Bug** (third CPU comparison, confirmed by `cputest3` slot 7 on the IIci): `Exception()` in `src/uae_cpu/newcpu.cpp` always cleared `SPCFLAG_DOTRACE`, so with T1 set the trace pending from the TRAP itself was lost on the 68030, and the first trace came after the handler's first instruction. fs-uae (`exception_check_trace`) keeps the trace pending for exceptions 5, 6, 7 and 32-47 (divide by zero, CHK/CHK2, TRAPV/TRAPcc, TRAP #n) when T1 was set, below the 68040. The trace exception is then taken before the handler's first instruction, with the handler's address stacked.
 - **Fix:** after clearing the trace flags, `Exception()` sets `SPCFLAG_DOTRACE` again in that case (`CPUType < 4`).
 - **Verified:** slot 7 passes on the IIci with the JIT off and on (JIT on: copy without the odd JMP). The Quadra 650 is unchanged (the 68040 clears the trace) and still passes. `cputest3` is now at 4 bad on both, from the two open items. `cputest` and `cputest2` still pass on the IIci (JIT off) and the Quadra 650 (JIT on). 0 warnings in the release and the three warning builds.
+
+### T0 trace as in fs-uae; the JIT interprets while tracing (PENDING)
+
+- **Bugs** (third CPU comparison, confirmed by `cputest3`):
+  - `do_trace` in `src/uae_cpu/newcpu.cpp` guessed from the next opcode whether T0 should trace it. Its DBcc mask (`0xf0f0`/`0x5050`) also matched `SUBQ.W #8,(A0)`, which was traced (slot 9), and SR writes were missing, so ANDI to SR was not traced (slot 10).
+  - New slots 25 and 26 count the traces over a subroutine run 50 times first. The interpreter gave 5 under T0, missing the ANDI to SR (fs-uae: 6). With the JIT on, compiled code was not traced at all: 2 under T0 and 7 under T1 (fs-uae: 6 and 11).
+- **Fix**, following fs-uae:
+  - `check_t0_trace()` arms the trace when T0 is set without T1 (68020 and later). The generated code (`gencpu.c`) calls it after taken JMP, JSR, RTS, RTD, RTR, BSR, Bcc and DBcc, before ORI, ANDI and EORI to SR and MOVE to SR, before ORI, ANDI and EORI to CCR on the 68020/030, and after NOP, MOVE to USP, MOVEC, CAS, CAS2, MOVES, PFLUSH, PTEST, CINV and CPUSH on the 68040 only. `fpuop_bcc` and `fpuop_dbcc` call it when they branch.
+  - `MakeFromSR_T0()` (RTE, STOP and the word SR writes) arms the trace when T0 was set before and the SR write changes T1, T0, S, M or the mask.
+  - `Exception()` keeps a T0 trace pending across exceptions 5-7 and 32-47 below the 68040, as for T1.
+  - `do_trace` only records the traced instruction's address, and arms the trace for T1.
+  - `m68k_do_compile_execute` (`compemu_support.cpp`) runs the interpreter while T0 or T1 is set. fs-uae also does this while M is set; we don't, since that is not part of this fix.
+- **Verified:** slots 9, 10, 25 and 26 pass on the IIci and the Quadra 650 with the JIT off and on (JIT on: copy without the odd JMP). `cputest3` is now at 2 bad on both, both from the odd jump item. `cputest`, `cputest2`, `fputest2` and `fputest3` still pass on the IIci (JIT off) and the Quadra 650 (JIT on), and the Quadra 650 JIT counts for `fputest4`-`6` are unchanged (30, 27, 3). The generated handlers were checked: ORI to CCR has the check in the 68020/030 handler only. 0 warnings in the release and the three warning builds.
 
 ## Verification log (completed work)
 

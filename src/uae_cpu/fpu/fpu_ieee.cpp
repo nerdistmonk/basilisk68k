@@ -1540,8 +1540,10 @@ void FFPU fpuop_dbcc(uae_u32 opcode, uae_u32 extra)
 
 		// condition reversed.
 		// if ((m68k_dreg (regs, reg) & 0xffff) == 0xffff)
-		if ((m68k_dreg (regs, reg) & 0xffff) != 0xffff)
-		m68k_setpc (pc + disp);
+		if ((m68k_dreg (regs, reg) & 0xffff) != 0xffff) {
+			m68k_setpc (pc + disp);
+			check_t0_trace ();
+		}
 	}
 }
 
@@ -1594,6 +1596,7 @@ void FFPU fpuop_bcc(uae_u32 opcode, uaecptr pc, uae_u32 extra)
 		if ((opcode & 0x40) == 0)
 			extra = (uae_s32) (uae_s16) extra;
 		m68k_setpc (pc + extra);
+		check_t0_trace ();
 	}
 }
 

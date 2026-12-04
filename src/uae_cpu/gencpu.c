@@ -840,6 +840,36 @@ static int source_is_imm1_8 (struct instr *i)
     return i->stype == 3;
 }
 
+/* T0 trace (as in fs-uae): change-of-flow instructions on the 68020 and later. */
+static void check_trace (void)
+{
+    if (cpu_level >= 2) {
+	printf ("\tif (regs.t0) check_t0_trace();\n");
+	if (next_cpu_level < 1)
+	    next_cpu_level = 1;
+    }
+}
+
+/* Instructions that T0 also traces on the 68040 only. */
+static void trace_t0_68040_only (void)
+{
+    if (cpu_level == 4) {
+	printf ("\tif (regs.t0) check_t0_trace();\n");
+	if (next_cpu_level < 3)
+	    next_cpu_level = 3;
+    }
+}
+
+/* ORI, ANDI and EORI to SR are traced by T0; to CCR on the 68020/030 only. */
+static void sr_trace (wordsizes size)
+{
+    if (size == sz_byte && cpu_level == 4) {
+	if (next_cpu_level < 3)
+	    next_cpu_level = 3;
+    } else
+	check_trace ();
+}
+
 static void gen_opcode (unsigned long int opcode)
 {
     struct instr *curi = table68k + opcode;
@@ -890,8 +920,9 @@ static void gen_opcode (unsigned long int opcode)
 	if (curi->size == sz_byte) {
 	    printf ("\tsrc &= 0xFF;\n");
 	}
+	sr_trace (curi->size);
 	printf ("\tregs.sr %c= src;\n", curi->mnemo == i_EORSR ? '^' : '|');
-	printf ("\tMakeFromSR();\n");
+	printf ("\t%s();\n", curi->size == sz_byte ? "MakeFromSR" : "MakeFromSR_T0");
 	break;
      case i_ANDSR:
 	printf ("\tMakeSR();\n");
@@ -899,8 +930,9 @@ static void gen_opcode (unsigned long int opcode)
 	if (curi->size == sz_byte) {
 	    printf ("\tsrc |= 0xFF00;\n");
 	}
+	sr_trace (curi->size);
 	printf ("\tregs.sr &= src;\n");
-	printf ("\tMakeFromSR();\n");
+	printf ("\t%s();\n", curi->size == sz_byte ? "MakeFromSR" : "MakeFromSR_T0");
 	break;
      case i_SUB:
 	genamode (curi->smode, "srcreg", curi->size, "src", 1, 0);
@@ -1158,12 +1190,14 @@ static void gen_opcode (unsigned long int opcode)
 	break;
      case i_MV2SR:
 	genamode (curi->smode, "srcreg", sz_word, "src", 1, 0);
-	if (curi->size == sz_byte)
+	if (curi->size == sz_byte) {
 	    printf ("\tMakeSR();\n\tregs.sr &= 0xFF00;\n\tregs.sr |= src & 0xFF;\n");
-	else {
+	    printf ("\tMakeFromSR();\n");
+	} else {
+	    check_trace ();
 	    printf ("\tregs.sr = src;\n");
+	    printf ("\tMakeFromSR_T0();\n");
 	}
-	printf ("\tMakeFromSR();\n");
 	break;
      case i_SWAP:
 	genamode (curi->smode, "srcreg", sz_long, "src", 1, 0);
@@ -1207,6 +1241,7 @@ static void gen_opcode (unsigned long int opcode)
      case i_MVR2USP:
 	genamode (curi->smode, "srcreg", curi->size, "src", 1, 0);
 	printf ("\tregs.usp = src;\n");
+	trace_t0_68040_only ();
 	break;
      case i_MVUSP2R:
 	genamode (curi->smode, "srcreg", curi->size, "src", 2, 0);
@@ -1215,11 +1250,12 @@ static void gen_opcode (unsigned long int opcode)
      case i_RESET:
 	break;
      case i_NOP:
+	trace_t0_68040_only ();
 	break;
      case i_STOP:
 	genamode (curi->smode, "srcreg", curi->size, "src", 1, 0);
 	printf ("\tregs.sr = src;\n");
-	printf ("\tMakeFromSR();\n");
+	printf ("\tMakeFromSR_T0();\n");
 	printf ("\tm68k_setstopped(1);\n");
 	break;
      case i_RTE:
@@ -1265,9 +1301,9 @@ static void gen_opcode (unsigned long int opcode)
 		printf ("\telse if ((format & 0xF000) == 0xb000) { m68k_areg(regs, 7) += 84; break; }\n");
 	    }
 	    printf ("\telse { Exception(14,0); goto %s; }\n", endlabelstr);
-	    printf ("\tregs.sr = newsr; MakeFromSR();\n}\n");
+	    printf ("\tregs.sr = newsr; MakeFromSR_T0();\n}\n");
 	    pop_braces (old_brace_level);
-	    printf ("\tregs.sr = newsr; MakeFromSR();\n");
+	    printf ("\tregs.sr = newsr; MakeFromSR_T0();\n");
 	    printf ("\tm68k_setpc_rte(newpc);\n");
 	    fill_prefetch_0 ();
 	    need_endlabel = 1;
@@ -1281,6 +1317,7 @@ static void gen_opcode (unsigned long int opcode)
 	printf ("\tm68k_areg(regs, 7) += offs;\n");
 	printf ("\tm68k_setpc_rte(pc);\n");
 	fill_prefetch_0 ();
+	check_trace ();
 	/* PC is set and prefetch filled. */
 	m68k_pc_offset = 0;
 	break;
@@ -1301,6 +1338,7 @@ static void gen_opcode (unsigned long int opcode)
      case i_RTS:
 	printf ("\tm68k_do_rts();\n");
 	fill_prefetch_0 ();
+	check_trace ();
 	m68k_pc_offset = 0;
 	break;
      case i_TRAPV:
@@ -1317,18 +1355,21 @@ static void gen_opcode (unsigned long int opcode)
 	printf ("\tregs.sr |= sr; m68k_setpc(pc);\n");
 	fill_prefetch_0 ();
 	printf ("\tMakeFromSR();\n");
+	check_trace ();
 	m68k_pc_offset = 0;
 	break;
      case i_JSR:
 	genamode (curi->smode, "srcreg", curi->size, "src", 0, 0);
 	printf ("\tm68k_do_jsr(m68k_getpc() + %d, srca);\n", m68k_pc_offset);
 	fill_prefetch_0 ();
+	check_trace ();
 	m68k_pc_offset = 0;
 	break;
      case i_JMP:
 	genamode (curi->smode, "srcreg", curi->size, "src", 0, 0);
 	printf ("\tm68k_setpc(srca);\n");
 	fill_prefetch_0 ();
+	check_trace ();
 	m68k_pc_offset = 0;
 	break;
      case i_BSR:
@@ -1344,6 +1385,7 @@ static void gen_opcode (unsigned long int opcode)
 	}
 	printf ("\tm68k_do_bsr(m68k_getpc() + %d, s);\n", m68k_pc_offset);
 	fill_prefetch_0 ();
+	check_trace ();
 	m68k_pc_offset = 0;
 	break;
      case i_Bcc:
@@ -1384,6 +1426,7 @@ static void gen_opcode (unsigned long int opcode)
 	}
 	printf ("\tm68k_incpc ((uae_s32)src + 2);\n");
 	fill_prefetch_0 ();
+	check_trace ();
 	printf ("return;\n");
 	printf ("didnt_jump:;\n");
 	}
@@ -1416,6 +1459,7 @@ static void gen_opcode (unsigned long int opcode)
 	}
 	printf ("\t\t\tm68k_incpc((uae_s32)offs + 2);\n");
 	fill_prefetch_0 ();
+	check_trace ();
 	printf ("return;\n");
 	printf ("\t\t}\n");
 	printf ("\t}\n");
@@ -1926,6 +1970,7 @@ static void gen_opcode (unsigned long int opcode)
 	printf ("\tuae_u32 *regp = regs.regs + regno;\n");
 	printf ("\tif (! m68k_move2c(src & 0xFFF, regp)) goto %s;\n", endlabelstr);
 	need_endlabel = 1;
+	trace_t0_68040_only ();
 	break;
      case i_CAS:
 	{
@@ -1950,6 +1995,7 @@ static void gen_opcode (unsigned long int opcode)
 	     default: printf ("m68k_dreg(regs, rc) = dst;\n"); break;
 	    }
 	    pop_braces (old_brace_level);
+	    trace_t0_68040_only ();
 	}
 	break;
      case i_CAS2:
@@ -1998,6 +2044,7 @@ static void gen_opcode (unsigned long int opcode)
 	    printf ("\t%s = %s;\n", second, second_val);
 	    printf ("\t}\n");
 	}
+	trace_t0_68040_only ();
 	}
 	break;
      case i_MOVES:		/* ignore DFC and SFC because we have no MMU */
@@ -2025,6 +2072,7 @@ static void gen_opcode (unsigned long int opcode)
 	    genastore ("src", Dreg, "(extra >> 12) & 7", curi->size, "");
 	    printf ("\t}\n");
 	    pop_braces (old_brace_level);
+	    trace_t0_68040_only ();
 	}
 	break;
      case i_BKPT:		/* only needed for hardware emulators */
@@ -2237,6 +2285,7 @@ static void gen_opcode (unsigned long int opcode)
 	/* gb-- srcreg now contains the cache field */
 	printf ("\tif (srcreg&0x2)\n");
 	printf ("\t\tflush_icache(%d);\n", (int)(30 + ((opcode >> 3) & 3))); 
+	trace_t0_68040_only ();
 	break;
      case i_CPUSHL:
      case i_CPUSHP:
@@ -2244,6 +2293,7 @@ static void gen_opcode (unsigned long int opcode)
 	/* gb-- srcreg now contains the cache field */
 	printf ("\tif (srcreg&0x2)\n");
 	printf ("\t\tflush_icache(%d);\n", (int)(40 + ((opcode >> 3) & 3))); 
+	trace_t0_68040_only ();
 	break;
      case i_MOVE16:
 	if ((opcode & 0xfff8) == 0xf620) {
@@ -2280,6 +2330,7 @@ static void gen_opcode (unsigned long int opcode)
 	sync_m68k_pc ();
 	swap_opcode ();
 	printf ("\tmmu_op(opcode,extra);\n");
+	trace_t0_68040_only ();
 	break;
      case i_MMUOP030:
 	printf ("\tuaecptr pc = m68k_getpc ();\n");

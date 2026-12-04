@@ -253,6 +253,8 @@ extern uae_s32 ShowEA (int reg, amodes mode, wordsizes size, char *buf);
 
 extern void MakeSR (void);
 extern void MakeFromSR (void);
+extern void MakeFromSR_T0 (void);
+extern void check_t0_trace (void);
 extern void Exception (int, uaecptr);
 extern void dump_counts (void);
 extern int m68k_move2c (int, uae_u32 *);

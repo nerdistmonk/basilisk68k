@@ -6589,6 +6589,19 @@ static void m68k_do_compile_execute(void)
 			if (m68k_do_specialties ())
 				return;
 		}
+		/* Compiled code is not traced: interpret while T0 or T1 is set (as in fs-uae). */
+		while (regs.t0 || regs.t1) {
+			uae_u32 opcode = GET_OPCODE;
+#if FLIGHT_RECORDER
+			m68k_record_step(m68k_getpc());
+#endif
+			(*cpufunctbl[opcode])(opcode);
+			cpu_check_ticks();
+			if (SPCFLAGS_TEST(SPCFLAG_ALL)) {
+				if (m68k_do_specialties ())
+					return;
+			}
+		}
 	}
 }
 

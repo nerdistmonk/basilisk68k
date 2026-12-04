@@ -537,10 +537,14 @@ void MakeSR (void)
 			   | GET_CFLG);
 }
 
-void MakeFromSR (void)
+static void MakeFromSR_x (int t0trace)
 {
 	int oldm = regs.m;
 	int olds = regs.s;
+	int oldt0 = regs.t0;
+	int changed = regs.t1 != ((regs.sr >> 15) & 1) || regs.t0 != ((regs.sr >> 14) & 1)
+		|| regs.s != ((regs.sr >> 13) & 1) || regs.m != ((regs.sr >> 12) & 1)
+		|| regs.intmask != ((regs.sr >> 8) & 7);
 
 	regs.t1 = (regs.sr >> 15) & 1;
 	regs.t0 = (regs.sr >> 14) & 1;
@@ -592,6 +596,30 @@ void MakeFromSR (void)
 		/* Keep SPCFLAG_DOTRACE, we still want a trace exception for
 	   SR-modifying instructions (including STOP).  */
 		SPCFLAGS_CLEAR( SPCFLAG_TRACE );
+	/* An SR write with T0 already set is traced, even if it clears T0 (as in fs-uae). */
+	if (t0trace && changed && oldt0 && CPUType >= 2 && !regs.stopped) {
+		SPCFLAGS_CLEAR( SPCFLAG_TRACE );
+		SPCFLAGS_SET( SPCFLAG_DOTRACE );
+	}
+}
+
+void MakeFromSR (void)
+{
+	MakeFromSR_x(0);
+}
+
+void MakeFromSR_T0 (void)
+{
+	MakeFromSR_x(1);
+}
+
+/* Called by change-of-flow instructions: T0 (without T1) traces them (68020 and later). */
+void check_t0_trace (void)
+{
+	if (regs.t0 && !regs.t1 && CPUType >= 2) {
+		SPCFLAGS_CLEAR( SPCFLAG_TRACE );
+		SPCFLAGS_SET( SPCFLAG_DOTRACE );
+	}
 }
 
 void Exception(int nr, uaecptr oldpc)
@@ -661,9 +689,10 @@ kludge_me_do:
 	fill_prefetch_0 ();
 	/* M is only cleared above, for an interrupt taken on the master stack (as in fs-uae). */
 	SPCFLAGS_CLEAR( SPCFLAG_TRACE | SPCFLAG_DOTRACE );
-	/* Before the 68040, a T1 trace stays pending across divide by zero,
+	/* Before the 68040, a T1 or T0 trace stays pending across divide by zero,
 	 * CHK, TRAPV/TRAPcc and TRAP #n (as in fs-uae). */
-	if (regs.t1 && CPUType < 4 && (nr == 5 || nr == 6 || nr == 7 || (nr >= 32 && nr <= 47)))
+	if ((regs.t1 || (regs.t0 && CPUType >= 2)) && CPUType < 4
+			&& (nr == 5 || nr == 6 || nr == 7 || (nr >= 32 && nr <= 47)))
 		SPCFLAGS_SET( SPCFLAG_DOTRACE );
 	regs.t1 = regs.t0 = 0;
 }
@@ -1352,34 +1381,10 @@ static uaecptr last_trace_ad = 0;
 
 static void do_trace (void)
 {
-	if (regs.t0 && CPUType >= 2) {
-		uae_u16 opcode;
-		/* should also include TRAP, CHK, SR modification FPcc */
-		/* probably never used so why bother */
-		/* We can afford this to be inefficient... */
-		m68k_setpc (m68k_getpc ());
-		fill_prefetch_0 ();
-		opcode = get_word(m68k_getpc());
-		if (opcode == 0x4e72            /* RTE */
-				|| opcode == 0x4e74                 /* RTD */
-				|| opcode == 0x4e75                 /* RTS */
-				|| opcode == 0x4e77                 /* RTR */
-				|| opcode == 0x4e76                 /* TRAPV */
-				|| (opcode & 0xffc0) == 0x4e80      /* JSR */
-				|| (opcode & 0xffc0) == 0x4ec0      /* JMP */
-				|| (opcode & 0xff00) == 0x6100  /* BSR */
-				|| ((opcode & 0xf000) == 0x6000     /* Bcc */
-					&& cctrue((opcode >> 8) & 0xf))
-				|| ((opcode & 0xf0f0) == 0x5050 /* DBcc */
-					&& !cctrue((opcode >> 8) & 0xf)
-					&& (uae_s16)m68k_dreg(regs, opcode & 7) != 0))
-		{
-			last_trace_ad = m68k_getpc ();
-			SPCFLAGS_CLEAR( SPCFLAG_TRACE );
-			SPCFLAGS_SET( SPCFLAG_DOTRACE );
-		}
-	} else if (regs.t1) {
-		last_trace_ad = m68k_getpc ();
+	/* The trace frame holds the address of the traced instruction. */
+	last_trace_ad = m68k_getpc ();
+	/* T0 alone: the instruction requests the trace itself, see check_t0_trace(). */
+	if (regs.t1) {
 		SPCFLAGS_CLEAR( SPCFLAG_TRACE );
 		SPCFLAGS_SET( SPCFLAG_DOTRACE );
 	}

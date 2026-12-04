@@ -16,6 +16,7 @@ start:
 	addq.l	#3,%d0
 	move.l	%d0,4(%a4)
 	move.l	#0x52554E20,8(%a4)	| 'RUN '
+	clr.l	32+27*4(%a4)
 
 	move.w	%sr,-(%sp)
 	ori.w	#0x0700,%sr
@@ -195,6 +196,26 @@ c22:	moveq	#22*4,%d6
 	moveq	#23*4,%d6
 	bsr	pcdiff
 
+| ---- slots 25-26: traces counted over BSR tsub (run 50 times first, so the
+| JIT has compiled it) up to the ANDI that clears T: T0 (25) and T1 (26).
+| Slot 27 holds the count address while counting.
+	moveq	#49,%d2
+1:	bsr	tsub
+	dbra	%d2,1b
+	lea	32+25*4(%a4),%a0
+	clr.l	(%a0)
+	move.l	%a0,32+27*4(%a4)
+	ori.w	#0x4000,%sr
+	bsr	tsub
+	andi.w	#0x3fff,%sr
+	lea	32+26*4(%a4),%a0
+	clr.l	(%a0)
+	move.l	%a0,32+27*4(%a4)
+	ori.w	#0x8000,%sr
+	bsr	tsub
+	andi.w	#0x3fff,%sr
+	clr.l	32+27*4(%a4)
+
 	move.l	(%sp)+,0xa0(%a3)
 	move.l	(%sp)+,0x24(%a3)
 	move.l	(%sp)+,0x10(%a3)
@@ -255,13 +276,30 @@ aehandler:
 	move.l	12(%a4),%a0
 	jmp	(%a0)
 
-| Trace: records the first stacked PC and clears T1/T0 in the stacked SR.
+| Trace: when slot 27 holds an address, counts there and returns with T kept;
+| otherwise records the first stacked PC and clears T1/T0 in the stacked SR.
 trhandler:
-	tst.l	24(%a4)
+	tst.l	32+27*4(%a4)
+	beq	2f
+	move.l	%a0,-(%sp)
+	move.l	32+27*4(%a4),%a0
+	addq.l	#1,(%a0)
+	move.l	(%sp)+,%a0
+	rte
+2:	tst.l	24(%a4)
 	bne	1f
 	move.l	2(%sp),24(%a4)
 1:	andi.w	#0x3fff,(%sp)
 	rte
+
+| Under T0: BSR, two taken BNEs, BRA and RTS change the flow (5 traces, 6 with
+| the ANDI to SR after). Under T1: 9 instructions here (11 with BSR and ANDI).
+tsub:	moveq	#3,%d1
+1:	subq.w	#1,%d1
+	bne.s	1b
+	bra.s	2f
+	nop
+2:	rts
 
 | TRAP #8: in mode 1 records the M bit and A7, then returns.
 htrap:	tst.l	28(%a4)
