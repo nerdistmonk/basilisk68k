@@ -27,6 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
+- `PENDING`: CPU control registers, MMU instructions and RTE frame formats match fs-uae: 68030 PMOVE/PTEST/PFLUSH/PLOAD run on placeholder registers, CACR keeps the 68030 bits, CAAR keeps all bits, the 68040 PTEST fills MMUSR and its MMU instructions are privileged, and RTE accepts only each CPU's own formats; `cputest2` added (16 checks on the 68030, 17 on the 68040).
 - `9a80759b`: FPU: FMOVE.X and FMOVE.P store an SNaN quiet (interpreter and JIT), and a packed decimal operand that is not exact sets INEX1; packed decimal conversion both ways is ported from fs-uae (`fpu/decimal.cpp`); `fputest6` has 29 checks.
 - `5e07ba43`: FPU condition codes: N is set for NaN results with the sign bit set, and writing the FPSR keeps N with NaN and the I bit; `fputest6` added (19 checks).
 - `e0c05946`: the JIT rounds FADD, FSUB, FMUL, FDIV and FSQRT once at FPCR single or double precision, so denormal results match fs-uae; `fputest5` has 62 checks.
@@ -779,6 +780,18 @@ The user approved the batch of small FPU items: quieting an SNaN stored by FMOVE
   - With the port: JIT off and on, `fputest2` 0, `fputest3` 0; `fputest6` 0 off, 3 on (the flags of checks 2, 19 and 20, as before). These are the apps with packed operands; the others were not rerun for this change.
   - With the exponent fix: JIT off and on, `fputest2` 0, `fputest3` 0; `fputest6` 0 off, 3 on (the same flags).
   - 0 warnings with Release (JIT on), JIT off, and VOSF + standalone GUI + BIN/CUE (no build type and Release).
+
+### CPU control registers, MMU instructions and RTE frames (`PENDING`)
+
+A second comparison of our CPU core with fs-uae (`nerdistmonk/fs-uae`), covering exception frames, MOVEC, MOVES, MOVE16, CINV, CPUSH and the MMU instructions. Exception frames, trace, MOVE16, CINV and CPUSH already matched. The user approved fixing all seven differences found ("yes fix all 7").
+
+- **68030 MMU instructions** (opcodes `F000`-`F03F`) were missing from `table68k`, so PMOVE, PTEST, PFLUSH and PLOAD raised a line F exception. They now follow fs-uae's non-MMU path (`mmu_op30` in `newcpu.cpp`): PMOVE reads and writes TC, SRP, CRP, MMUSR, TT0 and TT1, which are kept but not used, PTEST clears MMUSR, and invalid forms raise line F. The table entry is at our CPU level 2, so `mmu_op30` raises line F on the 68020 and 68040 and does the privilege check itself on the 68030. `m68k_reset` clears these registers. The JIT leaves the instruction to the interpreter (`gencomp.c`).
+- **CACR** kept only the two instruction cache bits on the 68020 and 68030. It now uses fs-uae's masks: written with `0xf` (68020) or `0x3f1f` (68030), read back with `0x3` or `0x3313`, since the cache clear bits read as zero. The 68040 is unchanged.
+- **CAAR** kept only its low byte; it now keeps all 32 bits, as fs-uae does.
+- **RTE** accepted every frame format on every CPU. The 68020/030 now accept formats 0, 1, 2, 9, A and B and the 68040 formats 0, 1, 2, 3, 4 and 7; any other gives a format error. The 68040 gained format 4. RTE is now generated separately for the 68040 and the 68020/030 (`next_cpu_level`). The 68010 handler is unchanged.
+- **68040 PTEST** left MMUSR at 0. It now sets the page address of the tested address, plus T and R when a transparent translation register matches (fs-uae's `fake_mmu_match_ttr`).
+- **68040 MMU instructions** (PFLUSH, PTEST, `F500`-`F5FF`) ran in user mode; they are now privileged in `table68k`.
+- **Confirmed and verified** with a new guest test app, `claude/cputest/cputest2.s` and `.py` (16 checks on the 68030, 17 on the 68040, built by `build.sh`). The baseline failed 5 checks on the IIci (`modelid 5`, 68030, JIT off) and 4 on the Quadra 650 (`modelid 14`, 68040) with the JIT on and off. With the fixes, all pass except one older bug found by the new checks: an unknown 68040 MMU opcode such as `F520` stacks its PC 2 bytes too far. `cputest` (50) passes on the IIci and on the Quadra 650 with the JIT on and off, and `fputest2` (78) passes on the Quadra 650 with the JIT on. 0 warnings in the release and the three warning builds.
 
 ## Verification log (completed work)
 

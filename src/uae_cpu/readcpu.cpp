@@ -157,6 +157,7 @@ struct mnemolookup lookuptab[] = {
 	{ i_EMULOP, "EMULOP" },
 	
     { i_MMUOP, "MMUOP" },
+    { i_MMUOP030, "MMUOP030" },
     { i_ILLG, "" },
 };
 

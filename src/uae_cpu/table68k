@@ -255,7 +255,8 @@
 1111 0011 01ss sSSS:32:-----:-----:--:10: FRESTORE s[!Dreg,Areg,Apdi,Immd]
 
 % 68040 instructions
-1111 0101 iiii iSSS:40:-----:-----:T-:11: MMUOP    #i,s
+1111 0000 00ss sSSS:20:-----:-----:T-:11: MMUOP030 s[Dreg,Areg,Apdi,Aipi,Aind,Ad16,Ad8r,absl,absw]
+1111 0101 iiii iSSS:42:-----:-----:T-:11: MMUOP    #i,s
 1111 0100 pp00 1rrr:42:-----:-----:T-:02: CINVL    #p,Ar
 1111 0100 pp01 0rrr:42:-----:-----:T-:02: CINVP    #p,Ar
 1111 0100 pp01 1rrr:42:-----:-----:T-:00: CINVA    #p

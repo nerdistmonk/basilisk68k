@@ -1224,7 +1224,14 @@ static void gen_opcode (unsigned long int opcode)
 	    printf ("\tMakeFromSR();\n");
 	} else {
 	    int old_brace_level = n_braces;
-	    if (next_cpu_level < 0)
+	    /* The accepted frame formats differ for 68040, 68020/030 and 68010. */
+	    if (cpu_level == 4) {
+		if (next_cpu_level < 3)
+		    next_cpu_level = 3;
+	    } else if (cpu_level >= 2) {
+		if (next_cpu_level < 1)
+		    next_cpu_level = 1;
+	    } else if (next_cpu_level < 0)
 		next_cpu_level = 0;
 	    printf ("\tuae_u16 newsr; uae_u32 newpc; for (;;) {\n");
 	    genamode (Aipi, "7", sz_word, "sr", 1, 0);
@@ -1234,13 +1241,22 @@ static void gen_opcode (unsigned long int opcode)
 	    printf ("\tif ((format & 0xF000) == 0x0000) { break; }\n");
 	    printf ("\telse if ((format & 0xF000) == 0x1000) { ; }\n");
 	    printf ("\telse if ((format & 0xF000) == 0x2000) { m68k_areg(regs, 7) += 4; break; }\n");
-	    /* gb-- the next two lines are deleted in Bernie's gencpu.c */
-	    printf ("\telse if ((format & 0xF000) == 0x3000) { m68k_areg(regs, 7) += 4; break; }\n");
-	    printf ("\telse if ((format & 0xF000) == 0x7000) { m68k_areg(regs, 7) += 52; break; }\n");
-	    printf ("\telse if ((format & 0xF000) == 0x8000) { m68k_areg(regs, 7) += 50; break; }\n");
-	    printf ("\telse if ((format & 0xF000) == 0x9000) { m68k_areg(regs, 7) += 12; break; }\n");
-	    printf ("\telse if ((format & 0xF000) == 0xa000) { m68k_areg(regs, 7) += 24; break; }\n");
-	    printf ("\telse if ((format & 0xF000) == 0xb000) { m68k_areg(regs, 7) += 84; break; }\n");
+	    if (cpu_level == 1) {
+		/* gb-- the next two lines are deleted in Bernie's gencpu.c */
+		printf ("\telse if ((format & 0xF000) == 0x3000) { m68k_areg(regs, 7) += 4; break; }\n");
+		printf ("\telse if ((format & 0xF000) == 0x7000) { m68k_areg(regs, 7) += 52; break; }\n");
+		printf ("\telse if ((format & 0xF000) == 0x8000) { m68k_areg(regs, 7) += 50; break; }\n");
+	    }
+	    /* Formats 3, 4 and 7 are 68040 only; 9, A and B are 68020/68030 only (fs-uae). */
+	    if (cpu_level == 4) {
+		printf ("\telse if ((format & 0xF000) == 0x3000) { m68k_areg(regs, 7) += 4; break; }\n");
+		printf ("\telse if ((format & 0xF000) == 0x4000) { m68k_areg(regs, 7) += 8; break; }\n");
+		printf ("\telse if ((format & 0xF000) == 0x7000) { m68k_areg(regs, 7) += 52; break; }\n");
+	    } else {
+		printf ("\telse if ((format & 0xF000) == 0x9000) { m68k_areg(regs, 7) += 12; break; }\n");
+		printf ("\telse if ((format & 0xF000) == 0xa000) { m68k_areg(regs, 7) += 24; break; }\n");
+		printf ("\telse if ((format & 0xF000) == 0xb000) { m68k_areg(regs, 7) += 84; break; }\n");
+	    }
 	    printf ("\telse { Exception(14,0); goto %s; }\n", endlabelstr);
 	    printf ("\tregs.sr = newsr; MakeFromSR();\n}\n");
 	    pop_braces (old_brace_level);
@@ -2256,6 +2272,17 @@ static void gen_opcode (unsigned long int opcode)
 	sync_m68k_pc ();
 	swap_opcode ();
 	printf ("\tmmu_op(opcode,extra);\n");
+	break;
+     case i_MMUOP030:
+	printf ("\tuaecptr pc = m68k_getpc ();\n");
+	printf ("\tuae_u16 extra = %s;\n", gen_nextiword ());
+	if (curi->smode == Dreg || curi->smode == Areg)
+	    printf ("\tuaecptr extraa = 0;\n");
+	else
+	    genamode (curi->smode, "srcreg", curi->size, "extra", 0, 0);
+	sync_m68k_pc ();
+	swap_opcode ();
+	printf ("\tmmu_op30(pc, opcode, extra, extraa);\n");
 	break;
 	
 	case i_EMULOP_RETURN:

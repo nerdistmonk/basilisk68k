@@ -269,6 +269,7 @@ extern void m68k_reset (void);
 extern int m68k_do_specialties(void);
 
 extern void mmu_op (uae_u32, uae_u16);
+extern void mmu_op30 (uaecptr, uae_u32, uae_u16, uaecptr);
 
 /* Opcode of faulting instruction */
 extern uae_u16 last_op_for_exception_3;

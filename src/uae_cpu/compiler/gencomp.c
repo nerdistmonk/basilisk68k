@@ -2654,6 +2654,7 @@ gen_opcode (unsigned long int opcode)
 	break;
 	
      case i_MMUOP:
+     case i_MMUOP030:
 	isjump; 
 	failure;
 	break;

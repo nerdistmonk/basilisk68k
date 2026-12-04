@@ -674,6 +674,10 @@ static void Interrupt(int nr)
 }
 
 static int caar, cacr, tc, itt0, itt1, dtt0, dtt1, mmusr, urp, srp;
+/* 68030 MMU registers, kept but not used since there is no MMU (from fs-uae). */
+static uae_u64 fake_srp_030, fake_crp_030;
+static uae_u32 fake_tt0_030, fake_tt1_030, fake_tc_030;
+static uae_u16 fake_mmusr_030;
 
 static int movec_illg (int regno)
 {
@@ -709,7 +713,12 @@ int m68k_move2c (int regno, uae_u32 *regp)
 		case 0: regs.sfc = *regp & 7; break;
 		case 1: regs.dfc = *regp & 7; break;
 		case 2:
-			cacr = *regp & (CPUType < 4 ? 0x3 : 0x80008000);
+			if (CPUType == 2)
+				cacr = *regp & 0x0000000f;
+			else if (CPUType == 3)
+				cacr = *regp & 0x00003f1f;
+			else
+				cacr = *regp & 0x80008000;
 #if USE_JIT
 			if (CPUType < 4) {
 				set_cache_state(cacr&1);
@@ -728,7 +737,7 @@ int m68k_move2c (int regno, uae_u32 *regp)
 		case 7: dtt1 = *regp & 0xffffe364; break;
 		case 0x800: regs.usp = *regp; break;
 		case 0x801: regs.vbr = *regp; break;
-		case 0x802: caar = *regp &0xfc; break;
+		case 0x802: caar = *regp; break;
 		case 0x803: regs.msp = *regp; if (regs.m == 1) m68k_areg(regs, 7) = regs.msp; break;
 		case 0x804: regs.isp = *regp; if (regs.m == 0) m68k_areg(regs, 7) = regs.isp; break;
 		case 0x805: mmusr = *regp; break;
@@ -752,7 +761,15 @@ int m68k_movec2 (int regno, uae_u32 *regp)
 		switch (regno) {
 		case 0: *regp = regs.sfc; break;
 		case 1: *regp = regs.dfc; break;
-		case 2: *regp = cacr; break;
+		case 2:
+			/* The cache clear bits always read as zero. */
+			if (CPUType == 2)
+				*regp = cacr & 0x00000003;
+			else if (CPUType == 3)
+				*regp = cacr & 0x00003313;
+			else
+				*regp = cacr & 0x80008000;
+			break;
 		case 3: *regp = tc; break;
 		case 4: *regp = itt0; break;
 		case 5: *regp = itt1; break;
@@ -1065,6 +1082,9 @@ void m68k_reset (void)
 	SPCFLAGS_INIT( 0 );
 	regs.intmask = 7;
 	regs.vbr = regs.sfc = regs.dfc = 0;
+	fake_srp_030 = fake_crp_030 = 0;
+	fake_tt0_030 = fake_tt1_030 = fake_tc_030 = 0;
+	fake_mmusr_030 = 0;
 	fpu_reset();
 
 #if FLIGHT_RECORDER
@@ -1119,6 +1139,41 @@ void REGPARAM2 op_illg (uae_u32 opcode)
 	return;
 }
 
+/* Transparent translation register match for the 68040 PTEST, without an MMU (from fs-uae). */
+enum { TTR_NO_MATCH, TTR_OK_MATCH, TTR_NO_WRITE };
+
+static int fake_mmu_do_match_ttr(uae_u32 ttr, uaecptr addr, bool super)
+{
+	if (ttr & 0x8000) {	/* enabled */
+		uae_u8 msb = ((addr ^ ttr) & 0xff000000) >> 24;
+		uae_u8 mask = (ttr & 0x00ff0000) >> 16;
+		if (!(msb & ~mask)) {
+			if ((ttr & 0x4000) == 0) {	/* S field not ignored */
+				if (((ttr & 0x2000) == 0) != (super == 0))
+					return TTR_NO_MATCH;
+			}
+			return (ttr & 0x4) ? TTR_NO_WRITE : TTR_OK_MATCH;
+		}
+	}
+	return TTR_NO_MATCH;
+}
+
+static int fake_mmu_match_ttr(uaecptr addr, bool super, bool data)
+{
+	int res;
+	if (data) {
+		res = fake_mmu_do_match_ttr(dtt0, addr, super);
+		if (res == TTR_NO_MATCH)
+			res = fake_mmu_do_match_ttr(dtt1, addr, super);
+	} else {
+		res = fake_mmu_do_match_ttr(itt0, addr, super);
+		if (res == TTR_NO_MATCH)
+			res = fake_mmu_do_match_ttr(itt1, addr, super);
+	}
+	return res;
+}
+
+// 68040 MMU instructions
 void mmu_op(uae_u32 opcode, [[maybe_unused]] uae_u16 extra)
 {
 	if ((opcode & 0xFE0) == 0x0500) {
@@ -1126,8 +1181,162 @@ void mmu_op(uae_u32 opcode, [[maybe_unused]] uae_u16 extra)
 		mmusr = 0;
 	} else if ((opcode & 0x0FD8) == 0x548) {
 		/* PTEST */
+		uae_u32 addr = m68k_areg(regs, opcode & 7);
+		bool super = (regs.dfc & 4) != 0;
+		bool data = (regs.dfc & 3) != 2;
+		mmusr = 0;
+		if (fake_mmu_match_ttr(addr, super, data) != TTR_NO_MATCH)
+			mmusr = 0x2 | 0x1;	/* T and R */
+		mmusr |= addr & 0xfffff000;
 	} else
 		op_illg (opcode);
+}
+
+static bool mmu_op30_invea(uae_u32 opcode)
+{
+	int eamode = (opcode >> 3) & 7;
+	int rreg = opcode & 7;
+
+	// Dn, An, (An)+, -(An), immediate and PC-relative not allowed
+	return eamode == 0 || eamode == 1 || eamode == 3 || eamode == 4 || (eamode == 7 && rreg > 1);
+}
+
+static bool mmu_op30fake_pmove(uae_u32 opcode, uae_u16 next, uaecptr extra)
+{
+	int preg = (next >> 10) & 31;
+	int rw = (next >> 9) & 1;
+	int fd = (next >> 8) & 1;
+
+	if (mmu_op30_invea(opcode))
+		return true;
+	// unused low 8 bits must be zeroed
+	if (next & 0xff)
+		return true;
+	// read and fd set?
+	if (rw && fd)
+		return true;
+
+	switch (preg) {
+	case 0x10: // TC
+		if (rw)
+			put_long(extra, fake_tc_030);
+		else
+			fake_tc_030 = get_long(extra);
+		break;
+	case 0x12: // SRP
+		if (rw) {
+			put_long(extra, fake_srp_030 >> 32);
+			put_long(extra + 4, (uae_u32)fake_srp_030);
+		} else {
+			fake_srp_030 = (uae_u64)get_long(extra) << 32;
+			fake_srp_030 |= get_long(extra + 4);
+		}
+		break;
+	case 0x13: // CRP
+		if (rw) {
+			put_long(extra, fake_crp_030 >> 32);
+			put_long(extra + 4, (uae_u32)fake_crp_030);
+		} else {
+			fake_crp_030 = (uae_u64)get_long(extra) << 32;
+			fake_crp_030 |= get_long(extra + 4);
+		}
+		break;
+	case 0x18: // MMUSR
+		// FD must be always zero when MMUSR read or write
+		if (fd)
+			return true;
+		if (rw)
+			put_word(extra, fake_mmusr_030);
+		else
+			fake_mmusr_030 = get_word(extra);
+		break;
+	case 0x02: // TT0
+		if (rw)
+			put_long(extra, fake_tt0_030);
+		else
+			fake_tt0_030 = get_long(extra);
+		break;
+	case 0x03: // TT1
+		if (rw)
+			put_long(extra, fake_tt1_030);
+		else
+			fake_tt1_030 = get_long(extra);
+		break;
+	default:
+		return true;
+	}
+	return false;
+}
+
+static bool mmu_op30fake_ptest(uae_u32 opcode, uae_u16 next)
+{
+	int level = (next & 0x1C00) >> 10;
+	int a = (next >> 8) & 1;
+
+	if (mmu_op30_invea(opcode))
+		return true;
+	if (!level && a)
+		return true;
+	fake_mmusr_030 = 0;
+	return false;
+}
+
+static bool mmu_op30fake_pload(uae_u32 opcode, uae_u16 next)
+{
+	if (mmu_op30_invea(opcode))
+		return true;
+	return (next & (0x100 | 0x80 | 0x40 | 0x20)) != 0;
+}
+
+static bool mmu_op30fake_pflush(uae_u32 opcode, uae_u16 next)
+{
+	switch ((next >> 8) & 31) {
+	case 0x00:
+	case 0x02:
+		return mmu_op30fake_pload(opcode, next);
+	case 0x18:
+		return mmu_op30_invea(opcode);
+	case 0x10:
+		return false;
+	case 0x04:
+		return (next & 0x7f) != 0;
+	default:
+		return true;
+	}
+}
+
+// 68030 MMU instructions (PMOVE, PTEST, PLOAD, PFLUSH); F-line on other CPUs
+void mmu_op30(uaecptr pc, uae_u32 opcode, uae_u16 extra, uaecptr extraa)
+{
+	bool fline = true;
+
+	if (CPUType != 3) {
+		m68k_setpc(pc);
+		op_illg(opcode);
+		return;
+	}
+	if (!regs.s) {
+		m68k_setpc(pc);
+		Exception(8, 0);
+		return;
+	}
+	switch (extra >> 13) {
+	case 0:
+	case 2:
+	case 3:
+		fline = mmu_op30fake_pmove(opcode, extra, extraa);
+		break;
+	case 1:
+		fline = mmu_op30fake_pflush(opcode, extra);
+		break;
+	case 4:
+		fline = mmu_op30fake_ptest(opcode, extra);
+		break;
+	}
+	if (fline) {
+		m68k_setpc(pc);
+		op_illg(opcode);
+	}
 }
 
 static uaecptr last_trace_ad = 0;
