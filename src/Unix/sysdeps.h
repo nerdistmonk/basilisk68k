@@ -73,12 +73,8 @@
 /* BSD socket API supported */
 #define SUPPORTS_UDP_TUNNEL 1
 
-/* Use the CPU emulator to check for periodic tasks? */
+/* Periodic tasks (60Hz tick, XPRAM watchdog) run on POSIX threads */
 #define USE_PTHREADS_SERVICES
-#ifdef USE_CPU_EMUL_SERVICES
-#undef USE_PTHREADS_SERVICES
-#endif
-
 
 /* Data types */
 typedef unsigned char uint8;

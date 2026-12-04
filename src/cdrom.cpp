@@ -34,9 +34,7 @@
 #include <vector>
 #include <map>
 
-#ifndef NO_STD_NAMESPACE
 using std::vector;
-#endif
 
 #include "cpu_emulation.h"
 #include "main.h"

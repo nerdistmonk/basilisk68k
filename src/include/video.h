@@ -23,9 +23,7 @@
 
 #include <vector>
 
-#ifndef NO_STD_NAMESPACE
 using std::vector;
-#endif
 
 
 /*

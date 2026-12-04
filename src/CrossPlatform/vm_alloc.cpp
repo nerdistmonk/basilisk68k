@@ -126,10 +126,8 @@ static void *vm_acquire_internal(size_t size, int options)
 	if (options & VM_MAP_FIXED)
 		return VM_MAP_FAILED;
 
-#ifndef HAVE_VM_WRITE_WATCH
 	if (options & VM_MAP_WRITE_WATCH)
 		return VM_MAP_FAILED;
-#endif
 
 #if defined(HAVE_MMAP_VM)
 	int fd = zero_fd;
@@ -170,10 +168,8 @@ static int vm_acquire_fixed_internal(void * addr, size_t size, int options)
 	if (options & VM_MAP_SHARED)
 		return -1;
 
-#ifndef HAVE_VM_WRITE_WATCH
 	if (options & VM_MAP_WRITE_WATCH)
 		return -1;
-#endif
 
 #if defined(HAVE_MMAP_VM)
 	int fd = zero_fd;

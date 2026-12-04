@@ -66,9 +66,7 @@
 #include "ether.h"
 #include "ether_defs.h"
 
-#ifndef NO_STD_NAMESPACE
 using std::map;
-#endif
 
 #define DEBUG 0
 #include "debug.h"

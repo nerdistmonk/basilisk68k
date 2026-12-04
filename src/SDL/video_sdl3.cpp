@@ -62,9 +62,6 @@
 
 #define CODE_INVALID -1
 
-void make_window_transparent(SDL_Window *window);
-void set_mouse_ignore(SDL_Window *window, int flag);
-
 // Supported video modes
 using std::vector;
 static vector<VIDEO_MODE> VideoModes;
@@ -72,8 +69,7 @@ static vector<VIDEO_MODE> VideoModes;
 // Display types
 enum {
 	DISPLAY_WINDOW,									// windowed display
-	DISPLAY_SCREEN,									// fullscreen display
-	DISPLAY_CHROMAKEY
+	DISPLAY_SCREEN									// fullscreen display
 };
 static int display_type = DISPLAY_WINDOW;			// See enum above
 
@@ -93,12 +89,10 @@ static uint8 *the_buffer_copy = NULL;				// Copy of Mac frame buffer (for refres
 static uint32 the_buffer_size;						// Size of allocated the_buffer
 
 static bool redraw_thread_active = false;			// Flag: Redraw thread installed
-#ifndef USE_CPU_EMUL_SERVICES
 static volatile bool redraw_thread_cancel;			// Flag: Cancel Redraw thread
 static SDL_Thread *redraw_thread = NULL;			// Redraw thread
 static volatile bool thread_stop_req = false;
 static volatile bool thread_stop_ack = false;		// Acknowledge for thread_stop_req
-#endif
 
 #ifdef ENABLE_VOSF
 static bool use_vosf = false;						// Flag: VOSF enabled
@@ -553,12 +547,6 @@ static SDL_Surface *init_sdl_video(int width, int height, int depth, Uint32 flag
 	
 	if (!sdl_window) {
 		float m = get_mag_rate();
-#ifdef VIDEO_CHROMAKEY
-		if (display_type == DISPLAY_CHROMAKEY) {
-			window_flags |= SDL_WINDOW_BORDERLESS | SDL_WINDOW_TRANSPARENT;
-			SDL_SetHint("SDL_MOUSE_FOCUS_CLICKTHROUGH", "1");
-		}
-#endif
 		sdl_window = SDL_CreateWindow(
 			"",
 			m * window_width,
@@ -733,33 +721,21 @@ static int present_sdl_video()
 		SDL_UnlockMutex(sdl_update_video_mutex);
 		return -1;
 	}
-#ifdef VIDEO_CHROMAKEY
-	if (display_type == DISPLAY_CHROMAKEY && host_surface == guest_surface)
+	// Without VOSF a 32-bit guest surface is the Mac's big-endian frame buffer.
+	// With VOSF the blitter has already written it in host order.
+	if (host_surface == guest_surface && !use_vosf)
 		for (int y = 0; y < sdl_update_video_rect.h; y++) {
-			for (int x = 0; x < sdl_update_video_rect.w; x++) {
-				uint32 d = srcPixels[x];
-				dstPixels[x] = __builtin_bswap32(d | (d == VIDEO_CHROMAKEY ? 0 : 0xff)); // alpha value
-			}
+			for (int x = 0; x < sdl_update_video_rect.w; x++)
+				dstPixels[x] = __builtin_bswap32(srcPixels[x]);
 			srcPixels += host_surface->pitch >> 2;
 			dstPixels += dstPitch >> 2;
 		}
 	else
-#endif
-		// Without VOSF a 32-bit guest surface is the Mac's big-endian frame buffer.
-		// With VOSF the blitter has already written it in host order.
-		if (host_surface == guest_surface && !use_vosf)
-			for (int y = 0; y < sdl_update_video_rect.h; y++) {
-				for (int x = 0; x < sdl_update_video_rect.w; x++)
-					dstPixels[x] = __builtin_bswap32(srcPixels[x]);
-				srcPixels += host_surface->pitch >> 2;
-				dstPixels += dstPitch >> 2;
-			}
-		else
-			for (int y = 0; y < sdl_update_video_rect.h; y++) {
-				memcpy(dstPixels, srcPixels, sdl_update_video_rect.w << 2);
-				srcPixels += host_surface->pitch >> 2;
-				dstPixels += dstPitch >> 2;
-			}
+		for (int y = 0; y < sdl_update_video_rect.h; y++) {
+			memcpy(dstPixels, srcPixels, sdl_update_video_rect.w << 2);
+			srcPixels += host_surface->pitch >> 2;
+			dstPixels += dstPitch >> 2;
+		}
 	SDL_UnlockTexture(sdl_texture);
 
     // We are done working with pixels in host_surface.  Reset sdl_update_video_rect, then let
@@ -1066,16 +1042,12 @@ bool SDL_monitor_desc::video_open(void)
 	LOCK_FRAME_BUFFER;
 
 	// Start redraw/input thread
-#ifndef USE_CPU_EMUL_SERVICES
 	redraw_thread_cancel = false;
 	redraw_thread_active = ((redraw_thread = SDL_CreateThread(redraw_func, "Redraw Thread", NULL)) != NULL);
 	if (!redraw_thread_active) {
 		printf("FATAL: cannot create redraw thread\n");
 		return false;
 	}
-#else
-	redraw_thread_active = true;
-#endif
 	return true;
 }
 
@@ -1133,13 +1105,6 @@ bool VideoInit(void)
 			display_type = DISPLAY_WINDOW;
 		else if (sscanf(mode_str, "dga/%d/%d", &default_width, &default_height) == 2)
 			display_type = DISPLAY_SCREEN;
-#ifdef VIDEO_CHROMAKEY
-		else if (strncmp(mode_str, "chromakey", 9) == 0) {
-			display_type = DISPLAY_CHROMAKEY;
-			default_width = sdl_display_width();
-			default_height = sdl_display_height();
-		}
-#endif
 	}
 	if (default_width <= 0)
 		default_width = sdl_display_width();
@@ -1202,7 +1167,7 @@ bool VideoInit(void)
 			for (int d = VIDEO_DEPTH_1BIT; d <= default_depth; d++)
 				add_mode(display_type, w, h, video_modes[i].resolution_id, TrivialBytesPerRow(w, (video_depth)d), d);
 		}
-	} else if (display_type == DISPLAY_SCREEN || display_type == DISPLAY_CHROMAKEY) {
+	} else if (display_type == DISPLAY_SCREEN) {
 		for (int i = 0; video_modes[i].w != 0; i++) {
 			const int w = video_modes[i].w;
 			const int h = video_modes[i].h;
@@ -1270,12 +1235,10 @@ void SDL_monitor_desc::video_close(void)
 	D(bug("video_close()\n"));
 
 	// Stop redraw thread
-#ifndef USE_CPU_EMUL_SERVICES
 	if (redraw_thread_active) {
 		redraw_thread_cancel = true;
 		SDL_WaitThread(redraw_thread, NULL);
 	}
-#endif
 	redraw_thread_active = false;
 
 	// Unlock frame buffer
@@ -1324,12 +1287,10 @@ static void ApplyGammaRamp() {
 
 static void do_toggle_fullscreen(void)
 {
-#ifndef USE_CPU_EMUL_SERVICES
 	// pause redraw thread
 	thread_stop_ack = false;
 	thread_stop_req = true;
 	while (!thread_stop_ack) ;
-#endif
 
 	// Apply fullscreen
 	if (sdl_window) {
@@ -1363,9 +1324,7 @@ static void do_toggle_fullscreen(void)
 	
 	// resume redraw thread
 	toggle_fullscreen = false;
-#ifndef USE_CPU_EMUL_SERVICES
 	thread_stop_req = false;
-#endif
 }
 
 /*
@@ -1381,11 +1340,6 @@ void VideoInterrupt(void)
 	// We must fill in the events queue in the same thread that did call SDL_SetVideoMode()
 	SDL_PumpEvents();
 
-#ifdef VIDEO_CHROMAKEY
-	if (display_type == DISPLAY_CHROMAKEY)
-		make_window_transparent(sdl_window);
-	else
-#endif
 	if (toggle_fullscreen)
 		do_toggle_fullscreen();
 
@@ -1771,17 +1725,6 @@ static void handle_events(void)
 			// Mouse moved
 			case SDL_EVENT_MOUSE_MOTION:
 				SDL_ConvertEventToRenderCoordinates(sdl_renderer, &event);
-#ifdef VIDEO_CHROMAKEY
-				if (display_type == DISPLAY_CHROMAKEY) {
-					int xl, yl;
-					ADBGetPosition(xl, yl);
-					uint8 *p = (uint8 *)host_surface->pixels;
-					const int OFS = 2;
-					if (xl >= OFS) p += (xl - OFS) * SDL_GetPixelFormatDetails(host_surface->format)->bytes_per_pixel;
-					if (yl >= OFS) p += (yl - OFS) * host_surface->pitch;
-					set_mouse_ignore(sdl_window, *(uint32 *)p == VIDEO_CHROMAKEY);
-				}
-#endif
 				drv->mouse_moved(event.motion.x, event.motion.y);
 				break;
 
@@ -2293,7 +2236,6 @@ void VideoRefresh(void)
 const int VIDEO_REFRESH_HZ = 60;
 const int VIDEO_REFRESH_DELAY = 1000000 / VIDEO_REFRESH_HZ;
 
-#ifndef USE_CPU_EMUL_SERVICES
 static int redraw_func([[maybe_unused]] void *arg)
 {
 	uint64 start = GetTicks_usec();
@@ -2327,4 +2269,3 @@ static int redraw_func([[maybe_unused]] void *arg)
 #endif
 	return 0;
 }
-#endif

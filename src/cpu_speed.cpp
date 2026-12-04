@@ -65,8 +65,6 @@ std::string CPUSpeedDescription(void)
 }
 
 
-#ifndef USE_CPU_EMUL_SERVICES
-
 static const int32 FREE_QUANTUM = 1 << 20;		// Instructions between checks when unlimited
 static const uint64 SLICE_NS = 2000000;			// Run/sleep slice when limited
 static const uint64 MAX_LAG_NS = 20000000;		// Don't catch up after falling further behind than this
@@ -121,5 +119,3 @@ void cpu_do_check_ticks(void)
 		quantum = FREE_QUANTUM;
 	emulated_ticks = quantum;
 }
-
-#endif

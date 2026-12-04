@@ -23,9 +23,7 @@
 
 #include <vector>
 
-#ifndef NO_STD_NAMESPACE
 using std::vector;
-#endif
 
 extern int32 AudioDispatch(uint32 params, uint32 ti);
 

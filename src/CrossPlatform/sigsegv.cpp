@@ -41,9 +41,7 @@
 #include <string.h>
 #include "sigsegv.h"
 
-#ifndef NO_STD_NAMESPACE
 using std::list;
-#endif
 
 // Return value type of a signal handler (standard type if not defined)
 #ifndef RETSIGTYPE
