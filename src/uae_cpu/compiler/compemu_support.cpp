@@ -553,7 +553,7 @@ LazyBlockAllocator<T>::~LazyBlockAllocator()
 	while (currentPool) {
 		Pool * deadPool = currentPool;
 		currentPool = currentPool->next;
-		free(deadPool);
+		vm_release(deadPool, sizeof(Pool));
 	}
 }
 
@@ -563,7 +563,13 @@ T * LazyBlockAllocator<T>::acquire()
 	if (!mChunks) {
 		// There is no chunk left, allocate a new pool and link the
 		// chunks into the free list
-		Pool * newPool = (Pool *)malloc(sizeof(Pool));
+		// Translated code addresses blockinfo fields (count, pc_p) with
+		// 32-bit absolute operands, so pools must sit below 4 GB.
+		Pool * newPool = (Pool *)vm_acquire(sizeof(Pool), VM_MAP_DEFAULT | VM_MAP_32BIT);
+		if (newPool == VM_MAP_FAILED) {
+			write_log("<JIT compiler> : could not allocate block pool below 4 GB\n");
+			abort();
+		}
 		for (T * chunk = &newPool->chunk[0]; chunk < &newPool->chunk[kPoolSize]; chunk++) {
 			chunk->next = mChunks;
 			mChunks = chunk;

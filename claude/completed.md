@@ -27,6 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
+- PENDING: JIT block-info pools are mapped below 4 GB, fixing the rare start-up segfault.
 - `03c2a7d6`: an unknown 68040 MMU opcode (e.g. `F520`) stacks the instruction's address in its line F frame, not the address 2 bytes past it.
 - `ab201fb7`: CPU control registers, MMU instructions and RTE frame formats match fs-uae: 68030 PMOVE/PTEST/PFLUSH/PLOAD run on placeholder registers, CACR keeps the 68030 bits, CAAR keeps all bits, the 68040 PTEST fills MMUSR and its MMU instructions are privileged, and RTE accepts only each CPU's own formats; `cputest2` added (16 checks on the 68030, 17 on the 68040).
 - `9a80759b`: FPU: FMOVE.X and FMOVE.P store an SNaN quiet (interpreter and JIT), and a packed decimal operand that is not exact sets INEX1; packed decimal conversion both ways is ported from fs-uae (`fpu/decimal.cpp`); `fputest6` has 29 checks.
@@ -798,6 +799,12 @@ A second comparison of our CPU core with fs-uae (`nerdistmonk/fs-uae`), covering
 
 - **Bug:** found by `cputest2`. `mmu_op` (`newcpu.cpp`) handles every `F5xx` opcode and runs after the PC has moved past the opcode word. For an opcode that is not PFLUSH or PTEST it called `op_illg`, so the line F frame held the address 2 bytes past the instruction, and a handler that returns would skip it. It now steps the PC back 2 bytes first, as fs-uae's `mmu_op` does.
 - **Verified:** `cputest2` passes in full on the Quadra 650 with the JIT on and off (17 checks) and on the IIci (16). `cputest` passes on the Quadra 650 with the JIT on. 0 warnings in the release and the three warning builds.
+
+### JIT start-up crash: block-info pools below 4 GB (PENDING)
+
+- **Bug:** the rare start-up segfault (formerly in `plan.md`, "Observed, not investigated"). The JIT keeps a `blockinfo` per translated block in pools from `LazyBlockAllocator` (`src/uae_cpu/compiler/compemu_support.cpp`), which used `malloc`. Translated code addresses blockinfo fields with 32-bit absolute operands (`MEMRW` is `uae_u32`, `compemu.h:278`): the countdown `raw_sub_l_mi(&bi->count)` (line 6215) and the checksum stubs' `raw_mov_l_rm(&bi->pc_p)` (lines 5722 and 5728). glibc normally serves the pools from the `brk` heap, which sits below 4 GB in this non-PIE binary. When the heap cannot grow, because a 32-bit mapping (Mac RAM, JIT cache) lies right after it under address randomisation, glibc falls back to `mmap` above 4 GB. The address is then truncated and the code writes to or jumps through the wrong place. A core dump caught it: `subl $1` aimed at `0x06262710` while the pool was at `0x7f5806262710`. The pools now come from `vm_acquire(..., VM_MAP_DEFAULT | VM_MAP_32BIT)` (line 568) and are freed with `vm_release` (line 556), as fs-uae's ARM JIT does. fs-uae's x86-64 JIT allocates them without the flag because its `MEMRW` is pointer-sized.
+- **Verified:** with `GLIBC_TUNABLES=glibc.malloc.mmap_threshold=4000`, which puts every pool above 4 GB, the old binary crashed in 3 of 3 JIT boots (Quadra 650, disk) and the new one in 0 of 5. Normal JIT boots: old 1 crash in 8, new 0 in 30. `cputest` (50) passes on the Quadra 650 with the JIT on. 0 warnings in the release and the three warning builds.
+- **Not this bug:** a guest jump to an odd address crashes the JIT. `cache_tags` stores each line as a handler slot plus a blockinfo slot and assumes an even PC, so an odd PC jumps into blockinfo data. Found by the new `cputest3`; it goes away once odd jump targets raise an address error, as on real chips and in fs-uae.
 
 ## Verification log (completed work)
 
