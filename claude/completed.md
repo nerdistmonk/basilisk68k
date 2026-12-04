@@ -942,7 +942,7 @@ A second comparison of our CPU core with fs-uae (`nerdistmonk/fs-uae`), covering
 - **Fix:** the new `src/SDL/clip_sdl3.cpp` replaces the stub. SDL3 drives the X11 and Wayland clipboards. Text only, by the user's choice (2026-12-04), in both directions:
   - Mac to Linux: PutScrap 'TEXT' sets the host clipboard. Mac Roman becomes UTF-8 (Apple's ROMAN.TXT table, as Python's `mac_roman`) and CR becomes LF.
   - Linux to Mac: GetScrap 'TEXT' puts the host text on the Mac clipboard with ZeroScrap and PutScrap, run as a small 68k routine, as in the old X11 code. UTF-8 becomes Mac Roman, characters Mac Roman lacks become '?', LF becomes CR and CR LF one CR.
-  - Change from the old X11 code: the host text is put on the Mac clipboard only when it differs from the last host text seen. A Mac copy, even a picture, is no longer overwritten by older host text at the next paste.
+  - Change from the old X11 code: the host text is put on the Mac clipboard only when it differs from the last host text seen. A Mac copy, even a picture, is no longer overwritten by older host text at the next paste. The user approved this (2026-12-04): the most recent copy on either side wins.
   - `noclipconversion` maps characters 0x80-0xff as Latin-1 instead of Mac Roman, which matches the old X11 behaviour.
 - **Verified:** `cliptest` 0 bad and the Linux clipboard check 0 bad on the IIci (JIT off) and the Quadra 650 (JIT on), each on Xvfb and headless sway. The release build and the three warning builds give 0 warnings. All guests shut down from the menu. Copy and paste by hand in real applications was not tested.
 
