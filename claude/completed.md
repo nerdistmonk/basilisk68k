@@ -1076,6 +1076,12 @@ The final release binary is byte-identical to the one built from `4804f787` and 
 - **Unchanged:** `CMakeLists.txt` stays in `src/Unix/` (the `build_release` and `build_debug` scripts handle it). The gdb stub, the networking code, `tinyxml2`, `imgui` and `libslirp` stay where they were. No file was renamed and no `#include` line changed; the header search path now lists `src/core` and `src/SDL` instead of `src/include` and `src/CrossPlatform`, and the configure probes include `vm_alloc.cpp` and `sigsegv.cpp` from `src/core`.
 - **Verified:** 0 warnings in all four builds. Release, wb-1 and both wb-2 binaries byte-identical to the previous step. In wb-3 (`-g -O2`, stripped) the only changed strings are the three `assert()` file paths (`src/bincue.cpp`, `src/cdrom.cpp`, `src/ether.cpp` now under `src/core/`); the disassembly, with addresses masked, is identical. A fresh configure gives the same `config.h` and probe results. `gamecontrollerdb.txt` is still copied beside the executables, and `cmake --install` still installs `keycodes`, `gamecontrollerdb.txt` and `tunconfig`. Paths in `credits.md` and `claude/unimplemented.md` were updated; older entries in this file keep the paths of their time.
 
+### Parallel build race in the CPU generators fixed
+
+- **Why:** the user's `build_release` failed with `compemu.cpp: unterminated comment`. Each target that lists a generated file as a source gets its own copy of the generator rule in CMake's Makefile output, so with `-j` the copies overwrite each other. A fresh `-j32` build ran the `compemu.cpp` rule 8 times, `cpuemu.cpp` 17 times and `cpudefs.cpp` twice. Present since the CMake port (`9f9c3303`); this machine's 2 cores hid it.
+- **Fix:** `src/Unix/CMakeLists.txt` now runs the generators in two custom targets, `bii_gen_cpudefs` and `bii_gen_cpu`. `gencpu`, `gencomp`, every CPU object library and `basilisk68k` depend on them, as the CMake documentation advises for outputs used by several targets.
+- **Verified:** fresh `-j32` builds with the JIT on and off each run every generator once; touching `table68k` regenerates each file once and rebuilds. 0 warnings in all four builds; release, wb-1 and wb-2 byte-identical, wb-3 differing only in the known `assert()` paths.
+
 ## Verification log (completed work)
 
 "Runtime" means run under Xvfb as `macemutest`. "Build" means compile-only.

@@ -367,6 +367,20 @@ if(WANT_JIT)
     WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
 endif()
 
+# Each generator runs in one target only. Every target that lists a generated
+# file as a source gets its own copy of the rule, and with parallel make those
+# copies would write the same file at once, so the users wait for these targets.
+add_custom_target(bii_gen_cpudefs DEPENDS ${BII_GEN_CPUDEFS})
+set(BII_GEN_OUTPUTS ${BII_GEN_CPUEMU} ${BII_GEN_CPUSTBL} "${CMAKE_CURRENT_BINARY_DIR}/cputbl.h")
+if(WANT_JIT)
+  list(APPEND BII_GEN_OUTPUTS ${BII_GEN_COMPEMU} ${BII_GEN_COMPSTBL} "${CMAKE_CURRENT_BINARY_DIR}/comptbl.h")
+endif()
+add_custom_target(bii_gen_cpu DEPENDS ${BII_GEN_OUTPUTS})
+add_dependencies(gencpu bii_gen_cpudefs)
+if(WANT_JIT)
+  add_dependencies(gencomp bii_gen_cpudefs)
+endif()
+
 # CPU variants. The same generated source is built once per PART_N, with NOFLAGS for the JIT variants.
 set(BII_CPU_OBJECT_LIBS)
 foreach(part RANGE 1 8)
@@ -387,7 +401,12 @@ if(WANT_JIT)
   list(APPEND BII_CPU_OBJECT_LIBS bii_cpustbl_nf)
 endif()
 
+foreach(target IN LISTS BII_CPU_OBJECT_LIBS)
+  add_dependencies(${target} bii_gen_cpu)
+endforeach()
+
 add_executable(basilisk68k ${BII_MAIN_SOURCES})
+add_dependencies(basilisk68k bii_gen_cpudefs bii_gen_cpu)
 target_link_libraries(basilisk68k PRIVATE ${BII_CPU_OBJECT_LIBS} ${BII_LINK_LIBS})
 if(CAN_SLIRP)
   target_link_libraries(basilisk68k PRIVATE bii_slirp)
