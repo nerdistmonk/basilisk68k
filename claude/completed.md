@@ -27,7 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
-- PENDING: the FPU oracle tools and `tree2hfs.py` are added to `claude/tools/`.
+- `ce47217f`: the FPU oracle tools and `tree2hfs.py` are added to `claude/tools/`.
 - `6435729e`: an exception whose vector holds an odd address raises an address error, as in fs-uae, instead of running at the odd address; an odd bus or address error vector (double fault) prints FATAL and quits; `cputest4` added (18 checks on the 68030, 16 on the 68040).
 - `b58b0104`: the settings window's RAM size list stops at 512 MB; the "1024 MB" choice is gone.
 - `ce5fb268`: `fputest6` skips its three 68040 checks on a 68030 (it crashed on the IIci); the `plan.md` test baseline is corrected, and the banks build is checked against it.
@@ -898,7 +898,7 @@ A second comparison of our CPU core with fs-uae (`nerdistmonk/fs-uae`), covering
   - Banks build (`-DADDRESSING=banks`, JIT off): boots System 7, `cputest` 0 bad on the IIci and `cputest3` 0 bad on the Quadra 650.
   - 0 warnings in the release, the three warning builds and the banks build.
 
-### FPU oracles and `tree2hfs.py` added to `claude/tools/` (PENDING)
+### FPU oracles and `tree2hfs.py` added to `claude/tools/` (`ce47217f`)
 
 - These host tools were kept only in the session folder until now. The user said to add them (2026-12-04). Usage is in `plan.md`, Environment.
 - `claude/tools/fpu-oracle/`: the sources of `oracle`, `oracle5`, `oracle6`, `oracle7`, `dh` and `rtest`, and `build.sh`, which builds fs-uae's SoftFloat objects and then the tools. Binaries and objects are not in the repo. Helpers that each tool copied but never called were removed, so the tools build with `-Wall -Wextra` and 0 warnings; fs-uae's own files are built with `-w`. `dh` now includes `decimal.cpp` from the repo instead of an absolute path, prints its usage when run without arguments, and its header explains that its `bad_out` count is the approved ILOG departure, not a fault.
