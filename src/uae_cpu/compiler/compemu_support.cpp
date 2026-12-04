@@ -6411,6 +6411,11 @@ static void compile_block(cpu_history* pc_hist, int blocklen)
 		/* Let's find out where next_handler is... */
 		if (was_comp && isinreg(PC_P)) { 
 		    r=live.state[PC_P].realreg;
+			/* An odd PC_P marks a jump to an odd address: back to C,
+			   which interprets the instruction (see m68k_do_compile_execute) */
+			raw_test_l_ri(r,1);
+			raw_jcc_l_oponly(NATIVE_CC_NE);
+			emit_long((uintptr)popall_do_nothing-((uintptr)get_target()+4));
 			raw_and_l_ri(r,TAGMASK);
 			int r2 = (r==0) ? 1 : 0;
 			raw_mov_l_ri(r2,(uintptr)popall_do_nothing);
@@ -6437,6 +6442,9 @@ static void compile_block(cpu_history* pc_hist, int blocklen)
 		else {
 		    r=REG_PC_TMP;
 		    raw_mov_l_rm(r,(uintptr)&regs.pc_p);
+			raw_test_l_ri(r,1);
+			raw_jcc_l_oponly(NATIVE_CC_NE);
+			emit_long((uintptr)popall_do_nothing-((uintptr)get_target()+4));
 			raw_and_l_ri(r,TAGMASK);
 			int r2 = (r==0) ? 1 : 0;
 			raw_mov_l_ri(r2,(uintptr)popall_do_nothing);
@@ -6584,6 +6592,15 @@ static void m68k_do_compile_execute(void)
 {
 	for (;;) {
 		((compiled_handler)(pushall_call_handler))();
+		/* Compiled JMP, JSR, RTS and RTD leave regs.pc_p one past the
+		   instruction, with nothing else changed, when the target is odd.
+		   Interpret it to raise the address error. Its tick and flight
+		   recorder step were counted in the block. */
+		if ((uintptr)regs.pc_p & 1) {
+			regs.pc_p--;
+			uae_u32 opcode = GET_OPCODE;
+			(*cpufunctbl[opcode])(opcode);
+		}
 		/* Whenever we return from that, we should check spcflags */
 		if (SPCFLAGS_TEST(SPCFLAG_ALL)) {
 			if (m68k_do_specialties ())

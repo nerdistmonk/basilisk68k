@@ -43,8 +43,7 @@ Features:
 The CPU core work is under way; the rest is not started. The FPU bug hunt is finished: see `completed.md`, from "FPU wrong-answer fixes from the bug hunt" on, and `unimplemented.md` for the limits left. The original steps 1–8 are finished, moot or dropped (see `completed.md`). Known limits left by the user's choice are in `unimplemented.md`.
 
 - Improve the vendored UAE CPU core in place, in small verified pieces (as with the FPU, `ROL.L`, JIT checksum and fs-uae CPU fixes). `readme.md` lists this as in progress under "Yet to be implemented features". Replacing the core with fs-uae's is off the table, by the user's choice (2026-12-03). The FPU keeps host long double arithmetic and its bugs are fixed one at a time; SoftFloat is declined (2026-12-03). fs-uae's MMU may still be ported into our core; see the "Cheaper alternative" in `fs-uae_plan.md`.
-- The CPU difference from fs-uae still open, from the third comparison. It is confirmed by `claude/cputest/cputest3` (2 bad on the IIci and on the Quadra 650). Ask before fixing it. The MMU comes after it.
-  - **Odd jump targets:** JMP, JSR, RTS, RTE, RTD, RTR, Bcc, BSR and DBcc to an odd address should raise an address error with a format B frame (68020/030) or format 2 (68040). Ours runs on (slots 11-12), because `using_exception_3` is 0 in `gencpu.c`, and the 2/3 frames from `Exception()` on the 020 and later are a bogus format A. Under the JIT an odd target crashes the host, because the `cache_tags` lookup assumes an even PC.
+- The CPU differences from the third fs-uae comparison are all fixed (see `completed.md`). The MMU is next; ask before starting it.
 - A/UX MMU support. It would need an MMU ported into our core, for example fs-uae's `cpummu30.cpp` (`readme.md`, "Yet to be implemented features").
 - Multiple monitors: a second window with its own resolution. Planning only: `multimon_plan.md`. Its open questions are not answered yet.
 

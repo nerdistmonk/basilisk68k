@@ -165,6 +165,70 @@ finish_braces (void)
 	close_brace ();
 }
 
+/* An odd branch target raises an address error on the 68020 and later.
+ * Leave it to the interpreter, which knows the per-CPU details. Must be
+ * called before genamode reads the displacement. */
+static void gen_fail_odd_displacement(amodes mode)
+{
+    const char *disp;
+    switch (mode) {
+     case immi: disp = "srcreg"; break;
+     case imm1: disp = "comp_get_iword(m68k_pc_offset)"; break;
+     case imm2: disp = "comp_get_ilong(m68k_pc_offset)"; break;
+     default: abort();
+    }
+    mayfail;
+    comprintf("	if ((%s) & 1) {\n"
+	      "		FAIL(1);\n"
+	      "		m68k_pc_offset=m68k_pc_offset_thisinst;\n"
+	      "		return;\n"
+	      "	}\n", disp);
+}
+
+/* Dynamic jump targets: when the target is odd, the compiled code must do
+ * nothing but leave PC_P one past the instruction (an odd marker). The block
+ * end then returns to m68k_do_compile_execute, which interprets the
+ * instruction to raise the address error. Sets up the "insn" (68k address
+ * of the instruction) and "tpc" (target or insn) registers; the caller
+ * tests the target and then calls gen_odd_target_select and gen_odd_target_end. */
+static void gen_odd_target_start(const char *target)
+{
+    comprintf("\tint insn=scratchie++;\n"
+	      "\tmov_l_ri(insn,start_pc+((char *)comp_pc_p-(char *)start_pc_p)+m68k_pc_offset_thisinst);\n"
+	      "\tint tpc=scratchie++;\n"
+	      "\tmov_l_rr(tpc,%s);\n", target);
+}
+
+/* After test_l_ri(target,1): tpc becomes insn when odd. */
+static void gen_odd_target_select(void)
+{
+    comprintf("\tcmov_l_rr(tpc,insn,NATIVE_CC_NE);\n");
+}
+
+/* Jumps to tpc and adds the odd marker. Clobbers the flags. */
+static void gen_odd_target_end(const char *target)
+{
+    comprintf("\tmov_l_mr((uintptr)&regs.pc,tpc);\n"
+	      "\tget_n_addr_jmp(tpc,PC_P,scratchie);\n"
+	      "\tmov_l_mr((uintptr)&regs.pc_oldp,PC_P);\n"
+	      "\tint odd=scratchie++;\n"
+	      "\tmov_l_rr(odd,%s);\n"
+	      "\tand_l_ri(odd,1);\n"
+	      "\tadd_l(PC_P,odd);\n"
+	      "\tm68k_pc_offset=0;\n", target);
+}
+
+/* A constant odd target is left to the interpreter. */
+static void gen_fail_odd_const_target(const char *target)
+{
+    mayfail;
+    comprintf("\tif (is_const(%s) && (get_const(%s) & 1)) {\n"
+	      "\t\tFAIL(1);\n"
+	      "\t\tm68k_pc_offset=m68k_pc_offset_thisinst;\n"
+	      "\t\treturn;\n"
+	      "\t}\n", target, target);
+}
+
 static __inline__ void gen_update_next_handler(void)
 {
     return; /* Can anything clever be done here? */
@@ -1465,11 +1529,15 @@ gen_opcode (unsigned long int opcode)
 	start_brace();
 	comprintf("\tint newad=scratchie++;\n"
 		  "\treadlong(15,newad,scratchie);\n"
-		  "\tmov_l_mr((uintptr)&regs.pc,newad);\n"
-		  "\tget_n_addr_jmp(newad,PC_P,scratchie);\n"
-		  "\tmov_l_mr((uintptr)&regs.pc_oldp,PC_P);\n"
-		  "\tm68k_pc_offset=0;\n"
-		  "\tadd_l(15,offs);\n");
+		  "\tint nsp=scratchie++;\n"
+		  "\tmov_l_rr(nsp,15);\n"
+		  "\tadd_l(nsp,offs);\n");
+	gen_odd_target_start("newad");
+	comprintf("\ttest_l_ri(newad,1);\n");
+	gen_odd_target_select();
+	comprintf("\tcmov_l_rr(nsp,15,NATIVE_CC_NE);\n"
+		  "\tmov_l_rr(15,nsp);\n");
+	gen_odd_target_end("newad");
 	gen_update_next_handler();
 	isjump; 
 	break;
@@ -1496,11 +1564,14 @@ gen_opcode (unsigned long int opcode)
      case i_RTS:
 	comprintf("\tint newad=scratchie++;\n"
 		  "\treadlong(15,newad,scratchie);\n"
-		  "\tmov_l_mr((uintptr)&regs.pc,newad);\n"
-		  "\tget_n_addr_jmp(newad,PC_P,scratchie);\n"
-		  "\tmov_l_mr((uintptr)&regs.pc_oldp,PC_P);\n"
-		  "\tm68k_pc_offset=0;\n"
-		  "\tlea_l_brr(15,15,4);\n");
+		  "\tint nsp=scratchie++;\n"
+		  "\tlea_l_brr(nsp,15,4);\n");
+	gen_odd_target_start("newad");
+	comprintf("\ttest_l_ri(newad,1);\n");
+	gen_odd_target_select();
+	comprintf("\tcmov_l_rr(nsp,15,NATIVE_CC_NE);\n"
+		  "\tmov_l_rr(15,nsp);\n");
+	gen_odd_target_end("newad");
 	gen_update_next_handler();
 	isjump; 
 	break;
@@ -1515,29 +1586,58 @@ gen_opcode (unsigned long int opcode)
      case i_JSR:
 	isjump; 
 	genamode (curi->smode, "srcreg", curi->size, "src", 0, 0);
+	gen_fail_odd_const_target("srca");
 	start_brace();
 	comprintf("\tuae_u32 retadd=start_pc+((char *)comp_pc_p-(char *)start_pc_p)+m68k_pc_offset;\n");
 	comprintf("\tint ret=scratchie++;\n"
 		  "\tmov_l_ri(ret,retadd);\n"
-		  "\tsub_l_ri(15,4);\n"
+		  "\tif (is_const(srca)) {\n");
+	comprintf("\tsub_l_ri(15,4);\n"
 		  "\twritelong_clobber(15,ret,scratchie);\n");
 	comprintf("\tmov_l_mr((uintptr)&regs.pc,srca);\n"
 		  "\tget_n_addr_jmp(srca,PC_P,scratchie);\n"
 		  "\tmov_l_mr((uintptr)&regs.pc_oldp,PC_P);\n"
-		  "\tm68k_pc_offset=0;\n");
+		  "\tm68k_pc_offset=0;\n"
+		  "\t} else {\n");
+	/* When odd, write back what is already below A7 and keep A7. */
+	comprintf("\tint sp4=scratchie++;\n"
+		  "\tlea_l_brr(sp4,15,-4);\n"
+		  "\tint old=scratchie++;\n"
+		  "\treadlong(sp4,old,scratchie);\n");
+	gen_odd_target_start("srca");
+	comprintf("\tint nsp=scratchie++;\n"
+		  "\tmov_l_rr(nsp,sp4);\n"
+		  "\ttest_l_ri(srca,1);\n");
+	gen_odd_target_select();
+	comprintf("\tcmov_l_rr(ret,old,NATIVE_CC_NE);\n"
+		  "\tcmov_l_rr(nsp,15,NATIVE_CC_NE);\n"
+		  "\twritelong_clobber(sp4,ret,scratchie);\n"
+		  "\tmov_l_rr(15,nsp);\n");
+	gen_odd_target_end("srca");
+	comprintf("\t}\n");
 	gen_update_next_handler();
 	break;
      case i_JMP:
 	isjump;
 	genamode (curi->smode, "srcreg", curi->size, "src", 0, 0);
+	gen_fail_odd_const_target("srca");
+	start_brace();
+	comprintf("\tif (is_const(srca)) {\n");
 	comprintf("\tmov_l_mr((uintptr)&regs.pc,srca);\n"
 		  "\tget_n_addr_jmp(srca,PC_P,scratchie);\n"
 		  "\tmov_l_mr((uintptr)&regs.pc_oldp,PC_P);\n"
-		  "\tm68k_pc_offset=0;\n");
+		  "\tm68k_pc_offset=0;\n"
+		  "\t} else {\n");
+	gen_odd_target_start("srca");
+	comprintf("\ttest_l_ri(srca,1);\n");
+	gen_odd_target_select();
+	gen_odd_target_end("srca");
+	comprintf("\t}\n");
 	gen_update_next_handler();
 	break;
      case i_BSR:
 	is_const_jump;
+	gen_fail_odd_displacement (curi->smode);
 	genamode (curi->smode, "srcreg", curi->size, "src", 1, 0);
 	start_brace();
 	comprintf("\tuae_u32 retadd=start_pc+((char *)comp_pc_p-(char *)start_pc_p)+m68k_pc_offset;\n");
@@ -1552,6 +1652,7 @@ gen_opcode (unsigned long int opcode)
 	comprintf("\tcomp_pc_p=(uae_u8*)(uintptr)get_const(PC_P);\n");
 	break;
      case i_Bcc:
+	gen_fail_odd_displacement (curi->smode);
 	genamode (curi->smode, "srcreg", curi->size, "src", 1, 0);
 	/* That source is an immediate, so we can clobber it with abandon */
 	switch(curi->size) {
@@ -1627,6 +1728,7 @@ gen_opcode (unsigned long int opcode)
      case i_DBcc:
 	isjump; 
 	uses_cmov;
+	gen_fail_odd_displacement (curi->dmode);
 	genamode (curi->smode, "srcreg", curi->size, "src", 1, 0);
 	genamode (curi->dmode, "dstreg", curi->size, "offs", 1, 0);
 

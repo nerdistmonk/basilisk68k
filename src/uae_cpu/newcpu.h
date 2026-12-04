@@ -279,6 +279,9 @@ extern uae_u16 last_op_for_exception_3;
 extern uaecptr last_addr_for_exception_3;
 /* Address that generated the exception */
 extern uaecptr last_fault_for_exception_3;
+/* Odd jump target on the 68020 and later (as in fs-uae) */
+extern void exception3_read_prefetch (uae_u32 opcode, uaecptr addr);
+extern void exception3_read_prefetch_68040bug (uae_u32 opcode, uaecptr addr, uae_u16 oldsr);
 
 #define CPU_OP_NAME(a) op ## a
 

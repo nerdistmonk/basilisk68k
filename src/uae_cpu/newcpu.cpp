@@ -49,6 +49,9 @@ uae_u16 last_op_for_exception_3;
 uaecptr last_addr_for_exception_3;
 /* Address that generated the exception */
 uaecptr last_fault_for_exception_3;
+/* 68040 RTE and RTR: SR to stack instead of the current one */
+static bool exception3_68040bug;
+static uae_u16 last_sr_for_exception3;
 
 int areg_byteinc[] = { 1,1,1,1,1,1,1,2 };
 int imm8_table[] = { 8,1,2,3,4,5,6,7 };
@@ -625,7 +628,9 @@ void check_t0_trace (void)
 void Exception(int nr, uaecptr oldpc)
 {
 	uae_u32 currpc = m68k_getpc ();
+	int sv = regs.s;
 	MakeSR();
+	uae_u16 stacked_sr;
 	if (!regs.s) {
 		regs.usp = m68k_areg(regs, 7);
 		if (CPUType >= 2)
@@ -635,7 +640,25 @@ void Exception(int nr, uaecptr oldpc)
 		regs.s = 1;
 	}
 	if (CPUType > 0) {
-		if (nr == 2 || nr == 3) {
+		if (nr == 3 && CPUType >= 4) {
+			/* 68040 odd PC address error: format 2 with the fault address (fs-uae) */
+			m68k_areg(regs, 7) -= 4;
+			put_long (m68k_areg(regs, 7), last_fault_for_exception_3);
+			m68k_areg(regs, 7) -= 2;
+			put_word (m68k_areg(regs, 7), 0x2000 + nr * 4);
+		} else if (nr == 3 && CPUType >= 2) {
+			/* 68020/030 odd PC address error: format B long bus cycle fault frame
+			 * (fs-uae). SSW: instruction fetch, read, word size. Internal state is 0. */
+			uae_u16 ssw = (sv ? 4 : 0) | 2 | 0x40 | 0x20;
+			m68k_areg(regs, 7) -= 84;
+			for (int i = 0; i < 84; i += 4)
+				put_long (m68k_areg(regs, 7) + i, 0);
+			put_word (m68k_areg(regs, 7) + 2, ssw);
+			put_long (m68k_areg(regs, 7) + 8, last_fault_for_exception_3);	/* data cycle fault address */
+			put_long (m68k_areg(regs, 7) + 0x24, last_fault_for_exception_3);	/* data input buffer */
+			m68k_areg(regs, 7) -= 2;
+			put_word (m68k_areg(regs, 7), 0xb000 + nr * 4);
+		} else if (nr == 2 || nr == 3) {
 			int i;
 			/* @@@ this is probably wrong (?) */
 			for (i = 0 ; i < 12 ; i++) {
@@ -682,8 +705,13 @@ void Exception(int nr, uaecptr oldpc)
 	m68k_areg(regs, 7) -= 4;
 	put_long (m68k_areg(regs, 7), currpc);
 kludge_me_do:
+	stacked_sr = regs.sr;
+	/* 68040: after RTE or RTR the stacked SR is the one from before the instruction */
+	if (nr == 3 && CPUType >= 4 && exception3_68040bug)
+		stacked_sr = last_sr_for_exception3;
+	exception3_68040bug = false;
 	m68k_areg(regs, 7) -= 2;
-	put_word (m68k_areg(regs, 7), regs.sr);
+	put_word (m68k_areg(regs, 7), stacked_sr);
 	m68k_setpc (get_long (regs.vbr + 4*nr));
 	SPCFLAGS_SET( SPCFLAG_JIT_END_COMPILE );
 	fill_prefetch_0 ();
@@ -695,6 +723,22 @@ kludge_me_do:
 			&& (nr == 5 || nr == 6 || nr == 7 || (nr >= 32 && nr <= 47)))
 		SPCFLAGS_SET( SPCFLAG_DOTRACE );
 	regs.t1 = regs.t0 = 0;
+}
+
+void exception3_read_prefetch(uae_u32 opcode, uaecptr addr)
+{
+	last_op_for_exception_3 = opcode;
+	last_addr_for_exception_3 = m68k_getpc();
+	last_fault_for_exception_3 = CPUType >= 4 ? addr & ~1 : addr;
+	Exception(3, 0);
+}
+
+/* 68040 RTE and RTR (fs-uae): the stacked SR is oldsr, not the new one. */
+void exception3_read_prefetch_68040bug(uae_u32 opcode, uaecptr addr, uae_u16 oldsr)
+{
+	last_sr_for_exception3 = oldsr;
+	exception3_68040bug = true;
+	exception3_read_prefetch(opcode, addr);
 }
 
 static void Interrupt(int nr)

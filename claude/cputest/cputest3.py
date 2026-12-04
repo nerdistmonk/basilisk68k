@@ -47,4 +47,28 @@ chk('BTST #0,#imm exception', R[15], 0x10)
 for i, n in ((16, 'BKPT #0'), (18, 'CALLM'), (20, 'RTM D0'), (22, 'MOVEC PCR,D0')):
     chk(f'{n} exception', R[i], 0x10)
     chk(f'{n} PC - insn', R[i + 1], 0)
+# Odd targets (fs-uae): format, stacked PC - insn (or target), A7 at the fault
+# - A7 before the test, fault address - target (the 68040 clears bit 0).
+fsz, f3 = (12, 0x200c) if c40 else (92, 0xb00c)
+fa = -1 if c40 else 0
+for slot, n, pc, sp in ((28, 'JSR (A0)', 0, 0 if c40 else -4),
+                        (32, 'RTS', 0, -4 if c40 else 0),
+                        (36, 'RTD #8', 0, -4 if c40 else 8),
+                        (40, 'RTR', 0 if c40 else 2, -6 if c40 else 0),
+                        (44, 'RTE', 0, 0),
+                        (48, 'BSR.B', 0, 0 if c40 else -4),
+                        (52, 'BNE.B taken', 0, 0),
+                        (56, 'BEQ.B not taken', 0, 0),
+                        (60, 'DBF ended', 0 if c40 else 3, 0),
+                        (66, 'JMP (d8,A0,D0)', 6, 0)):
+    if slot == 56 and not c40:
+        chk(f'odd {n} exception', R[slot], 0)
+        continue
+    chk(f'odd {n} exception', R[slot], f3)
+    chk(f'odd {n} PC', s(R[slot + 1]), pc)
+    chk(f'odd {n} A7 change', s(R[slot + 2]) + fsz, sp)
+    chk(f'odd {n} fault address', s(R[slot + 3]), fa)
+# The 68040 stacks the SR from before RTR and RTE (fs-uae).
+chk('odd RTR stacked SR', R[64], 0x2700 if c40 else 0x271f)
+chk('odd RTE stacked SR', R[65], 0x2700 if c40 else 0x271f)
 print('bad', bad)

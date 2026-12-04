@@ -27,6 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
+- PENDING: an odd JMP, JSR, RTS, RTD, RTR, RTE, BSR, Bcc or DBcc target raises an address error with a format B (68020/030) or format 2 (68040) frame, as in fs-uae; the JIT hands odd targets to the interpreter instead of crashing the host. `cputest3` has 70 checks.
 - `be351028`: T0 traces change-of-flow instructions as in fs-uae (no more opcode guessing); the JIT interprets while T0 or T1 is set.
 - `b650fdc8`: a T1 trace stays pending across exceptions 5-7 and 32-47 before the 68040, as in fs-uae.
 - `909d3874`: exceptions keep the M bit; only an interrupt taken on the master stack clears it, as in fs-uae. Fixes the corrupted interrupt stack pointer after RTE.
@@ -850,6 +851,17 @@ A second comparison of our CPU core with fs-uae (`nerdistmonk/fs-uae`), covering
   - `do_trace` only records the traced instruction's address, and arms the trace for T1.
   - `m68k_do_compile_execute` (`compemu_support.cpp`) runs the interpreter while T0 or T1 is set. fs-uae also does this while M is set; we don't, since that is not part of this fix.
 - **Verified:** slots 9, 10, 25 and 26 pass on the IIci and the Quadra 650 with the JIT off and on (JIT on: copy without the odd JMP). `cputest3` is now at 2 bad on both, both from the odd jump item. `cputest`, `cputest2`, `fputest2` and `fputest3` still pass on the IIci (JIT off) and the Quadra 650 (JIT on), and the Quadra 650 JIT counts for `fputest4`-`6` are unchanged (30, 27, 3). The generated handlers were checked: ORI to CCR has the check in the 68020/030 handler only. 0 warnings in the release and the three warning builds.
+
+### Odd jump targets raise an address error (PENDING)
+
+- **Bug** (third CPU comparison, confirmed by `cputest3` slots 11 and 12): a jump to an odd address ran on, because `gencpu.c` never checked the target, and the address error frames `Exception()` built on the 68020 and later were a bogus format A. Under the JIT an odd target crashed the host, because the `cache_tags` lookup assumes an even PC.
+- **Fix**, following fs-uae (68020 and later; the 68000 tables are not changed):
+  - `Exception()` (`src/uae_cpu/newcpu.cpp`) builds a format 2 frame on the 68040 (fault address with bit 0 cleared) and a format B frame on the 68020/030 (SSW, fault address). New helpers `exception3_read_prefetch()` and `exception3_read_prefetch_68040bug()` raise it; the second stacks the SR from before the instruction, for RTR and RTE on the 68040.
+  - `gencpu.c` checks the target of JMP, JSR, RTS, RTD, RTR, RTE, BSR, Bcc and DBcc, with fs-uae's per-CPU details: what is popped or pushed before the fault, which PC is stacked, and on the 68040 Bcc and DBcc check the displacement even when the branch is not taken. A separate 68040 handler is generated where they differ.
+  - One deliberate difference: the 68040 RTE updates SR before saving the old SR for the frame. fs-uae reads `regs.sr` there, which may be stale.
+  - JIT (`gencomp.c`, `compemu_support.cpp`; fs-uae has no JIT equivalent, so this design is ours): an odd constant displacement or target fails at compile time, so the interpreter runs that instruction. For dynamic targets (JMP, JSR, RTS, RTD) the compiled code changes nothing when the target is odd and leaves the PC one past the instruction. The end-of-block dispatch sees the odd PC and returns to `m68k_do_compile_execute`, which interprets the instruction to raise the error.
+- **New tests:** `cputest3` checks JSR, RTS, RTD, RTR, RTE, BSR, BNE taken, BEQ not taken, DBF and JMP (d8,A0,D0) to odd targets, each run 20 times so the JIT compiles it: frame format, stacked PC, A7 change, fault address, and the stacked SR for RTR and RTE. A temporary trace confirmed the compiled path for JSR, RTS, RTD and JMP on both machines.
+- **Verified:** `cputest3` 0 bad (64 checks on the IIci, 67 on the Quadra 650) with the JIT off and on. `cputest`, `cputest2`, `fputest2` and `fputest3` 0 bad on both machines with the JIT off and on; the Quadra 650 JIT counts for `fputest4`-`6` are unchanged (30, 27, 3). The user booted System 7.1 (IIci) and 7.5.3, 7.6.1 and 8.1 (Quadra 650) with QuickTime playback on the build before this change. 0 warnings in the release and the three warning builds.
 
 ## Verification log (completed work)
 

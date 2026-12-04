@@ -196,6 +196,30 @@ c22:	moveq	#22*4,%d6
 	moveq	#23*4,%d6
 	bsr	pcdiff
 
+| ---- slots 28-63 and 66-69: odd targets for the other jumps, 4 slots each
+| (see oddrec). Each runs 20 times so the JIT compiles it; the last run is
+| kept. 64-65: stacked SR after RTR and RTE.
+	lea	tjsr(%pc),%a2
+	bsr	run20
+	lea	trts(%pc),%a2
+	bsr	run20
+	lea	trtd(%pc),%a2
+	bsr	run20
+	lea	trtr(%pc),%a2
+	bsr	run20
+	lea	trte(%pc),%a2
+	bsr	run20
+	lea	tbsr(%pc),%a2
+	bsr	run20
+	lea	tbne(%pc),%a2
+	bsr	run20
+	lea	tbeq(%pc),%a2
+	bsr	run20
+	lea	tdbf(%pc),%a2
+	bsr	run20
+	lea	tjmpx(%pc),%a2
+	bsr	run20
+
 | ---- slots 25-26: traces counted over BSR tsub (run 50 times first, so the
 | JIT has compiled it) up to the ANDI that clears T: T0 (25) and T1 (26).
 | Slot 27 holds the count address while counting.
@@ -254,6 +278,161 @@ waitgo:	move.l	0x16a,%d5
 	bhi	1b
 2:	rts
 
+| a2 = test routine; runs it 20 times.
+run20:	moveq	#19,%d2
+1:	jsr	(%a2)
+	dbra	%d2,1b
+	rts
+
+| d6 = first slot*4, a0 = PC reference, a1 = fault address reference.
+| Stores the frame format word, stacked PC - a0, handler A7 - d7 and
+| fault address - a1.
+oddrec:	move.l	20(%a4),32(%a4,%d6.w)
+	move.l	16(%a4),%d0
+	sub.l	%a0,%d0
+	move.l	%d0,36(%a4,%d6.w)
+	move.l	aerec(%pc),%d0
+	sub.l	%d7,%d0
+	move.l	%d0,40(%a4,%d6.w)
+	move.l	aerec+4(%pc),%d0
+	sub.l	%a1,%d0
+	move.l	%d0,44(%a4,%d6.w)
+	rts
+
+| JSR (A0) to oddp+1 (A0 loaded from memory, so the JIT does not know it)
+tjsr:	lea	1f(%pc),%a0
+	bsr	prep
+	move.l	%sp,%d7
+	pea	oddp+1(%pc)
+	move.l	(%sp)+,%a0
+	jsr	(%a0)
+1:	moveq	#28*4,%d6
+	lea	oddp+1(%pc),%a0
+	move.l	%a0,%a1
+	bra	oddrec
+
+| RTS to oddp+1
+trts:	lea	1f(%pc),%a0
+	bsr	prep
+	move.l	%sp,%d7
+	pea	oddp+1(%pc)
+2:	rts
+1:	move.w	#32*4,%d6
+	lea	2b(%pc),%a0
+	lea	oddp+1(%pc),%a1
+	bra	oddrec
+
+| RTD #8 to oddp+1 (16 bytes kept below the return address for the +8)
+trtd:	lea	-16(%sp),%sp
+	lea	1f(%pc),%a0
+	bsr	prep
+	move.l	%sp,%d7
+	pea	oddp+1(%pc)
+2:	.short	0x4E74,8
+1:	move.w	#36*4,%d6
+	lea	2b(%pc),%a0
+	lea	oddp+1(%pc),%a1
+	bsr	oddrec
+	lea	16(%sp),%sp
+	rts
+
+| RTR to oddp+1 with CCR 0x1f popped over CCR 0
+trtr:	lea	1f(%pc),%a0
+	bsr	prep
+	move.l	%sp,%d7
+	pea	oddp+1(%pc)
+	move.w	#0x1f,-(%sp)
+	move.w	#0,%ccr
+2:	.short	0x4E77
+1:	move.w	#40*4,%d6
+	lea	2b(%pc),%a0
+	lea	oddp+1(%pc),%a1
+	bsr	oddrec
+	move.l	aerec+8(%pc),32+64*4(%a4)
+	rts
+
+| RTE (format 0, SR 0x271f) to oddp+1 from SR 0x2700
+trte:	lea	1f(%pc),%a0
+	bsr	prep
+	move.l	%sp,%d7
+	clr.w	-(%sp)
+	pea	oddp+1(%pc)
+	move.w	#0x271f,-(%sp)
+	move.w	#0,%ccr
+2:	rte
+1:	move.w	#44*4,%d6
+	lea	2b(%pc),%a0
+	lea	oddp+1(%pc),%a1
+	bsr	oddrec
+	move.l	aerec+8(%pc),32+65*4(%a4)
+	rts
+
+| BSR.B +1; without the exception it ends at noex
+tbsr:	lea	1f(%pc),%a0
+	bsr	prep
+	move.l	%sp,%d7
+2:	.short	0x6101
+	.byte	0x00,0x60,0x01,0x00
+	bra	noex
+1:	move.w	#48*4,%d6
+	lea	2b(%pc),%a0
+	lea	3(%a0),%a1
+	bra	oddrec
+
+| BNE.S +1, taken
+tbne:	lea	1f(%pc),%a0
+	bsr	prep
+	move.l	%sp,%d7
+	moveq	#1,%d0
+2:	.short	0x6601
+	.byte	0x00,0x60,0x01,0x00
+	bra	noex
+1:	move.w	#52*4,%d6
+	lea	2b(%pc),%a0
+	lea	3(%a0),%a1
+	bra	oddrec
+
+| BEQ.S +1, not taken: falls through to noex unless it traps
+tbeq:	lea	1f(%pc),%a0
+	bsr	prep
+	move.l	%sp,%d7
+	moveq	#1,%d0
+2:	.short	0x6701
+	bra.s	noex
+1:	move.w	#56*4,%d6
+	lea	2b(%pc),%a0
+	lea	3(%a0),%a1
+	bra	oddrec
+
+| DBF D0,+1 with D0 = 0 (the loop ends): falls through to noex unless it traps
+tdbf:	lea	1f(%pc),%a0
+	bsr	prep
+	move.l	%sp,%d7
+	moveq	#0,%d0
+2:	.short	0x51C8,0x0001
+	bra	noex
+1:	move.w	#60*4,%d6
+	lea	2b(%pc),%a0
+	lea	3(%a0),%a1
+	bra	oddrec
+
+| JMP (0,A0,D0.W) to oddp+1: the stacked PC is the JMP + 6 (fs-uae)
+tjmpx:	lea	1f(%pc),%a0
+	bsr	prep
+	move.l	%sp,%d7
+	lea	oddp+1(%pc),%a0
+	moveq	#0,%d0
+2:	.short	0x4EF0,0x0000
+1:	move.w	#66*4,%d6
+	lea	2b(%pc),%a0
+	lea	oddp+1(%pc),%a1
+	bra	oddrec
+
+| No exception: back to the continue address with format 0.
+noex:	move.l	%d7,%sp
+	move.l	12(%a4),%a0
+	jmp	(%a0)
+
 | Records the first exception only, then returns to the continue address
 | in supervisor mode.
 handler:
@@ -265,13 +444,21 @@ handler:
 	ori.w	#0x2000,(%sp)
 	rte
 
-| Address error: records the frame, then drops it (A7 from d7) and goes to
-| the continue address.
+| Address error: records the frame (and A7, fault address and SR in aerec),
+| then drops it (A7 from d7) and goes to the continue address.
 aehandler:
 	tst.w	22(%a4)
 	bne	1f
 	move.l	2(%sp),16(%a4)
 	move.w	6(%sp),22(%a4)
+	lea	aerec(%pc),%a0
+	move.l	%sp,(%a0)
+	clr.l	8(%a0)
+	move.w	(%sp),10(%a0)
+	move.l	8(%sp),4(%a0)		| format 2: fault address
+	cmp.b	#0x20,6(%sp)
+	beq	1f
+	move.l	0x10(%sp),4(%a0)	| format B: data cycle fault address
 1:	move.l	%d7,%sp
 	move.l	12(%a4),%a0
 	jmp	(%a0)
@@ -316,6 +503,16 @@ htrap:	tst.l	28(%a4)
 oddt:	.byte	0x00,0x60,0x05,0x00
 	.short	0,0
 	bra	oddcont
+
+| Odd target pad: at oddp+1 the word 0x6003 is BRA.S to oddp+6.
+	.even
+oddp:	.byte	0x00,0x60,0x03,0x00
+	.short	0
+	bra	noex
+
+| Address error handler record: A7, fault address, stacked SR (long)
+	.even
+aerec:	.space	12
 
 	.even
 bchgw:	.short	0
