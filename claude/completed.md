@@ -27,7 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
-- PENDING: an exception whose vector holds an odd address raises an address error, as in fs-uae, instead of running at the odd address; an odd bus or address error vector (double fault) prints FATAL and quits; `cputest4` added (18 checks on the 68030, 16 on the 68040).
+- `6435729e`: an exception whose vector holds an odd address raises an address error, as in fs-uae, instead of running at the odd address; an odd bus or address error vector (double fault) prints FATAL and quits; `cputest4` added (18 checks on the 68030, 16 on the 68040).
 - `b58b0104`: the settings window's RAM size list stops at 512 MB; the "1024 MB" choice is gone.
 - `ce5fb268`: `fputest6` skips its three 68040 checks on a 68030 (it crashed on the IIci); the `plan.md` test baseline is corrected, and the banks build is checked against it.
 - `548f5d7a`: 68000/68010 support, Classic ROM support, 24-bit addressing and real addressing are removed; the generated 68020/030/040 code is unchanged, and the banks build compiles and boots again.
@@ -897,7 +897,7 @@ A second comparison of our CPU core with fs-uae (`nerdistmonk/fs-uae`), covering
   - Banks build (`-DADDRESSING=banks`, JIT off): boots System 7, `cputest` 0 bad on the IIci and `cputest3` 0 bad on the Quadra 650.
   - 0 warnings in the release, the three warning builds and the banks build.
 
-### Odd exception vectors raise an address error (PENDING)
+### Odd exception vectors raise an address error (`6435729e`)
 
 - **Bug, confirmed in the guest:** `Exception()` (`src/uae_cpu/newcpu.cpp`) jumped to whatever address the vector held. With the TRAP #9 and divide-by-zero vectors pointing at an odd address, the code there ran, on the IIci and the Quadra 650. A first try of the test looked like an address error, but that came from the odd-offset branch the test had put at the odd address, which the odd-jump check from `42ea3ff9` caught. The landing was changed to a JMP with an even target, and then the odd address plainly ran. fs-uae (`Exception_normal`, 68020 and later) raises an address error instead.
 - **Fix, as in fs-uae:** after the frame is built, an odd vector clears T1 and T0, sets an interrupt's new mask, and raises an address error on top of the first frame. The stacked PC is the same as the first frame's. The fault address is the vector's value, with bit 0 cleared on the 68040. On the 68020/030 the format B SSW gives function code 1 (data) instead of 2 (program), so it is 0x65 in supervisor mode; the odd-jump frames keep 2. Every exception reads its vector in this one place, the JIT included.
