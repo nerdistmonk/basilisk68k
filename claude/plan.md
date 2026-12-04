@@ -41,15 +41,12 @@ Features:
 
 ## Planned work
 
-None of these is started. The original steps 1–8 are finished, moot or dropped (see `completed.md`). Known limits left by the user's choice are in `unimplemented.md`.
+The CPU core work and the FPU bug hunt are under way; the rest is not started. The original steps 1–8 are finished, moot or dropped (see `completed.md`). Known limits left by the user's choice are in `unimplemented.md`.
 
 - Improve the vendored UAE CPU core in place, in small verified pieces (as with the FPU, `ROL.L`, JIT checksum and fs-uae CPU fixes). `readme.md` lists this as in progress under "Yet to be implemented features". Replacing the core with fs-uae's is off the table, by the user's choice (2026-12-03). The FPU keeps host long double arithmetic and its bugs are fixed one at a time; SoftFloat is declined (2026-12-03). fs-uae's MMU may still be ported into our core; see the "Cheaper alternative" in `fs-uae_plan.md`.
-- FPU bug hunt. `claude/cputest/fputest4.s`/`.py`: 97 checks, expected values per Motorola and cross-checked against fs-uae's 68k SoftFloat (an oracle built from `fs-uae/softfloat/`). The first run (79 checks) failed 51 with the JIT off and 54 with it on. Wrong answers are fixed (`31d71e63`, `da7b41e0`, `e9a2ad1d`), and the interpreter's FPSR exception flags too (`c33e9687`; see "FPU status flags" in `completed.md`). Now 0 failures with the JIT off, and with the JIT on but FPU compilation off; 30 with the JIT FPU compiler on, all flags, which is accepted (see "JIT FPU flags" in `completed.md`). Still open:
-  - Rounding gaps (`fputest5`, 62 checks, expected values from fs-uae's 68k SoftFloat): fixed, see "FPU rounding precision and mode" and "JIT FPU: one rounding for single and double denormals" in `completed.md`. Left by user choice: the 2^-140 storage form, in `unimplemented.md`, Quirks.
-  - Condition codes and exception flags (`fputest6`, 29 checks): N for negative NaN results and the FPSR write of N and I fixed; see "FPU condition codes" in `completed.md`. SNaN stores and INEX1 fixed; see "FPU: SNaN stores, INEX1 and packed decimal" in `completed.md`.
-  - Packed decimal conversion: ported from fs-uae (`fpu/decimal.cpp`); see "FPU: SNaN stores, INEX1 and packed decimal" in `completed.md`.
-  - One departure from fs-uae, approved by the user: fs-uae's packed output estimates the decimal exponent rounding to nearest, so with one digit wanted `FMOVE.P 0.6,{#1}` gave 1E0 instead of 6E-1. Now done as in Motorola's `bindec.S`: the estimate rounds down (A3), a result equal to 10^k is divided by 10 (A13), and INEX2 is cleared before each try (A8).
-  - Not implemented: FPU exception traps (the FPCR enable byte is dropped) and the 68k denormal's extra low bit (the x87 has none).
+- FPU bug hunt: the fixes so far are in `completed.md`, from "FPU wrong-answer fixes from the bug hunt" on, and the test apps are under Environment. Known limits left by user choice are in `unimplemented.md`, Quirks. Still open, not started:
+  - FPU exception traps. The FPCR enable byte is dropped (`get_fpcr`/`set_fpcr`), so an enabled exception never traps.
+  - The 68k denormal's extra low bit. A 68k extended denormal has one more bit than the x87 can hold, so an odd one loses its last bit on load.
 - A/UX MMU support. It would need an MMU ported into our core, for example fs-uae's `cpummu30.cpp` (`readme.md`, "Yet to be implemented features").
 - Multiple monitors: a second window with its own resolution. Planning only: `multimon_plan.md`. Its open questions are not answered yet.
 
