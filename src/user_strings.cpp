@@ -39,7 +39,7 @@
 // Common string definitions
 user_string_def common_strings[] = {
 	{STR_ABOUT_TEXT1, "Basilisk68k V%d.%d"},
-	{STR_ABOUT_TEXT2, "by Christian Bauer et al."},
+	{STR_ABOUT_TEXT2, "by R.Shaklfrd-Claude"},
 	{STR_READING_ROM_FILE, "Reading ROM file...\n"},
 	{STR_SHELL_ERROR_PREFIX, "ERROR: %s\n"},
 	{STR_GUI_ERROR_PREFIX, "Basilisk68k error:\n%s"},
@@ -216,7 +216,7 @@ user_string_def common_strings[] = {
 	{STR_RAMSIZE_FMT, "%ld MB"},
 	{STR_MODELID_CTRL, "Mac Model ID"},
 	{STR_MODELID_5_LAB, "Mac IICI (System 7.0+)"},
-	{STR_MODELID_14_LAB, "Quadra 650 (System 7.1+)"},
+	{STR_MODELID_14_LAB, "Quadra 650 (System 7.5+)"},
 	{STR_CPU_CTRL, "CPU Type"},
 	{STR_CPU_68020_LAB, "68020"},
 	{STR_CPU_68020_FPU_LAB, "68020 with FPU"},

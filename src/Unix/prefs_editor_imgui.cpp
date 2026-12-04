@@ -69,7 +69,7 @@ struct str_item_t {
 static const int_item_t frameskip_items[] = {
 	{ 12, "5 Hz" }, { 8, "7.5 Hz" }, { 6, "10 Hz" }, { 4, "15 Hz" }, { 2, "30 Hz" }, { 1, "60 Hz" } };
 static const int_item_t modelid_items[] = {
-	{ 5, "Mac IICI (System 7.0+)" }, { 14, "Quadra 650 (System 7.1+)" } };
+	{ 5, "Mac IICI (System 7.0+)" }, { 14, "Quadra 650 (System 7.5+)" } };
 static const int_item_t bootdriver_items[] = { { 0, "Any" }, { -62, "CD-ROM" } };
 static const str_item_t speedhotkey_items[] = {
 	{ "ctrl+f12", "Ctrl+F12" }, { "esc+f12", "Esc+F12" }, { "ctrl+f11", "Ctrl+F11" }, { "ctrl+f10", "Ctrl+F10" }, { "none", "None" } };
