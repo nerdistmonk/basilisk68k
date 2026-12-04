@@ -2021,15 +2021,16 @@ static void gen_opcode (unsigned long int opcode)
 	}
 	break;
      case i_BKPT:		/* only needed for hardware emulators */
-	sync_m68k_pc ();
+	/* The frame holds the BKPT's own address. */
+	m68k_pc_offset = 0;
 	printf ("\top_illg(opcode);\n");
 	break;
      case i_CALLM:		/* not present in 68030 */
-	sync_m68k_pc ();
-	printf ("\top_illg(opcode);\n");
-	break;
-     case i_RTM:		/* not present in 68030 */
-	sync_m68k_pc ();
+     case i_RTM:
+	/* fs-uae: illegal at the instruction's address from the 68030 on,
+	 * past the opcode on the 68020. */
+	printf ("\tif (CPUType < 3) m68k_incpc(%d);\n", m68k_pc_offset);
+	m68k_pc_offset = 0;
 	printf ("\top_illg(opcode);\n");
 	break;
      case i_TRAPcc:
@@ -2307,6 +2308,7 @@ static void gen_opcode (unsigned long int opcode)
 static void generate_includes (FILE * f)
 {
     fprintf (f, "#include \"sysdeps.h\"\n");
+    fprintf (f, "#include \"main.h\"\n");
 	
     fprintf (f, "#include \"m68k.h\"\n");
     fprintf (f, "#include \"memory.h\"\n");
