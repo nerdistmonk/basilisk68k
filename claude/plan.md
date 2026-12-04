@@ -14,7 +14,7 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 ## Resume
 
 1. `cd /root/basilisk68k && git status && git log --oneline -15`.
-2. Read Working rules and Open decisions.
+2. Read Working rules, Open decisions and Open items.
 3. Ask the open decisions one at a time, in the reply text, not with `ask_user` (the user cannot see text written before an `ask_user` prompt). Explain each one first. Do not start any behaviour change before an answer.
 4. To build and run, follow Environment.
 
@@ -23,6 +23,40 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 ## Open decisions
 
 None.
+
+## Open items
+
+Potential removals found by the code survey (2026-12-04). Nothing is changed yet. Ask the user before each one. Each code change must give 0 warnings in the release build and the three warning builds, boot the IIci to the Finder and shut it down cleanly, and keep `cputest` at `bad 0`.
+
+1. **Source files that are never built.** No CMake list or build script names them; a fresh configure with `ENABLE_STANDALONE_GUI=ON` compiles 146 files and none of these. Every function in `src/dummy/` is also defined by a built file (`clip_sdl3.cpp`, `prefs_unix.cpp`, `scsi_linux.cpp`, `xpram_unix.cpp`, `user_strings_unix.cpp`), so building them would give duplicate symbols. No sound fallback is involved: `audio_sdl3.cpp` handles a missing sound device or `nosound` at run time.
+   - `src/dummy/` (5 files, about 375 lines).
+   - `src/SDL/xpram_sdl.cpp` (80 lines) and `src/SDL/prefs_sdl.cpp` (108 lines).
+   - `src/pict.c` (268 lines) and `src/include/pict.h`.
+   - `src/uae_cpu/cpuopti.c` (312 lines, an old assembler optimiser). Keep `noflags.h`; the generated CPU code uses it.
+2. **`src/Unix/semaphore.h` hides glibc's `<semaphore.h>`.** `Unix` is on the include path, so `ether_unix.cpp`, `serial_unix.cpp` and `timer_unix.cpp` get this header's 48-byte `sem_t`, while they link against glibc's `sem_init`/`sem_wait`, which use a 32-byte `sem_t`. It works only because 48 > 32. Verified by compiling a test both ways. Fix: delete `semaphore.h` and `posix_sem.cpp` (the fallback is only built when `sem_init` is missing, which glibc never is).
+3. **Autotools-era checks in `src/Unix/CMakeLists.txt` that cannot matter on Linux x86-64.**
+   - `posix4` library for `sem_init` (Solaris, lines 139-145).
+   - `/dev/ptc` (AIX, line 155).
+   - The `posix_sem.cpp` fallback (line 160, see item 2).
+   - `loff_t`, `caddr_t` and `socklen_t` checks (lines 174-185).
+   - `test_big_endian` (line 188) and the big-endian float format check (lines 302-307).
+   - `HAVE_GCC30` (line 207, used at 338, 384, 387).
+   - `SIGNAL_NEED_REINSTALL` (line 259).
+   - `strlcpy.c` (line 427). glibc has `strlcpy` from 2.38; keep it unless the user's glibc is known to be 2.38 or newer.
+   - The ADDRESSING `fastest` fallback order (lines 309-330).
+   - Most of the `HAVE_*` header and function checks (lines 104-135) test things glibc always has. Harmless; tidy only if touching the file anyway.
+4. **Dead `#if` branches in built files.**
+   - Big-endian host: `mathlib.h` (WORDS_BIGENDIAN about 51 lines, HOST_FLOAT_WORDS_BIG_ENDIAN about 44), `fpu_ieee.cpp` (10), `video_blit.cpp` (103), `sysdeps.h` (about 20).
+   - 128-bit quad and plain-double FPU types: `mathlib.h` USE_QUAD_DOUBLE (about 181), `fpu_ieee.cpp` (44), and the 12-byte, `#elif 0` quad and plain-double branches in `fpu/types.h`.
+   - Never-defined switches: `USE_CPU_EMUL_SERVICES` (`main_unix.cpp`, 61 lines), `VIDEO_CHROMAKEY` (`video_sdl3.cpp`, 36), `HAVE_VM_WRITE_WATCH` (`vm_alloc.cpp`, `video_vosf.h`), `CDROM_LOCKDOOR`, `USE_VHANGUP`, `TEST_VOSF_PERFORMANCE`, and `NO_STD_NAMESPACE` (`ether_unix.cpp`, `disk.cpp`, `ether.cpp`, `sigsegv.cpp`, `audio.h`, `video.h`, `cdrom.cpp`, `sony.cpp`).
+   - 29 `__linux__` checks in built files (`prefs_unix.cpp`, `rpc_unix.cpp`, `xpram_unix.cpp`, `serial_unix.cpp`, `sys_unix.cpp`, `sigsegv.cpp`) that are always true.
+5. **Prefs mismatches.**
+   - In `prefs_items.cpp` but never read: `gammaramp`, `name_encoding`, `xpram` (only the unbuilt `xpram_sdl.cpp` reads it).
+   - Read but not in any prefs table, so they cannot be saved and a hand-added line gives "Unknown preferences keyword": `sdl_vsync` and `hardcursor` (`video_sdl3.cpp` lines 592, 867, 1738). Both are always false. Decide whether to remove the reads or add the prefs.
+   - `windowmodes`/`screenmodes` in `prefs_editor_imgui.cpp` are a deliberate migration of old prefs files. Keep.
+6. **VOSF.** The user does not build with `ENABLE_VOSF=ON` (2026-12-04). Removal: `src/CrossPlatform/video_vosf.h` (584 lines), the `ENABLE_VOSF` option (`CMakeLists.txt` lines 29, 331-333, 403-406), 18 `ENABLE_VOSF` conditionals in `src/SDL/video_sdl3.cpp`, one in `src/CrossPlatform/video_blit.cpp`, and the readme mention. `CAN_VOSF` (lines 281-283, 318) really means "SIGSEGV recovery works" and gates direct addressing: keep it, renamed.
+
+Debug aids that are off but deliberate (FLIGHT_RECORDER, COUNT_INSTRS, PROFILE_COMPILE_TIME, PROFILE_UNTRANSLATED_INSNS, the MONITOR packet dumps in ether/serial) are not removal candidates unless the user asks.
 
 ## Observed, not investigated
 
@@ -34,7 +68,7 @@ None left. Each item from the old Basilisk II `TODO` file is done (`completed.md
 
 ## Planned work
 
-None. The CPU core work is finished. The three fs-uae comparisons are finished and every difference they found is fixed (see `completed.md`, up to `42ea3ff9`). The FPU bug hunt is finished: see `completed.md`, from "FPU wrong-answer fixes from the bug hunt" on, and `unimplemented.md` for the limits left. The original steps 1–8 are finished, moot or dropped (see `completed.md`). The MMU port and A/UX support are dropped by the user's choice (see `completed.md`, Closed by decision). Known limits left by the user's choice are in `unimplemented.md`.
+None approved (the survey's removal candidates are under Open items). The CPU core work is finished. The three fs-uae comparisons are finished and every difference they found is fixed (see `completed.md`, up to `42ea3ff9`). The FPU bug hunt is finished: see `completed.md`, from "FPU wrong-answer fixes from the bug hunt" on, and `unimplemented.md` for the limits left. The original steps 1–8 are finished, moot or dropped (see `completed.md`). The MMU port and A/UX support are dropped by the user's choice (see `completed.md`, Closed by decision). Known limits left by the user's choice are in `unimplemented.md`.
 
 Any later CPU or FPU fix is made in the vendored UAE core, in place, in small verified pieces (as with the FPU, `ROL.L`, JIT checksum and fs-uae CPU fixes). Replacing the core with fs-uae's is off the table, by the user's choice (2026-12-03). The FPU keeps host long double arithmetic and its bugs are fixed one at a time; SoftFloat is declined (2026-12-03).
 
