@@ -27,7 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
-- `PENDING`: FPU: FMOVE.X and FMOVE.P store an SNaN quiet (interpreter and JIT), and a packed decimal operand that is not exact sets INEX1; packed decimal conversion both ways is ported from fs-uae (`fpu/decimal.cpp`); `fputest6` has 29 checks.
+- `9a80759b`: FPU: FMOVE.X and FMOVE.P store an SNaN quiet (interpreter and JIT), and a packed decimal operand that is not exact sets INEX1; packed decimal conversion both ways is ported from fs-uae (`fpu/decimal.cpp`); `fputest6` has 29 checks.
 - `5e07ba43`: FPU condition codes: N is set for NaN results with the sign bit set, and writing the FPSR keeps N with NaN and the I bit; `fputest6` added (19 checks).
 - `e0c05946`: the JIT rounds FADD, FSUB, FMUL, FDIV and FSQRT once at FPCR single or double precision, so denormal results match fs-uae; `fputest5` has 62 checks.
 - `b5dd867a`: the FPU honours the FPCR rounding precision and mode in every op (interpreter and JIT); the JIT leaves the 68040 FSxxx/FDxxx ops to the interpreter.
@@ -758,7 +758,7 @@ fs-uae sets N from the sign of every result, NaNs included, and keeps the condit
   - Quadra 650, JIT off and on, with the N fix: `cputest`, `fputest2`, `fputest3` 0; `fputest4` 0 off, 30 flag-only on; `fputest5` 2 off, 27 on (the 2^-140 storage form plus 25 flag-only), all as before.
   - 0 warnings with Release (JIT on), JIT off, and VOSF + standalone GUI + BIN/CUE (no build type and Release).
 
-### FPU: SNaN stores, INEX1 and packed decimal (`PENDING`)
+### FPU: SNaN stores, INEX1 and packed decimal (`9a80759b`)
 
 The user approved the batch of small FPU items: quieting an SNaN stored by FMOVE.X, UNFL for exact tiny FSxxx/FDxxx results, and INEX1. fs-uae stores a NaN quiet with FMOVE.X and FMOVE.P (`floatx80_to_floatx80`, `floatx80_to_floatdecimal`) and sets INEX1 when a packed decimal operand is not exact in extended precision (`floatdecimal_to_floatx80`); the packed conversion sets INEX1 alone, not INEX2.
 
