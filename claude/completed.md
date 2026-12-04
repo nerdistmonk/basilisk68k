@@ -27,7 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
-- PENDING: the settings window's RAM size list stops at 512 MB; the "1024 MB" choice is gone.
+- `b58b0104`: the settings window's RAM size list stops at 512 MB; the "1024 MB" choice is gone.
 - `ce5fb268`: `fputest6` skips its three 68040 checks on a 68030 (it crashed on the IIci); the `plan.md` test baseline is corrected, and the banks build is checked against it.
 - `548f5d7a`: 68000/68010 support, Classic ROM support, 24-bit addressing and real addressing are removed; the generated 68020/030/040 code is unchanged, and the banks build compiles and boots again.
 - `e7454cb1`: the Quadra 650 menu entry reads "(System 7.5+)" and the start-up line reads "by R.Shaklfrd-Claude".
@@ -896,7 +896,7 @@ A second comparison of our CPU core with fs-uae (`nerdistmonk/fs-uae`), covering
   - Banks build (`-DADDRESSING=banks`, JIT off): boots System 7, `cputest` 0 bad on the IIci and `cputest3` 0 bad on the Quadra 650.
   - 0 warnings in the release, the three warning builds and the banks build.
 
-### RAM size list stops at 512 MB (PENDING)
+### RAM size list stops at 512 MB (`b58b0104`)
 
 - The "Mac OS RAM size" list in the settings window (`draw_system_pane`, `src/Unix/prefs_editor_imgui.cpp`) now offers 16 to 512 MB. The user's choice (2026-12-04): 512 MB is already far more than any 1994 Mac had. The "1024 MB" choice also gave only 1023 MB, because of the cap in `main_unix.cpp`.
 - Typing a size into the box still works as before (4 to 1024 MB), and so does `ramsize` in the prefs file. A larger size is the user's own choice.
