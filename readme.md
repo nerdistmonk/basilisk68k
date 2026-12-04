@@ -17,9 +17,9 @@
 ## Yet to be implemented features
 - Update UAE 68k vendor code to 2026 standards, in progress.
 - MMU support for AU/X, this is mostly tied to updating UAE vendor code as the newest FS-UAE has a working MMU.
+- System 6 support, maybe, this will require a lot of work because basilisk has no facilities for providing sound/network/shared folders for the older pre-nubus architecture mac hardware, which means system 6 can be made to boot, but very little actually works beyond producing a desktop on screen.
 
 ## Never to be implemented
-- System 6 support, I feel minivmac covers this better than I could, and System 7 comfortably runs most System 6 games/software.
 - PowerPC Support (and sheepshaver in general), I have no interest in PowerPC personally, and as such, no inspiration to work on the sheepshaver codebase, ideally, it would be beneficial to strip it down, clean it up, then merge it into Basilisk68k since both products share so much code DNA between them.
 
 ## Build Requirements
