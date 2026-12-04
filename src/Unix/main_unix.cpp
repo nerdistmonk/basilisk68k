@@ -118,14 +118,6 @@ static void one_tick(...);
 
 extern "C" {
 
-#ifndef HAVE_STRDUP
-char *strdup(const char *s)
-{
-	char *n = (char *)malloc(strlen(s) + 1);
-	strcpy(n, s);
-	return n;
-}
-#endif
 
 }
 
@@ -478,9 +470,7 @@ void QuitEmulator(void)
 	// Stop 60Hz thread
 	if (tick_thread_active) {
 		tick_thread_cancel = true;
-#ifdef HAVE_PTHREAD_CANCEL
 		pthread_cancel(tick_thread);
-#endif
 		pthread_join(tick_thread, NULL);
 	}
 #endif
@@ -489,9 +479,7 @@ void QuitEmulator(void)
 	// Stop XPRAM watchdog thread
 	if (xpram_thread_active) {
 		xpram_thread_cancel = true;
-#ifdef HAVE_PTHREAD_CANCEL
 		pthread_cancel(xpram_thread);
-#endif
 		pthread_join(xpram_thread, NULL);
 	}
 #endif
@@ -574,15 +562,8 @@ struct B2_mutex {
 	    pthread_mutexattr_init(&attr);
 	    // Initialize the mutex for priority inheritance --
 	    // required for accurate timing.
-#if defined(HAVE_PTHREAD_MUTEXATTR_SETPROTOCOL)
 	    pthread_mutexattr_setprotocol(&attr, PTHREAD_PRIO_INHERIT);
-#endif
-#if defined(HAVE_PTHREAD_MUTEXATTR_SETTYPE) && defined(PTHREAD_MUTEX_NORMAL)
-	    pthread_mutexattr_settype(&attr, PTHREAD_MUTEX_NORMAL);
-#endif
-#ifdef HAVE_PTHREAD_MUTEXATTR_SETPSHARED
 	    pthread_mutexattr_setpshared(&attr, PTHREAD_PROCESS_PRIVATE);
-#endif
 	    pthread_mutex_init(&m, &attr);
 	    pthread_mutexattr_destroy(&attr);
 	}

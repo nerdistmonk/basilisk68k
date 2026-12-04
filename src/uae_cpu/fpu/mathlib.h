@@ -46,22 +46,10 @@
 // TODO: move to Makefile.in
 #define BRANCHES_ARE_EXPENSIVE 1
 
-// Use ISO C99 extended-precision math functions (glibc 2.1+)
-#define FPU_USE_ISO_C99 1
-
-// Use faster implementation of math functions, but this could cause
-// some incorrect results (?)
-#define FPU_FAST_MATH 1
-
-#if FPU_USE_ISO_C99
 // NOTE: no prior <math.h> shall be included at this point
 #define __USE_ISOC99 1 // for glibc 2.2.X and newer
 #define __USE_ISOC9X 1 // for glibc 2.1.X
 #include <math.h>
-#else
-#include <cmath>
-using namespace std;
-#endif
 
 /* -------------------------------------------------------------------------- */
 /* --- Floating-point register types                                      --- */
@@ -353,468 +341,37 @@ PRIVATE inline uae_u32 FFPU get_quotient_sign(fpu_register const & ra, fpu_regis
 /* --- Math functions                                                     --- */
 /* -------------------------------------------------------------------------- */
 
-#if FPU_USE_ISO_C99
-# ifdef HAVE_LOGL
-#  define fp_log	logl
-# endif
-# ifdef HAVE_LOG10L
-#  define fp_log10	log10l
-# endif
-# ifdef HAVE_EXPL
-#  define fp_exp	expl
-# endif
-# ifdef HAVE_POWL
-#  define fp_pow	powl
-# endif
-# ifdef HAVE_FABSL
-#  define fp_fabs	fabsl
-# endif
-# ifdef HAVE_SQRTL
-#  define fp_sqrt	sqrtl
-# endif
-# ifdef HAVE_SINL
-#  define fp_sin	sinl
-# endif
-# ifdef HAVE_COSL
-#  define fp_cos	cosl
-# endif
-# ifdef HAVE_TANL
-#  define fp_tan	tanl
-# endif
-# ifdef HAVE_SINHL
-#  define fp_sinh	sinhl
-# endif
-# ifdef HAVE_COSHL
-#  define fp_cosh	coshl
-# endif
-# ifdef HAVE_TANHL
-#  define fp_tanh	tanhl
-# endif
-# ifdef HAVE_ASINL
-#  define fp_asin	asinl
-# endif
-# ifdef HAVE_ACOSL
-#  define fp_acos	acosl
-# endif
-# ifdef HAVE_ATANL
-#  define fp_atan	atanl
-# endif
-# ifdef HAVE_ASINHL
-#  define fp_asinh	asinhl
-# endif
-# ifdef HAVE_ACOSHL
-#  define fp_acosh	acoshl
-# endif
-# ifdef HAVE_ATANHL
-#  define fp_atanh	atanhl
-# endif
-# ifdef HAVE_FLOORL
-#  define fp_floor	floorl
-# endif
-# ifdef HAVE_CEILL
-#  define fp_ceil	ceill
-# endif
+# define fp_log	logl
+# define fp_log10	log10l
+# define fp_exp	expl
+# define fp_pow	powl
+# define fp_fabs	fabsl
+# define fp_sqrt	sqrtl
+# define fp_sin	sinl
+# define fp_cos	cosl
+# define fp_tan	tanl
+# define fp_sinh	sinhl
+# define fp_cosh	coshl
+# define fp_tanh	tanhl
+# define fp_asin	asinl
+# define fp_acos	acosl
+# define fp_atan	atanl
+# define fp_asinh	asinhl
+# define fp_acosh	acoshl
+# define fp_atanh	atanhl
+# define fp_floor	floorl
+# define fp_ceil	ceill
 
-#ifndef fp_log
-# define fp_log		log
-#endif
-#ifndef fp_log10
-# define fp_log10	log10
-#endif
-#ifndef fp_exp
-# define fp_exp		exp
-#endif
-#ifndef fp_pow
-# define fp_pow		pow
-#endif
-#ifndef fp_fabs
-# define fp_fabs	fabs
-#endif
-#ifndef fp_sqrt
-# define fp_sqrt	sqrt
-#endif
-#ifndef fp_sin
-# define fp_sin		sin
-#endif
-#ifndef fp_cos
-# define fp_cos		cos
-#endif
-#ifndef fp_tan
-# define fp_tan		tan
-#endif
-#ifndef fp_sinh
-# define fp_sinh	sinh
-#endif
-#ifndef fp_cosh
-# define fp_cosh	cosh
-#endif
-#ifndef fp_tanh
-# define fp_tanh	tanh
-#endif
-#ifndef fp_asin
-# define fp_asin	asin
-#endif
-#ifndef fp_acos
-# define fp_acos	acos
-#endif
-#ifndef fp_atan
-# define fp_atan	atan
-#endif
-#ifndef fp_asinh
-# define fp_asinh	asinh
-#endif
-#ifndef fp_acosh
-# define fp_acosh	acosh
-#endif
-#ifndef fp_atanh
-# define fp_atanh	atanh
-#endif
-#ifndef fp_floor
-# define fp_floor	floor
-#endif
-#ifndef fp_ceil
-# define fp_ceil	ceil
-#endif
-
-#elif defined(FPU_IEEE) && defined(USE_X87_ASSEMBLY)
-// Assembly optimized support functions. Taken from glibc 2.2.2
-
-#undef fp_log
-#define fp_log fp_do_log
-
-#if !FPU_FAST_MATH
-PRIVATE fpu_extended fp_do_log(fpu_extended x);
-#else
-PRIVATE inline fpu_extended fp_do_log(fpu_extended x)
-{
-	fpu_extended value;
-	__asm__ __volatile__("fldln2; fxch; fyl2x" : "=t" (value) : "0" (x) : "st(1)");
-	return value;
-}
-#endif
-
-#undef fp_log10
-#define fp_log10 fp_do_log10
-
-#if !FPU_FAST_MATH
-// FIXME: unimplemented
-PRIVATE fpu_extended fp_do_log10(fpu_extended x);
-#else
-PRIVATE inline fpu_extended fp_do_log10(fpu_extended x)
-{
-	fpu_extended value;
-	__asm__ __volatile__("fldlg2; fxch; fyl2x" : "=t" (value) : "0" (x) : "st(1)");
-	return value;
-}
-#endif
-
-#undef fp_exp
-#define fp_exp fp_do_exp
-
-#if !FPU_FAST_MATH
-// FIXME: unimplemented
-PRIVATE fpu_extended fp_do_exp(fpu_extended x);
-#else
-PRIVATE inline fpu_extended fp_do_exp(fpu_extended x)
-{
-	fpu_extended value, exponent;
-	__asm__ __volatile__("fldl2e                    # e^x = 2^(x * log2(e))\n\t"
-				 "fmul      %%st(1)         # x * log2(e)\n\t"
-				 "fst       %%st(1)\n\t"
-				 "frndint                   # int(x * log2(e))\n\t"
-				 "fxch\n\t"
-				 "fsub      %%st(1)         # fract(x * log2(e))\n\t"
-				 "f2xm1                     # 2^(fract(x * log2(e))) - 1\n\t"
-				 : "=t" (value), "=u" (exponent) : "0" (x));
-	value += 1.0;
-	__asm__ __volatile__("fscale" : "=t" (value) : "0" (value), "u" (exponent));
-	return value;
-}
-#endif
-
-#undef fp_pow
-#define fp_pow fp_do_pow
-
-PRIVATE fpu_extended fp_do_pow(fpu_extended x, fpu_extended y);
-
-#undef fp_fabs
-#define fp_fabs fp_do_fabs
-
-PRIVATE inline fpu_extended fp_do_fabs(fpu_extended x)
-{
-	fpu_extended value;
-	__asm__ __volatile__("fabs" : "=t" (value) : "0" (x));
-	return value;
-}
-
-#undef fp_sqrt
-#define fp_sqrt fp_do_sqrt
-
-PRIVATE inline fpu_extended fp_do_sqrt(fpu_extended x)
-{
-	fpu_extended value;
-	__asm__ __volatile__("fsqrt" : "=t" (value) : "0" (x));
-	return value;
-}
-
-#undef fp_sin
-#define fp_sin fp_do_sin
-
-PRIVATE inline fpu_extended fp_do_sin(fpu_extended x)
-{
-	fpu_extended value;
-	__asm__ __volatile__("fsin" : "=t" (value) : "0" (x));
-	return value;
-}
-
-#undef fp_cos
-#define fp_cos fp_do_cos
-
-PRIVATE inline fpu_extended fp_do_cos(fpu_extended x)
-{
-	fpu_extended value;
-	__asm__ __volatile__("fcos" : "=t" (value) : "0" (x));
-	return value;
-}
-
-#undef fp_tan
-#define fp_tan fp_do_tan
-
-PRIVATE inline fpu_extended fp_do_tan(fpu_extended x)
-{
-	fpu_extended value;
-	__asm__ __volatile__("fptan" : "=t" (value) : "0" (x));
-	return value;
-}
-
-#undef fp_expm1
-#define fp_expm1 fp_do_expm1
-
-// Returns: exp(X) - 1.0
-PRIVATE inline fpu_extended fp_do_expm1(fpu_extended x)
-{
-	fpu_extended value, exponent, temp;
-	__asm__ __volatile__("fldl2e                    # e^x - 1 = 2^(x * log2(e)) - 1\n\t"
-				 "fmul      %%st(1)         # x * log2(e)\n\t"
-				 "fst       %%st(1)\n\t"
-				 "frndint                   # int(x * log2(e))\n\t"
-				 "fxch\n\t"
-				 "fsub      %%st(1)         # fract(x * log2(e))\n\t"
-				 "f2xm1                     # 2^(fract(x * log2(e))) - 1\n\t"
-				 "fscale                    # 2^(x * log2(e)) - 2^(int(x * log2(e)))\n\t"
-				 : "=t" (value), "=u" (exponent) : "0" (x));
-	__asm__ __volatile__("fscale" : "=t" (temp) : "0" (1.0), "u" (exponent));
-	temp -= 1.0;
-	return temp + value ? temp + value : x;
-}
-
-#undef fp_sgn1
-#define fp_sgn1 fp_do_sgn1
-
-PRIVATE inline fpu_extended fp_do_sgn1(fpu_extended x)
-{
-	fp_declare_init_shape(sxp, x, extended);
-	sxp->ieee_nan.exponent	= FP_EXTENDED_EXP_MAX;
-	sxp->ieee_nan.one		= 1;
-	sxp->ieee_nan.quiet_nan	= 0;
-	sxp->ieee_nan.mantissa0	= 0;
-	sxp->ieee_nan.mantissa1	= 0;
-	return x;
-}
-
-#undef fp_sinh
-#define fp_sinh fp_do_sinh
-
-#if !FPU_FAST_MATH
-// FIXME: unimplemented
-PRIVATE fpu_extended fp_do_sinh(fpu_extended x);
-#else
-PRIVATE inline fpu_extended fp_do_sinh(fpu_extended x)
-{
-	fpu_extended exm1 = fp_expm1(fp_fabs(x));
-	return 0.5 * (exm1 / (exm1 + 1.0) + exm1) * fp_sgn1(x);
-}
-#endif
-
-#undef fp_cosh
-#define fp_cosh fp_do_cosh
-
-#if !FPU_FAST_MATH
-// FIXME: unimplemented
-PRIVATE fpu_extended fp_do_cosh(fpu_extended x);
-#else
-PRIVATE inline fpu_extended fp_do_cosh(fpu_extended x)
-{
-	fpu_extended ex = fp_exp(x);
-	return 0.5 * (ex + 1.0 / ex);
-}
-#endif
-
-#undef fp_tanh
-#define fp_tanh fp_do_tanh
-
-#if !FPU_FAST_MATH
-// FIXME: unimplemented
-PRIVATE fpu_extended fp_do_tanh(fpu_extended x);
-#else
-PRIVATE inline fpu_extended fp_do_tanh(fpu_extended x)
-{
-	fpu_extended exm1 = fp_expm1(-fp_fabs(x + x));
-	return exm1 / (exm1 + 2.0) * fp_sgn1(-x);
-}
-#endif
-
-#undef fp_atan2
-#define fp_atan2 fp_do_atan2
-
-PRIVATE inline fpu_extended fp_do_atan2(fpu_extended y, fpu_extended x)
-{
-	fpu_extended value;
-	__asm__ __volatile__("fpatan" : "=t" (value) : "0" (x), "u" (y) : "st(1)");
-	return value;
-}
-
-#undef fp_asin
-#define fp_asin fp_do_asin
-
-PRIVATE inline fpu_extended fp_do_asin(fpu_extended x)
-{
-	return fp_atan2(x, fp_sqrt(1.0 - x * x));
-}
-
-#undef fp_acos
-#define fp_acos fp_do_acos
-
-PRIVATE inline fpu_extended fp_do_acos(fpu_extended x)
-{
-	return fp_atan2(fp_sqrt(1.0 - x * x), x);
-}
-
-#undef fp_atan
-#define fp_atan fp_do_atan
-
-PRIVATE inline fpu_extended fp_do_atan(fpu_extended x)
-{
-	fpu_extended value;
-	__asm__ __volatile__("fld1; fpatan" : "=t" (value) : "0" (x) : "st(1)");
-	return value;
-}
-
-#undef fp_log1p
-#define fp_log1p fp_do_log1p
-
-// Returns: ln(1.0 + X)
-PRIVATE fpu_extended fp_do_log1p(fpu_extended x);
-
-#undef fp_asinh
-#define fp_asinh fp_do_asinh
-
-PRIVATE inline fpu_extended fp_do_asinh(fpu_extended x)
-{
-	fpu_extended y = fp_fabs(x);
-	return (fp_log1p(y * y / (fp_sqrt(y * y + 1.0) + 1.0) + y) * fp_sgn1(x));
-}
-
-#undef fp_acosh
-#define fp_acosh fp_do_acosh
-
-PRIVATE inline fpu_extended fp_do_acosh(fpu_extended x)
-{
-	return fp_log(x + fp_sqrt(x - 1.0) * fp_sqrt(x + 1.0));
-}
-
-#undef fp_atanh
-#define fp_atanh fp_do_atanh
-
-PRIVATE inline fpu_extended fp_do_atanh(fpu_extended x)
-{
-	fpu_extended y = fp_fabs(x);
-	return -0.5 * fp_log1p(-(y + y) / (1.0 + y)) * fp_sgn1(x);
-}
-
-#undef fp_floor
-#define fp_floor fp_do_floor
-
-PRIVATE inline fpu_extended fp_do_floor(fpu_extended x)
-{
-	volatile unsigned int cw;
-	__asm__ __volatile__("fnstcw %0" : "=m" (cw));
-	volatile unsigned int cw_temp = (cw & 0xf3ff) | 0x0400; // rounding down
-	__asm__ __volatile__("fldcw %0" : : "m" (cw_temp));
-	fpu_extended value;
-	__asm__ __volatile__("frndint" : "=t" (value) : "0" (x));
-	__asm__ __volatile__("fldcw %0" : : "m" (cw));
-	return value;
-}
-
-#undef fp_ceil
-#define fp_ceil fp_do_ceil
-
-PRIVATE inline fpu_extended fp_do_ceil(fpu_extended x)
-{
-	volatile unsigned int cw;
-	__asm__ __volatile__("fnstcw %0" : "=m" (cw));
-	volatile unsigned int cw_temp = (cw & 0xf3ff) | 0x0800; // rounding up
-	__asm__ __volatile__("fldcw %0" : : "m" (cw_temp));
-	fpu_extended value;
-	__asm__ __volatile__("frndint" : "=t" (value) : "0" (x));
-	__asm__ __volatile__("fldcw %0" : : "m" (cw));
-	return value;
-}
-
-#define DEFINE_ROUND_FUNC(rounding_mode_str, rounding_mode)						\
-PRIVATE inline fpu_extended fp_do_round_to_ ## rounding_mode_str(fpu_extended x)	\
-{																				\
-	volatile unsigned int cw;													\
-	__asm__ __volatile__("fnstcw %0" : "=m" (cw));										\
-	volatile unsigned int cw_temp = (cw & 0xf3ff) | (rounding_mode);			\
-	__asm__ __volatile__("fldcw %0" : : "m" (cw_temp));									\
-	fpu_extended value;															\
-	__asm__ __volatile__("frndint" : "=t" (value) : "0" (x));							\
-	__asm__ __volatile__("fldcw %0" : : "m" (cw));										\
-	return value;																\
-}
-
-#undef fp_round_to_minus_infinity
-#define fp_round_to_minus_infinity fp_do_round_to_minus_infinity
-
-DEFINE_ROUND_FUNC(minus_infinity, 0x400)
-
-#undef fp_round_to_plus_infinity
-#define fp_round_to_plus_infinity fp_do_round_to_plus_infinity
-
-DEFINE_ROUND_FUNC(plus_infinity, 0x800)
-
-#undef fp_round_to_zero
-#define fp_round_to_zero fp_do_round_to_zero
-
-DEFINE_ROUND_FUNC(zero, 0xc00)
-
-#undef fp_round_to_nearest
-#define fp_round_to_nearest fp_do_round_to_nearest
-
-DEFINE_ROUND_FUNC(nearest, 0x000)
-
-#endif /* USE_X87_ASSEMBLY */
-
-#ifndef fp_round_to_minus_infinity
 #define fp_round_to_minus_infinity(x) fp_floor(x)
-#endif
-
-#ifndef fp_round_to_plus_infinity
 #define fp_round_to_plus_infinity(x) fp_ceil(x)
-#endif
 
-#ifndef fp_round_to_zero
 #define fp_round_to_zero fp_do_round_to_zero
 
 PRIVATE inline fpu_extended fp_do_round_to_zero(fpu_extended x)
 {
 	return x < 0.0 ? fp_ceil(x) : fp_floor(x);
 }
-#endif
 
-#ifndef fp_round_to_nearest
 #define fp_round_to_nearest fp_do_round_to_nearest
 
 // A tie goes to the even integer, as on the 68881. A negative value that
@@ -829,7 +386,6 @@ PRIVATE inline fpu_extended fp_do_round_to_nearest(fpu_extended x)
 		r = -r;
 	return r;
 }
-#endif
 
 // Exact scaling, exponent and remainder functions
 # define fp_scalbn		scalbnl

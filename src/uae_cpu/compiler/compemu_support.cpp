@@ -147,11 +147,7 @@ static inline bool is_const_jump(uae_u32 opcode)
 
 static inline unsigned int cft_map (unsigned int f)
 {
-#ifndef HAVE_GET_WORD_UNSWAPPED
-    return f;
-#else
     return ((f >> 8) & 255) | ((f & 255) << 8);
-#endif
 }
 
 uae_u8* start_pc_p;
@@ -6044,11 +6040,7 @@ int failure;
 #define TARGET_X86_64	1
 #define TARGET_NATIVE	TARGET_X86_64
 
-#ifdef HAVE_GET_WORD_UNSWAPPED
-# define DO_GET_OPCODE(a) (do_get_mem_word_unswapped((uae_u16 *)(a)))
-#else
-# define DO_GET_OPCODE(a) (do_get_mem_word((uae_u16 *)(a)))
-#endif
+#define DO_GET_OPCODE(a) (do_get_mem_word_unswapped((uae_u16 *)(a)))
 
 static void compile_block(cpu_history* pc_hist, int blocklen)
 {

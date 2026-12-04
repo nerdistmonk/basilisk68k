@@ -22,9 +22,6 @@
 
 #include <sys/ioctl.h>
 
-#ifdef HAVE_SYS_FILIO_H
-#include <sys/filio.h>
-#endif
 
 #include <sys/stat.h>
 #include <sys/wait.h>
@@ -35,11 +32,9 @@
 #include <fcntl.h>
 #include <poll.h>
 
-#ifdef __linux__
 #include <linux/lp.h>
 #include <linux/major.h>
 #include <linux/kdev_t.h>
-#endif
 
 #include "cpu_emulation.h"
 #include "main.h"
@@ -60,17 +55,6 @@ extern "C" {
 
 
 // Missing functions
-#ifndef HAVE_CFMAKERAW
-static int cfmakeraw(struct termios *termios_p)
-{
-	termios_p->c_iflag &= ~(IGNBRK|BRKINT|PARMRK|ISTRIP|INLCR|IGNCR|ICRNL|IXON);
-	termios_p->c_oflag &= ~OPOST;
-	termios_p->c_lflag &= ~(ECHO|ECHONL|ICANON|ISIG|IEXTEN);
-	termios_p->c_cflag &= ~(CSIZE|PARENB);
-	termios_p->c_cflag |= CS8;
-	return 0;
-}
-#endif
 
 
 // Wake pipes let KillIO and close() interrupt poll() in the I/O threads
@@ -127,18 +111,14 @@ public:
 	{
 		if (input_thread_active) {
 			input_thread_cancel = true;
-#ifdef HAVE_PTHREAD_CANCEL
 			pthread_cancel(input_thread);
-#endif
 			pthread_join(input_thread, NULL);
 			sem_destroy(&input_signal);
 			input_thread_active = false;
 		}
 		if (output_thread_active) {
 			output_thread_cancel = true;
-#ifdef HAVE_PTHREAD_CANCEL
 			pthread_cancel(output_thread);
-#endif
 			pthread_join(output_thread, NULL);
 			sem_destroy(&output_signal);
 			output_thread_active = false;
@@ -282,18 +262,14 @@ int16 XSERDPort::open(uint16 config)
 open_error:
 	if (input_thread_active) {
 		input_thread_cancel = true;
-#ifdef HAVE_PTHREAD_CANCEL
 		pthread_cancel(input_thread);
-#endif
 		pthread_join(input_thread, NULL);
 		sem_destroy(&input_signal);
 		input_thread_active = false;
 	}
 	if (output_thread_active) {
 		output_thread_cancel = true;
-#ifdef HAVE_PTHREAD_CANCEL
 		pthread_cancel(output_thread);
-#endif
 		pthread_join(output_thread, NULL);
 		sem_destroy(&output_signal);
 		output_thread_active = false;

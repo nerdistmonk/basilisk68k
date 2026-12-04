@@ -57,13 +57,6 @@ find_package(Threads REQUIRED)
 get_filename_component(BII_SRC "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
 set(BII_DATADIR "${CMAKE_INSTALL_FULL_DATADIR}/basilisk68k")
 
-# Maps a name such as sys/mman.h or sqrtl to its config macro (HAVE_SYS_MMAN_H, HAVE_SQRTL).
-function(bii_have_macro name out)
-  string(TOUPPER "${name}" upper)
-  string(REGEX REPLACE "[^A-Z0-9]" "_" upper "${upper}")
-  set(${out} "HAVE_${upper}" PARENT_SCOPE)
-endfunction()
-
 # Builds cmake/tests/<source> with the NAME[=VALUE] macros given after it, and runs it.
 # <var> gets the exit status.
 function(bii_run_probe var source)
@@ -86,9 +79,7 @@ endfunction()
 # Macros for the probes: the HAVE_* values that configure.ac had defined before each run test.
 function(bii_confdefs out)
   set(defs)
-  foreach(m HAVE_UNISTD_H HAVE_FCNTL_H HAVE_SYS_MMAN_H HAVE_MMAP HAVE_MUNMAP HAVE_MPROTECT
-            HAVE_MMAP_VM HAVE_MMAP_ANON HAVE_MMAP_ANONYMOUS HAVE_SIGACTION HAVE_SIGNAL
-            HAVE_SIGINFO_T HAVE_ASM_UCONTEXT)
+  foreach(m HAVE_MMAP_VM HAVE_MMAP_ANON HAVE_MMAP_ANONYMOUS HAVE_SIGINFO_T HAVE_ASM_UCONTEXT)
     if(${m})
       list(APPEND defs "${m}=1")
     endif()
@@ -96,48 +87,14 @@ function(bii_confdefs out)
   set(${out} "${defs}" PARENT_SCOPE)
 endfunction()
 
-# Config lines whose value cannot be a plain #cmakedefine.
-function(bii_define_line name value out)
-  if(NOT "${value}" STREQUAL "")
-    set(${out} "#define ${name} ${value}" PARENT_SCOPE)
-  else()
-    set(${out} "/* #undef ${name} */" PARENT_SCOPE)
-  endif()
-endfunction()
-
 # Headers (AC_CHECK_HEADERS).
-set(BII_HEADERS
-  stdio.h stdlib.h stdint.h string.h strings.h wchar.h inttypes.h
-  unistd.h fcntl.h sys/types.h sys/time.h sys/mman.h
-  readline.h history.h readline/readline.h readline/history.h
-  sys/socket.h sys/ioctl.h sys/filio.h sys/bitypes.h sys/wait.h
-  sys/poll.h sys/select.h arpa/inet.h
-  sys/stropts.h stropts.h login.h sys/bsdtty.h sys/stat.h util.h pty.h
-  minix/config.h ieee754.h ieeefp.h floatingpoint.h nan.h)
-foreach(header IN LISTS BII_HEADERS)
-  bii_have_macro("${header}" have_var)
-  check_include_file("${header}" ${have_var})
-endforeach()
-
 set(CMAKE_EXTRA_INCLUDE_FILES sys/types.h sys/socket.h)
 check_include_file(linux/if.h HAVE_LINUX_IF_H)
 check_include_file(linux/if_tun.h HAVE_LINUX_IF_TUN_H)
-check_include_file(net/if.h HAVE_NET_IF_H)
-check_include_file(net/if_tun.h HAVE_NET_IF_TUN_H)
 unset(CMAKE_EXTRA_INCLUDE_FILES)
 
-# Functions (AC_CHECK_FUNCS). The libm functions are checked against -lm, as configure does.
-set(CMAKE_REQUIRED_LIBRARIES m)
-set(BII_FUNCTIONS
-  pthread_cancel pthread_testcancel pthread_mutexattr_setprotocol
-  pthread_mutexattr_settype pthread_mutexattr_setpshared strdup strerror cfmakeraw
-  clock_nanosleep sigaction signal mmap mprotect munmap poll inet_aton
-  openpty _getpty vhangup atanh isnan isinf finite isnormal signbit)
-foreach(fn IN LISTS BII_FUNCTIONS)
-  bii_have_macro("${fn}" have_var)
-  check_function_exists("${fn}" ${have_var})
-endforeach()
-unset(CMAKE_REQUIRED_LIBRARIES)
+# openpty is in libc from glibc 2.34 and in libutil before that.
+check_function_exists(openpty HAVE_OPENPTY)
 
 check_library_exists(m cos "" HAVE_LIBM)
 set(BII_LINK_LIBS PkgConfig::SDL3 Threads::Threads)
@@ -153,12 +110,6 @@ if(NOT HAVE_OPENPTY)
 endif()
 
 # Sizes and types (AC_CHECK_SIZEOF, AC_CHECK_TYPES).
-check_type_size(short SIZEOF_SHORT)
-check_type_size(int SIZEOF_INT)
-check_type_size(long SIZEOF_LONG)
-check_type_size("long long" SIZEOF_LONG_LONG)
-check_type_size(float SIZEOF_FLOAT)
-check_type_size(double SIZEOF_DOUBLE)
 check_type_size("long double" SIZEOF_LONG_DOUBLE)
 check_type_size("void*" SIZEOF_VOID_P)
 
@@ -193,38 +144,33 @@ check_cxx_compiler_flag(-fno-gcse-sm BII_HAVE_NO_GCSE_SM)
 check_c_compiler_flag(-fno-strict-aliasing BII_HAVE_NO_STRICT_ALIASING)
 
 # Run probes (AC_RUN_IFELSE). cmake/tests holds the programs; the CrossPlatform sources are included from there.
-set(HAVE_MMAP_VM OFF)
-if(HAVE_MMAP AND HAVE_MUNMAP AND HAVE_MPROTECT)
-  set(HAVE_MMAP_VM ON)
+# The probes see HAVE_MMAP_VM=1 (from bii_confdefs) while they test mmap and mprotect.
+set(HAVE_MMAP_VM ON)
+bii_confdefs(defs)
+bii_run_probe(BII_PROBE_MMAP_ANON vm_probe.cpp ${defs} CONFIGURE_TEST_VM_MAP TEST_VM_MMAP_ANON HAVE_MMAP_ANON=1)
+if(BII_PROBE_MMAP_ANON STREQUAL "0")
+  set(HAVE_MMAP_ANON ON)
 endif()
 
-if(HAVE_MMAP_VM)
-  bii_confdefs(defs)
-  bii_run_probe(BII_PROBE_MMAP_ANON vm_probe.cpp ${defs} CONFIGURE_TEST_VM_MAP TEST_VM_MMAP_ANON HAVE_MMAP_ANON=1)
-  if(BII_PROBE_MMAP_ANON STREQUAL "0")
-    set(HAVE_MMAP_ANON ON)
-  endif()
+bii_confdefs(defs)
+bii_run_probe(BII_PROBE_MMAP_ANONYMOUS vm_probe.cpp ${defs} CONFIGURE_TEST_VM_MAP TEST_VM_MMAP_ANON HAVE_MMAP_ANONYMOUS=1)
+if(BII_PROBE_MMAP_ANONYMOUS STREQUAL "0")
+  set(HAVE_MMAP_ANONYMOUS ON)
+endif()
 
-  bii_confdefs(defs)
-  bii_run_probe(BII_PROBE_MMAP_ANONYMOUS vm_probe.cpp ${defs} CONFIGURE_TEST_VM_MAP TEST_VM_MMAP_ANON HAVE_MMAP_ANONYMOUS=1)
-  if(BII_PROBE_MMAP_ANONYMOUS STREQUAL "0")
-    set(HAVE_MMAP_ANONYMOUS ON)
-  endif()
-
-  set(BII_MPROTECT_WORKS ON)
-  bii_confdefs(defs)
-  foreach(mode NONE_READ NONE_WRITE READ_WRITE)
-    bii_run_probe(BII_PROBE_MPROT_${mode} vm_probe.cpp ${defs} CONFIGURE_TEST_VM_MAP TEST_VM_PROT_${mode})
-    if(BII_PROBE_MPROT_${mode} STREQUAL "0")
-      set(BII_MPROTECT_WORKS OFF)
-    endif()
-  endforeach()
-  bii_run_probe(BII_PROBE_MPROT_RDWR_WRITE vm_probe.cpp ${defs} CONFIGURE_TEST_VM_MAP TEST_VM_PROT_RDWR_WRITE)
-  if(NOT BII_PROBE_MPROT_RDWR_WRITE STREQUAL "0")
+set(BII_MPROTECT_WORKS ON)
+bii_confdefs(defs)
+foreach(mode NONE_READ NONE_WRITE READ_WRITE)
+  bii_run_probe(BII_PROBE_MPROT_${mode} vm_probe.cpp ${defs} CONFIGURE_TEST_VM_MAP TEST_VM_PROT_${mode})
+  if(BII_PROBE_MPROT_${mode} STREQUAL "0")
     set(BII_MPROTECT_WORKS OFF)
   endif()
-  set(HAVE_MMAP_VM ${BII_MPROTECT_WORKS})
+endforeach()
+bii_run_probe(BII_PROBE_MPROT_RDWR_WRITE vm_probe.cpp ${defs} CONFIGURE_TEST_VM_MAP TEST_VM_PROT_RDWR_WRITE)
+if(NOT BII_PROBE_MPROT_RDWR_WRITE STREQUAL "0")
+  set(BII_MPROTECT_WORKS OFF)
 endif()
+set(HAVE_MMAP_VM ${BII_MPROTECT_WORKS})
 
 bii_confdefs(defs)
 bii_run_probe(BII_PROBE_ASM_SIGINFO sigsegv_probe.cpp ${defs} HAVE_ASM_UCONTEXT=1 HAVE_SIGINFO_T=1 CONFIGURE_TEST_SIGSEGV_RECOVERY)
@@ -259,12 +205,6 @@ if(BII_PROBE_BYTE_BITFIELDS STREQUAL "0")
   set(CAN_SLIRP ON)
 endif()
 set(HAVE_SLIRP ${CAN_SLIRP})
-
-# Float format: only little-endian IEEE 754 is supported (the probe exits 0 for it).
-bii_run_probe(BII_PROBE_FLOAT_FORMAT float_format.c)
-if(NOT BII_PROBE_FLOAT_FORMAT STREQUAL "0")
-  message(FATAL_ERROR "Only little-endian IEEE 754 floating point hosts are supported.")
-endif()
 
 # Addressing mode (ADDRESSING_TEST_ORDER in configure.ac).
 if(ADDRESSING STREQUAL "fastest")
@@ -304,13 +244,6 @@ endif()
 # FPU core.
 set(FPU_SOURCE ../uae_cpu/fpu/fpu_ieee.cpp)
 set(FPU_DEFINE FPU_IEEE)
-set(CMAKE_REQUIRED_LIBRARIES m)
-foreach(fn isnanl isinfl logl log10l expl powl fabsl sqrtl sinl cosl tanl sinhl coshl tanhl
-           asinl acosl atanl asinhl acoshl atanhl floorl ceill)
-  bii_have_macro("${fn}" have_var)
-  check_function_exists("${fn}" ${have_var})
-endforeach()
-unset(CMAKE_REQUIRED_LIBRARIES)
 
 if(WANT_JIT)
   set(JIT_SOURCES ../uae_cpu/compiler/compemu_support.cpp ../uae_cpu/compiler/compemu_fpp.cpp)
@@ -327,7 +260,7 @@ include_directories(BEFORE
   "${BII_SRC}/uae_cpu")
 include_directories(${SDL3_INCLUDE_DIRS})
 
-add_compile_definitions(HAVE_CONFIG_H OS_linux _REENTRANT ${FPU_DEFINE} "DATADIR=\"${BII_DATADIR}\"")
+add_compile_definitions(HAVE_CONFIG_H _REENTRANT ${FPU_DEFINE} "DATADIR=\"${BII_DATADIR}\"")
 add_compile_options(-fwrapv)
 if(BII_HAVE_NO_MERGE_CONSTANTS)
   add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-fno-merge-constants>)
@@ -350,8 +283,6 @@ endif()
 if(BII_HAVE_NO_PIE)
   add_link_options(-no-pie)
 endif()
-
-bii_define_line(HOST_FLOAT_FORMAT IEEE_FLOAT_FORMAT BII_LINE_HOST_FLOAT_FORMAT)
 
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/cmake/config.h.cmake" "${CMAKE_CURRENT_BINARY_DIR}/config.h" @ONLY)
 

@@ -28,14 +28,8 @@
 #include <config.h>
 #include "user_strings_unix.h"
 
-//#ifndef STDC_HEADERS
-//#error "You don't have ANSI C header files."
-//#endif
-
-#ifdef HAVE_UNISTD_H
 # include <sys/types.h>
 # include <unistd.h>
-#endif
 
 #include <netinet/in.h>
 #include <assert.h>
@@ -46,17 +40,11 @@
 
 #include <pthread.h>
 
-#ifdef HAVE_FCNTL_H
 # include <fcntl.h>
-#endif
 
-#ifdef HAVE_SYS_STAT_H
 # include <sys/stat.h> /* For S_* constants and macros */
-#endif
 
-#ifdef HAVE_SYS_TIME_H
 # include <sys/time.h>
-#endif
 #include <time.h>
 
 /* Mac ROM is write protected when banked memory is used */
@@ -79,43 +67,14 @@
 /* Data types */
 typedef unsigned char uint8;
 typedef signed char int8;
-#if SIZEOF_SHORT == 2
 typedef unsigned short uint16;
 typedef short int16;
-#elif SIZEOF_INT == 2
-typedef unsigned int uint16;
-typedef int int16;
-#else
-#error "No 2 byte type, you lose."
-#endif
-#if SIZEOF_INT == 4
 typedef unsigned int uint32;
 typedef int int32;
-#elif SIZEOF_LONG == 4
-typedef unsigned long uint32;
-typedef long int32;
-#else
-#error "No 4 byte type, you lose."
-#endif
-#if SIZEOF_LONG == 8
-#ifndef _UINT64
 typedef unsigned long uint64;
-#define _UINT64
-#endif
 typedef long int64;
 #define VAL64(a) (a ## l)
 #define UVAL64(a) (a ## ul)
-#elif SIZEOF_LONG_LONG == 8
-#ifndef _UINT64
-typedef unsigned long long uint64;
-#define _UINT64
-#endif
-typedef long long int64;
-#define VAL64(a) (a ## LL)
-#define UVAL64(a) (a ## uLL)
-#else
-#error "No 8 byte type, you lose."
-#endif
 typedef uint64 uintptr;
 typedef int64 intptr;
 
@@ -128,14 +87,6 @@ typedef char * caddr_t;
 
 /* Time data type for Time Manager emulation */
 typedef struct timespec tm_time_t;
-
-/* Define codes for all the float formats that we know of.
- * Though we only handle IEEE format.  */
-#define UNKNOWN_FLOAT_FORMAT 0
-#define IEEE_FLOAT_FORMAT 1
-#define VAX_FLOAT_FORMAT 2
-#define IBM_FLOAT_FORMAT 3
-#define C4X_FLOAT_FORMAT 4
 
 /* UAE CPU data types */
 #define uae_s8 int8
@@ -160,7 +111,6 @@ void Set_pthread_attr(pthread_attr_t *attr, int priority);
 /* Intel x86 */
 static inline uae_u32 do_get_mem_long(uae_u32 *a) {uint32 retval; memcpy(&retval, a, 4); __asm__ ("bswap %0" : "=r" (retval) : "0" (retval) : "cc"); return retval;}
 static inline uae_u32 do_get_mem_word(uae_u16 *a) {uint32 retval; uae_u16 w; memcpy(&w, a, 2); retval = w; __asm__ ("shll $16,%0\n\tbswapl %0\n" : "+r" (retval) : : "cc"); return retval;}
-#define HAVE_GET_WORD_UNSWAPPED
 static inline uae_u32 do_get_mem_word_unswapped(void *a) {uae_u16 w; memcpy(&w, a, 2); return w;}
 static inline void do_put_mem_long(uae_u32 *a, uae_u32 v) {__asm__ ("bswap %0" : "=r" (v) : "0" (v) : "cc"); memcpy(a, &v, 4);}
 static inline void do_put_mem_word(uae_u16 *a, uae_u32 v) {uae_u16 w; __asm__ ("bswapl %0" : "=&r" (v) : "0" (v << 16) : "cc"); w = v; memcpy(a, &w, 2);}
@@ -201,9 +151,7 @@ static inline uae_u32 do_byteswap_16(uae_u32 v) {__asm__ ("bswapl %0" : "=&r" (v
 #define memptr uint32
 
 // High-precision timing
-#if defined(HAVE_CLOCK_NANOSLEEP)
 #define PRECISE_TIMING 1
 #define PRECISE_TIMING_POSIX 1
-#endif
 
 #endif

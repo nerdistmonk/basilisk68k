@@ -49,9 +49,7 @@
 
 #define NON_BLOCKING_IO 0
 
-#if defined __linux__
 #define USE_ABSTRACT_NAMESPACES 1
-#endif
 
 
 /* ====================================================================== */

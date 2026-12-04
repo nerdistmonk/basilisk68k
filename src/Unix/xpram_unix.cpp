@@ -26,9 +26,6 @@ using std::string;
 #include "xpram.h"
 
 
-#ifdef __linux__
-
-
 // XPRAM file name, set by LoadPrefs() in prefs_unix.cpp
 string xpram_name;
 
@@ -83,7 +80,3 @@ void ZapPRAM(void)
 	assert(!xpram_name.empty());
 	unlink(xpram_name.c_str());
 }
-
-
-#endif	// __linux__
-

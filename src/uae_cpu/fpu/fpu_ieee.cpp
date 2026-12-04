@@ -128,7 +128,6 @@ fpu_t fpu;
 #include "fpu/rounding.h"
 #include "fpu/impl.h"
 
-#include "fpu/mathlib.cpp"
 #include "fpu/exceptions.cpp"
 #include "fpu/rounding.cpp"
 #include "fpu/decimal.cpp"

@@ -303,9 +303,7 @@ gen_nextibyte (void)
 static void
 swap_opcode (void)
 {
-	comprintf("#ifdef HAVE_GET_WORD_UNSWAPPED\n");
 	comprintf("\topcode = do_byteswap_16(opcode);\n");
-	comprintf("#endif\n");
 }
 
 static void 
@@ -2847,8 +2845,6 @@ generate_one_opcode (int rp, int noflags)
 	    char source[100];
 	    int pos = table68k[opcode].spos;
 	  
-	    comprintf ("#ifdef HAVE_GET_WORD_UNSWAPPED\n");
-		
 	    if (pos < 8 && (smsk >> (8 - pos)) != 0)
 		sprintf (source, "(((opcode >> %d) | (opcode << %d)) & %d)",
 			pos ^ 8, 8 - pos, dmsk);
@@ -2863,22 +2859,6 @@ generate_one_opcode (int rp, int noflags)
 		comprintf ("\t[[maybe_unused]] uae_u32 srcreg = (uae_s32)(uae_s8)%s;\n", source);
 	    else
 		comprintf ("\t[[maybe_unused]] uae_u32 srcreg = %s;\n", source);
-		
-	    comprintf ("#else\n");
-		
-	    if (pos)
-		sprintf (source, "((opcode >> %d) & %d)", pos, smsk);
-	    else
-		sprintf (source, "(opcode & %d)", smsk);
-
-	    if (table68k[opcode].stype == 3)
-		comprintf ("\t[[maybe_unused]] uae_s32 srcreg = imm8_table[%s];\n", source);
-	    else if (table68k[opcode].stype == 1)
-		comprintf ("\t[[maybe_unused]] uae_s32 srcreg = (uae_s32)(uae_s8)%s;\n", source);
-	    else
-		comprintf ("\t[[maybe_unused]] uae_s32 srcreg = %s;\n", source);
-		
-	    comprintf ("#endif\n");
 	}
     }
     if (table68k[opcode].duse
@@ -2899,8 +2879,6 @@ generate_one_opcode (int rp, int noflags)
 	{
 	    int pos = table68k[opcode].dpos;
 	  
-	    comprintf ("#ifdef HAVE_GET_WORD_UNSWAPPED\n");
-		
 	    if (pos < 8 && (dmsk >> (8 - pos)) != 0)
 		comprintf ("\t[[maybe_unused]] uae_u32 dstreg = ((opcode >> %d) | (opcode << %d)) & %d;\n",
 			pos ^ 8, 8 - pos, dmsk);
@@ -2909,16 +2887,6 @@ generate_one_opcode (int rp, int noflags)
 			pos ^ 8, dmsk);
 	    else
 		comprintf ("\t[[maybe_unused]] uae_u32 dstreg = opcode & %d;\n", dmsk);
-		
-	    comprintf ("#else\n");
-		
-	    if (pos)
-		comprintf ("\t[[maybe_unused]] uae_u32 dstreg = (opcode >> %d) & %d;\n",
-			   pos, dmsk);
-	    else
-		comprintf ("\t[[maybe_unused]] uae_u32 dstreg = opcode & %d;\n", dmsk);
-		
-	    comprintf ("#endif\n");
 	}
     }
 

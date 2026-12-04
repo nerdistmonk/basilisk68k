@@ -180,11 +180,7 @@ int broken_in;
 
 static __inline__ unsigned int cft_map (unsigned int f)
 {
-#ifndef HAVE_GET_WORD_UNSWAPPED
-	return f;
-#else
 	return ((f >> 8) & 255) | ((f & 255) << 8);
-#endif
 }
 
 void REGPARAM2 op_illg_1 (uae_u32 opcode) REGPARAM;

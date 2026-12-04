@@ -188,9 +188,7 @@ static const char *gen_nextibyte (void)
 
 static void swap_opcode (void)
 {
-  printf ("#ifdef HAVE_GET_WORD_UNSWAPPED\n");
   printf ("\topcode = ((opcode << 8) & 0xFF00) | ((opcode >> 8) & 0xFF);\n");
-  printf ("#endif\n");
 }
 
 static void sync_m68k_pc (void)
@@ -2412,8 +2410,6 @@ static void generate_one_opcode (int rp)
 	    if (pos < 8 && (smsk >> (8 - pos)) != 0)
 		abort ();
 #endif
-	    printf ("#ifdef HAVE_GET_WORD_UNSWAPPED\n");
-
 	    if (pos < 8 && (smsk >> (8 - pos)) != 0)
 		sprintf (source, "(((opcode >> %d) | (opcode << %d)) & %d)",
 			pos ^ 8, 8 - pos, dmsk);
@@ -2428,22 +2424,6 @@ static void generate_one_opcode (int rp)
 		printf ("\t[[maybe_unused]] uae_u32 srcreg = (uae_s32)(uae_s8)%s;\n", source);
 	    else
 		printf ("\t[[maybe_unused]] uae_u32 srcreg = %s;\n", source);
-
-	    printf ("#else\n");
-
-	    if (pos)
-		sprintf (source, "((opcode >> %d) & %d)", pos, smsk);
-	    else
-		sprintf (source, "(opcode & %d)", smsk);
-
-	    if (table68k[opcode].stype == 3)
-		printf ("\t[[maybe_unused]] uae_u32 srcreg = imm8_table[%s];\n", source);
-	    else if (table68k[opcode].stype == 1)
-		printf ("\t[[maybe_unused]] uae_u32 srcreg = (uae_s32)(uae_s8)%s;\n", source);
-	    else
-		printf ("\t[[maybe_unused]] uae_u32 srcreg = %s;\n", source);
-
-	    printf ("#endif\n");
 	}
     }
     if (table68k[opcode].duse
@@ -2464,8 +2444,6 @@ static void generate_one_opcode (int rp)
 	    if (pos < 8 && (dmsk >> (8 - pos)) != 0)
 		abort ();
 #endif	    
-	    printf ("#ifdef HAVE_GET_WORD_UNSWAPPED\n");
-
 	    if (pos < 8 && (dmsk >> (8 - pos)) != 0)
 		printf ("\t[[maybe_unused]] uae_u32 dstreg = ((opcode >> %d) | (opcode << %d)) & %d;\n",
 			pos ^ 8, 8 - pos, dmsk);
@@ -2474,16 +2452,6 @@ static void generate_one_opcode (int rp)
 			pos ^ 8, dmsk);
 	    else
 		printf ("\t[[maybe_unused]] uae_u32 dstreg = opcode & %d;\n", dmsk);
-
-	    printf ("#else\n");
-
-	    if (pos)
-		printf ("\t[[maybe_unused]] uae_u32 dstreg = (opcode >> %d) & %d;\n",
-			pos, dmsk);
-	    else
-		printf ("\t[[maybe_unused]] uae_u32 dstreg = opcode & %d;\n", dmsk);
-
-	    printf ("#endif\n");
 	}
     }
     need_endlabel = 0;

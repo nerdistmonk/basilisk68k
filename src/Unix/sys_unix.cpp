@@ -27,7 +27,6 @@
 #include <unistd.h>
 #include <string>
 
-#ifdef __linux__
 #include <sys/mount.h>
 #include <linux/cdrom.h>
 #include <linux/fd.h>
@@ -35,7 +34,6 @@
 #include <linux/kdev_t.h>
 #include <dirent.h>
 #include <limits.h>
-#endif
 
 #include "main.h"
 #include "macos_util.h"
@@ -218,7 +216,6 @@ void SysMediaRemoved(const char *path, int type)
 
 void SysAddFloppyPrefs(void)
 {
-#if defined(__linux__)
 	DIR *fd_dir = opendir("/dev/floppy");
 	if (fd_dir) {
 		struct dirent *floppy_dev;
@@ -234,7 +231,6 @@ void SysAddFloppyPrefs(void)
 		PrefsAddString("floppy", "/dev/fd0");
 		PrefsAddString("floppy", "/dev/fd1");
 	}
-#endif
 }
 
 
@@ -245,7 +241,6 @@ void SysAddFloppyPrefs(void)
 
 void SysAddDiskPrefs(void)
 {
-#ifdef __linux__
 	FILE *f = fopen("/etc/fstab", "r");
 	if (f) {
 		char line[256];
@@ -267,7 +262,6 @@ void SysAddDiskPrefs(void)
 		}
 		fclose(f);
 	}
-#endif
 }
 
 
@@ -282,7 +276,6 @@ void SysAddCDROMPrefs(void)
 	if (PrefsFindBool("nocdrom"))
 		return;
 
-#if defined(__linux__)
 	if (access("/dev/.devfsd", F_OK) < 0)
 		PrefsAddString("cdrom", "/dev/cdrom");
 	else {
@@ -299,7 +292,6 @@ void SysAddCDROMPrefs(void)
 			closedir(cd_dir);
 		}
 	}
-#endif
 }
 
 
@@ -309,7 +301,6 @@ void SysAddCDROMPrefs(void)
 
 void SysAddSerialPrefs(void)
 {
-#if defined(__linux__)
 	if (access("/dev/.devfsd", F_OK) < 0) {
 		PrefsAddString("seriala", "/dev/ttyS0");
 		PrefsAddString("serialb", "/dev/ttyS1");
@@ -317,7 +308,6 @@ void SysAddSerialPrefs(void)
 		PrefsAddString("seriala", "/dev/tts/0");
 		PrefsAddString("serialb", "/dev/tts/1");
 	}
-#endif
 }
 
 
@@ -373,7 +363,6 @@ static std::string unescape_mount_field(const char *f)
 
 static bool is_drive_mounted(const char *dev_name, std::string &mount_name)
 {
-#ifdef __linux__
 	FILE *f = fopen("/proc/mounts", "r");
 	if (f) {
 		char *line = NULL;
@@ -392,7 +381,6 @@ static bool is_drive_mounted(const char *dev_name, std::string &mount_name)
 		fclose(f);
 		return found;
 	}
-#endif
 	return false;
 }
 
@@ -522,7 +510,6 @@ void *Sys_open(const char *name, bool read_only, bool is_cdrom)
 				fh->is_media_present = true;
 				if (S_ISBLK(st.st_mode)) {
 					fh->is_cdrom = is_cdrom;
-#if defined(__linux__)
 					fh->is_floppy = (MAJOR(st.st_rdev) == FLOPPY_MAJOR);
 #ifdef CDROM_GET_CAPABILITY
 					if (is_cdrom) {
@@ -530,7 +517,6 @@ void *Sys_open(const char *name, bool read_only, bool is_cdrom)
 						if (fh->cdrom_cap < 0)
 							fh->cdrom_cap = 0;
 					}
-#endif
 #endif
 				}
 			}
@@ -653,13 +639,11 @@ loff_t SysGetFileSize(void *arg)
 	if (fh->is_file)
 		return fh->file_size;
 	else {
-#if defined(__linux__)
 		long blocks;
 		if (ioctl(fh->fd, BLKGETSIZE, &blocks) < 0)
 			return 0;
 		D(bug(" BLKGETSIZE returns %d blocks\n", blocks));
 		return (loff_t)blocks * 512;
-#endif
 	}
 }
 
@@ -674,7 +658,6 @@ void SysEject(void *arg)
 	if (!fh)
 		return;
 
-#if defined(__linux__)
 	if (fh->is_floppy) {
 		if (fh->fd >= 0) {
 			fsync(fh->fd);
@@ -688,7 +671,6 @@ void SysEject(void *arg)
 		close(fh->fd);	// Close and reopen so the driver will see the media change
 		fh->fd = open(fh->name, O_RDONLY | O_NONBLOCK);
 	}
-#endif
 }
 
 
@@ -718,7 +700,6 @@ bool SysIsReadOnly(void *arg)
 	if (!fh)
 		return true;
 
-#if defined(__linux__)
 	if (fh->is_floppy) {
 		if (fh->fd >= 0) {
 			struct floppy_drive_struct stat;
@@ -727,7 +708,6 @@ bool SysIsReadOnly(void *arg)
 		} else
 			return true;
 	} else
-#endif
 		return fh->read_only;
 }
 
@@ -770,7 +750,6 @@ bool SysIsDiskInserted(void *arg)
 	if (fh->is_file) {
 		return true;
 
-#if defined(__linux__)
 	} else if (fh->is_floppy) {
 		char block[512];
 		lseek(fh->fd, 0, SEEK_SET);
@@ -800,7 +779,6 @@ bool SysIsDiskInserted(void *arg)
 #endif
 		cdrom_tochdr header;
 		return ioctl(fh->fd, CDROMREADTOCHDR, &header) == 0;
-#endif
 
 	} else
 		return true;
@@ -817,7 +795,7 @@ void SysPreventRemoval(void *arg)
 	if (!fh)
 		return;
 
-#if defined(__linux__) && defined(CDROM_LOCKDOOR)
+#ifdef CDROM_LOCKDOOR
 	if (fh->is_cdrom)
 		ioctl(fh->fd, CDROM_LOCKDOOR, 1);	
 #endif
@@ -834,7 +812,7 @@ void SysAllowRemoval(void *arg)
 	if (!fh)
 		return;
 
-#if defined(__linux__) && defined(CDROM_LOCKDOOR)
+#ifdef CDROM_LOCKDOOR
 	if (fh->is_cdrom)
 		ioctl(fh->fd, CDROM_LOCKDOOR, 0);	
 #endif
@@ -858,7 +836,6 @@ bool SysCDReadTOC(void *arg, uint8 *toc)
 
 	if (fh->is_cdrom) {
 
-#if defined(__linux__)
 		uint8 *p = toc + 2;
 
 		// Header
@@ -907,7 +884,6 @@ bool SysCDReadTOC(void *arg, uint8 *toc)
 		*toc++ = toc_size >> 8;
 		*toc++ = toc_size & 0xff;
 		return true;
-#endif
 	} else
 		return false;
 }
@@ -929,7 +905,6 @@ bool SysCDGetPosition(void *arg, uint8 *pos)
 #endif
 
 	if (fh->is_cdrom) {
-#if defined(__linux__)
 		cdrom_subchnl chan;
 		chan.cdsc_format = CDROM_MSF;
 		if (ioctl(fh->fd, CDROMSUBCHNL, &chan) < 0)
@@ -951,7 +926,6 @@ bool SysCDGetPosition(void *arg, uint8 *pos)
 		*pos++ = chan.cdsc_reladdr.msf.second;
 		*pos++ = chan.cdsc_reladdr.msf.frame;
 		return true;
-#endif
 	} else
 		return false;
 }
@@ -973,7 +947,6 @@ bool SysCDPlay(void *arg, uint8 start_m, uint8 start_s, uint8 start_f, uint8 end
 #endif
 
 	if (fh->is_cdrom) {
-#if defined(__linux__)
 		cdrom_msf play;
 		play.cdmsf_min0 = start_m;
 		play.cdmsf_sec0 = start_s;
@@ -982,7 +955,6 @@ bool SysCDPlay(void *arg, uint8 start_m, uint8 start_s, uint8 start_f, uint8 end
 		play.cdmsf_sec1 = end_s;
 		play.cdmsf_frame1 = end_f;
 		return ioctl(fh->fd, CDROMPLAYMSF, &play) == 0;
-#endif
 	} else
 		return false;
 }
@@ -1004,9 +976,7 @@ bool SysCDPause(void *arg)
 #endif
 
 	if (fh->is_cdrom) {
-#if defined(__linux__)
 		return ioctl(fh->fd, CDROMPAUSE) == 0;
-#endif
 	} else
 		return false;
 }
@@ -1029,9 +999,7 @@ bool SysCDResume(void *arg)
 
 
 	if (fh->is_cdrom) {
-#if defined(__linux__)
 		return ioctl(fh->fd, CDROMRESUME) == 0;
-#endif
 	} else
 		return false;
 }
@@ -1054,9 +1022,7 @@ bool SysCDStop(void *arg, [[maybe_unused]] uint8 lead_out_m, [[maybe_unused]] ui
 
 
 	if (fh->is_cdrom) {
-#if defined(__linux__)
 		return ioctl(fh->fd, CDROMSTOP) == 0;
-#endif
 	} else
 		return false;
 }
@@ -1098,12 +1064,10 @@ void SysCDSetVolume(void *arg, uint8 left, uint8 right)
 #endif
 
 	if (fh->is_cdrom) {
-#if defined(__linux__)
 		cdrom_volctrl vol;
 		vol.channel0 = vol.channel2 = left;
 		vol.channel1 = vol.channel3 = right;
 		ioctl(fh->fd, CDROMVOLCTRL, &vol);
-#endif
 	}
 }
 
@@ -1126,11 +1090,9 @@ void SysCDGetVolume(void *arg, uint8 &left, uint8 &right)
 #endif
 	
 	if (fh->is_cdrom) {
-#if defined(__linux__)
 		cdrom_volctrl vol;
 		ioctl(fh->fd, CDROMVOLREAD, &vol);
 		left = vol.channel0;
 		right = vol.channel1;
-#endif
 	}
 }

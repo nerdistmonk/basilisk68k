@@ -36,27 +36,11 @@
 
 #if defined(FPU_IEEE)
 
-#if HOST_FLOAT_FORMAT != IEEE_FLOAT_FORMAT
-#error "No IEEE float format, you lose."
-#endif
-
 /* 4-byte floats */
-#if SIZEOF_FLOAT == 4
 typedef float uae_f32;
-#elif SIZEOF_DOUBLE == 4
-typedef double uae_f32;
-#else
-#error "No 4 byte float type, you lose."
-#endif
 
 /* 8-byte floats */
-#if SIZEOF_DOUBLE == 8
 typedef double uae_f64;
-#elif SIZEOF_LONG_DOUBLE == 8
-typedef long double uae_f64;
-#else
-#error "No 8 byte float type, you lose."
-#endif
 
 /* FPU registers: a long double on x86-64 holds the x87 80-bit extended
    format (in 16 bytes), the same format as the 68881/68882 */

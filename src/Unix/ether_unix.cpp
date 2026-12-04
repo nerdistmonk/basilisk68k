@@ -20,15 +20,7 @@
 
 #include "sysdeps.h"
 
-#ifdef HAVE_POLL
-#define USE_POLL 1
-#else
-#define USE_POLL 0
-#endif
-
-#ifdef HAVE_SYS_POLL_H
 #include <sys/poll.h>
-#endif
 
 #include <sys/ioctl.h>
 #include <sys/socket.h>
@@ -48,10 +40,6 @@
 #include <linux/if_tun.h>
 #endif
 
-#if defined(HAVE_NET_IF_H) && defined(HAVE_NET_IF_TUN_H)
-#include <net/if.h>
-#include <net/if_tun.h>
-#endif
 
 #ifdef HAVE_SLIRP
 #include "slirp_glue.h"
@@ -166,18 +154,14 @@ static void stop_thread(void)
 {
 #ifdef HAVE_SLIRP
 	if (slirp_thread_active) {
-#ifdef HAVE_PTHREAD_CANCEL
 		pthread_cancel(slirp_thread);
-#endif
 		pthread_join(slirp_thread, NULL);
 		slirp_thread_active = false;
 	}
 #endif
 
 	if (thread_active) {
-#ifdef HAVE_PTHREAD_CANCEL
 		pthread_cancel(ether_thread);
-#endif
 		pthread_join(ether_thread, NULL);
 		sem_destroy(&int_ack);
 		thread_active = false;
@@ -706,32 +690,8 @@ static void *receive_func([[maybe_unused]] void *arg)
 	for (;;) {
 
 		// Wait for packets to arrive
-#if USE_POLL
 		struct pollfd pf[2] = {{fd, POLLIN, 0}, {udp_fd, POLLIN, 0}};
 		int res = poll(pf, 2, -1);
-#else
-		fd_set rfds;
-		FD_ZERO(&rfds);
-		int max_fd = -1;
-		if (fd >= 0) {
-			FD_SET(fd, &rfds);
-			max_fd = fd;
-		}
-		if (udp_fd >= 0) {
-			FD_SET(udp_fd, &rfds);
-			if (udp_fd > max_fd)
-				max_fd = udp_fd;
-		}
-		// A NULL timeout could cause select() to block indefinitely,
-		// even if it is supposed to be a cancellation point
-		struct timeval tv = { 0, 20000 };
-		int res = select(max_fd + 1, &rfds, NULL, NULL, &tv);
-#ifdef HAVE_PTHREAD_TESTCANCEL
-		pthread_testcancel();
-#endif
-		if (res == 0 || (res == -1 && errno == EINTR))
-			continue;
-#endif
 		if (res <= 0)
 			break;
 

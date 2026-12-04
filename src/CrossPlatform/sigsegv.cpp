@@ -27,9 +27,7 @@
  *  Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
  */
 
-#ifdef HAVE_UNISTD_H
 #include <unistd.h>
-#endif
 
 #ifdef HAVE_CONFIG_H
 #include "config.h"
@@ -43,19 +41,11 @@
 
 using std::list;
 
-// Return value type of a signal handler (standard type if not defined)
-#ifndef RETSIGTYPE
-#define RETSIGTYPE void
-#endif
-
 // Size of an unsigned integer large enough to hold all bits of a pointer
 // NOTE: this can be different than SIGSEGV_REGISTER_TYPE. In
 // particular, on ILP32 systems with a 64-bit kernel
 // Systems are sane enough to follow ILP32 or LP64 models
 typedef unsigned long sigsegv_uintptr_t;
-
-// Type of the system signal handler
-typedef RETSIGTYPE (*signal_handler)(int);
 
 // User's SIGSEGV handler
 static sigsegv_fault_handler_t sigsegv_fault_handler = 0;
@@ -99,7 +89,6 @@ enum transfer_size_t {
 #define SIGSEGV_FAULT_HANDLER_ARGLIST_1	siginfo_t *sip, void *scp
 #define SIGSEGV_FAULT_HANDLER_ARGS		sip, scp
 #define SIGSEGV_FAULT_ADDRESS			sip->si_addr
-#if defined(__linux__)
 #if HAVE_ASM_UCONTEXT
 #include <asm/ucontext.h> /* use kernel structure, glibc may not be in sync */
 #else
@@ -110,7 +99,6 @@ enum transfer_size_t {
 #define SIGSEGV_REGISTER_FILE			(SIGSEGV_REGISTER_TYPE *)SIGSEGV_CONTEXT_REGS
 #define SIGSEGV_SKIP_INSTRUCTION		ix86_skip_instruction
 
-#endif  // defined(__linux__)
 #endif
 
 
@@ -124,7 +112,6 @@ enum transfer_size_t {
 
 #ifdef HAVE_SIGSEGV_SKIP_INSTRUCTION
 // Decode and skip X86 instruction
-#if defined(__linux__)
 enum {
 	X86_REG_R8  = REG_R8,
 	X86_REG_R9  = REG_R9,
@@ -144,7 +131,6 @@ enum {
 	X86_REG_ESP = REG_RSP,
 	X86_REG_EIP = REG_RIP
 };
-#endif
 // FIXME: this is partly redundant with the instruction decoding phase
 // to discover transfer type and register number
 static inline int ix86_step_over_modrm(unsigned char * p)
@@ -541,16 +527,12 @@ static void sigsegv_handler(SIGSEGV_FAULT_HANDLER_ARGLIST)
 static bool sigsegv_do_install_handler(int sig)
 {
 	// Setup SIGSEGV handler to process writes to frame buffer
-#ifdef HAVE_SIGACTION
 	struct sigaction sigsegv_sa;
 	memset(&sigsegv_sa, 0, sizeof(struct sigaction));
 	sigemptyset(&sigsegv_sa.sa_mask);
 	sigsegv_sa.sa_sigaction = sigsegv_handler;
 	sigsegv_sa.sa_flags = SA_SIGINFO;
 	return (sigaction(sig, &sigsegv_sa, 0) == 0);
-#else
-	return (signal(sig, (signal_handler)sigsegv_handler) != SIG_ERR);
-#endif
 }
 #endif
 
@@ -604,9 +586,7 @@ void sigsegv_set_dump_state(sigsegv_state_dumper_t handler)
 #include <stdio.h>
 #include <stdlib.h>
 #include <fcntl.h>
-#ifdef HAVE_SYS_MMAN_H
 #include <sys/mman.h>
-#endif
 #include "vm_alloc.h"
 
 const int REF_INDEX = 123;

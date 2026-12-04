@@ -23,9 +23,7 @@ RCSID("$OpenBSD: sshpty.c,v 1.4 2001/12/19 07:18:56 deraadt Exp $");
 #include <errno.h>
 #include <fcntl.h> /* For O_NONBLOCK */
 
-#ifdef HAVE_SYS_STAT_H
 #include <sys/stat.h>
-#endif
 
 #include <stdlib.h>
 #include <string.h>
@@ -37,18 +35,10 @@ RCSID("$OpenBSD: sshpty.c,v 1.4 2001/12/19 07:18:56 deraadt Exp $");
 /*
  *-*-nto-qnx needs these headers for strcasecmp and LASTLOG_FILE respectively
  */
-#ifdef HAVE_STRINGS_H
 # include <strings.h>
-#endif
-#ifdef HAVE_LOGIN_H
-# include <login.h>
-#endif
 
 #include <sys/ioctl.h>
 
-#ifdef HAVE_SYS_BSDTTY_H
-# include <sys/bsdtty.h>
-#endif
 
 #ifndef _PATH_TTY
 # define _PATH_TTY "/dev/tty"
@@ -58,9 +48,6 @@ RCSID("$OpenBSD: sshpty.c,v 1.4 2001/12/19 07:18:56 deraadt Exp $");
 
 #endif /* not in basilisk68k */
 
-#ifdef HAVE_UTIL_H
-# include <util.h>
-#endif /* HAVE_UTIL_H */
 
 #include "sshpty.h"
 #if 0 /* not in basilisk68k */
@@ -75,9 +62,7 @@ RCSID("$OpenBSD: sshpty.c,v 1.4 2001/12/19 07:18:56 deraadt Exp $");
 #define mysignal signal
 #include <signal.h>
 
-#ifdef HAVE_PTY_H
 # include <pty.h>
-#endif
 
 #ifndef O_NOCTTY
 #define O_NOCTTY 0
