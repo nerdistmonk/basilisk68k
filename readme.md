@@ -14,6 +14,7 @@
 - Focused on supporting the IICI and Quadra 650 specifically, with the correct CPU auto selected for which machine you choose. (Both systems work in 7.6.1)
 - Optional CPU speed limit (System pane) that runs the Mac at the speed of a real 68030 or 68040 at historically accurate clockspeeds, for software that misbehaves on an unrealistically fast CPU (e.g. Full Tilt! Pinball running in slow motion). A hotkey (Ctrl+F12 by default, configurable) toggles it while the Mac runs, and the window title shows when it is on. Prefs: `cpulimit`, `cpuspeed` (MHz), `speedhotkey`.
 - Newly modernized CPU/FPU core code, allowing for a more accurate imitation of the 68030 and 68040 with their FPU units while doing far more accurate arithmetic.
+- The new CPU core has been tested in over 350 different metrics, it scores identical to qemu in the paranoia.c floating point test, where qemu has one reported flaw, compared to BasiliskII which reports 1 serious defect and two flaws.
 
 ## Yet to be implemented features
 - MMU support for AU/X.
