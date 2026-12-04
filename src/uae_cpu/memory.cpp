@@ -44,11 +44,7 @@ addrbank *mem_banks[65536];
 addrbank mem_banks[65536];
 #endif
 
-#ifdef WORDS_BIGENDIAN
-# define swap_words(X) (X)
-#else
-# define swap_words(X) (((X) >> 16) | ((X) << 16))
-#endif
+#define swap_words(X) (((X) >> 16) | ((X) << 16))
 
 #ifdef NO_INLINE_MEMORY_ACCESS
 uae_u32 longget (uaecptr addr)

@@ -539,13 +539,9 @@ static bool handle_badaccess(SIGSEGV_FAULT_HANDLER_ARGLIST_1)
 // Handle bad memory accesses with signal handler
 static void sigsegv_handler(SIGSEGV_FAULT_HANDLER_ARGLIST)
 {
-	// Call handler and reinstall the global handler, if required
-	if (handle_badaccess(SIGSEGV_FAULT_HANDLER_ARGS)) {
-#if (defined(HAVE_SIGACTION) ? defined(SIGACTION_NEED_REINSTALL) : defined(SIGNAL_NEED_REINSTALL))
-		sigsegv_do_install_handler(sig);
-#endif
+	// Call handler
+	if (handle_badaccess(SIGSEGV_FAULT_HANDLER_ARGS))
 		return;
-	}
 
 	// Failure: reinstall default handler for "safe" crash
 #define FAULT_HANDLER(sig) signal(sig, SIG_DFL);

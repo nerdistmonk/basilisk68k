@@ -212,27 +212,6 @@ static inline int spin_trylock([[maybe_unused]] spinlock_t *lock)
 void Set_pthread_attr(pthread_attr_t *attr, int priority);
 
 /* UAE CPU defines */
-#ifdef WORDS_BIGENDIAN
-
-#ifdef CPU_CAN_ACCESS_UNALIGNED
-
-/* Big-endian CPUs which can do unaligned accesses */
-static inline uae_u32 do_get_mem_long(uae_u32 *a) {return *a;}
-static inline uae_u32 do_get_mem_word(uae_u16 *a) {return *a;}
-static inline void do_put_mem_long(uae_u32 *a, uae_u32 v) {*a = v;}
-static inline void do_put_mem_word(uae_u16 *a, uae_u32 v) {*a = v;}
-
-#else /* CPU_CAN_ACCESS_UNALIGNED */
-
-/* Big-endian CPUs which can not do unaligned accesses (this is not the most efficient way to do this...) */
-static inline uae_u32 do_get_mem_long(uae_u32 *a) {uint8 *b = (uint8 *)a; return (b[0] << 24) | (b[1] << 16) | (b[2] << 8) | b[3];}
-static inline uae_u32 do_get_mem_word(uae_u16 *a) {uint8 *b = (uint8 *)a; return (b[0] << 8) | b[1];}
-static inline void do_put_mem_long(uae_u32 *a, uae_u32 v) {uint8 *b = (uint8 *)a; b[0] = v >> 24; b[1] = v >> 16; b[2] = v >> 8; b[3] = v;}
-static inline void do_put_mem_word(uae_u16 *a, uae_u32 v) {uint8 *b = (uint8 *)a; b[0] = v >> 8; b[1] = v;}
-
-#endif /* CPU_CAN_ACCESS_UNALIGNED */
-
-#else /* WORDS_BIGENDIAN */
 
 #if defined(__x86_64__)
 
@@ -266,8 +245,6 @@ static inline void do_put_mem_long(uae_u32 *a, uae_u32 v) {uint8 *b = (uint8 *)a
 static inline void do_put_mem_word(uae_u16 *a, uae_u32 v) {uint8 *b = (uint8 *)a; b[0] = v >> 8; b[1] = v;}
 
 #endif /* CPU_CAN_ACCESS_UNALIGNED */
-
-#endif /* WORDS_BIGENDIAN */
 
 #ifndef HAVE_OPTIMIZED_BYTESWAP_32
 static inline uae_u32 do_byteswap_32(uae_u32 v)

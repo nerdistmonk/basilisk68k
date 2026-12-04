@@ -136,13 +136,9 @@ endforeach()
 unset(CMAKE_REQUIRED_LIBRARIES)
 
 check_library_exists(m cos "" HAVE_LIBM)
-check_library_exists(posix4 sem_init "" HAVE_LIBPOSIX4)
 set(BII_LINK_LIBS PkgConfig::SDL3 Threads::Threads)
 if(HAVE_LIBM)
   list(APPEND BII_LINK_LIBS m)
-endif()
-if(HAVE_LIBPOSIX4)
-  list(APPEND BII_LINK_LIBS posix4)
 endif()
 if(NOT HAVE_OPENPTY)
   check_library_exists(util openpty "" BII_OPENPTY_IN_UTIL)
@@ -150,10 +146,6 @@ if(NOT HAVE_OPENPTY)
     set(HAVE_OPENPTY ON)
     list(APPEND BII_LINK_LIBS util)
   endif()
-endif()
-
-if(EXISTS "/dev/ptc")
-  set(HAVE_DEV_PTS_AND_PTC ON)
 endif()
 
 # Sizes and types (AC_CHECK_SIZEOF, AC_CHECK_TYPES).
@@ -171,17 +163,10 @@ check_type_size(loff_t LOFF_T)
 check_type_size(caddr_t CADDR_T)
 unset(CMAKE_EXTRA_INCLUDE_FILES)
 
-check_c_source_compiles("
-#include <sys/types.h>
-#include <sys/socket.h>
-int main(void) { socklen_t len = 42; (void)len; return 0; }" HAVE_SOCKLEN_T)
-if(HAVE_SOCKLEN_T)
-  set(BII_LINE_SOCKLEN_T "/* #undef socklen_t */")
-else()
-  set(BII_LINE_SOCKLEN_T "#define socklen_t int")
+test_big_endian(BII_HOST_BIG_ENDIAN)
+if(BII_HOST_BIG_ENDIAN)
+  message(FATAL_ERROR "Big-endian hosts are not supported.")
 endif()
-
-test_big_endian(WORDS_BIGENDIAN)
 
 # TUN/TAP (Linux only).
 check_c_source_compiles("
@@ -195,12 +180,6 @@ int main(void) { struct ifreq ifr; memset(&ifr, 0, sizeof(ifr)); ifr.ifr_flags =
 set(CMAKE_REQUIRED_LINK_OPTIONS "-no-pie")
 check_c_source_compiles("int main(void) { return 0; }" BII_HAVE_NO_PIE)
 unset(CMAKE_REQUIRED_LINK_OPTIONS)
-
-check_c_source_compiles("
-#if !(__GNUC__ >= 3)
-# error gcc < 3
-#endif
-int main(void) { return 0; }" HAVE_GCC30)
 
 check_c_source_compiles("__asm__(\".p2align 5\");
 int main(void) { return 0; }" HAVE_GAS)
@@ -250,16 +229,6 @@ if(HAVE_MMAP_VM)
 endif()
 
 bii_confdefs(defs)
-bii_run_probe(BII_PROBE_SIGNAL signal_probe.cpp ${defs})
-if(BII_PROBE_SIGNAL STREQUAL "0")
-  set(SIGNAL_NEED_REINSTALL ON)
-endif()
-bii_run_probe(BII_PROBE_SIGACTION signal_probe.cpp ${defs} BII_USE_SIGACTION=1)
-if(BII_PROBE_SIGACTION STREQUAL "0")
-  set(SIGACTION_NEED_REINSTALL ON)
-endif()
-
-bii_confdefs(defs)
 bii_run_probe(BII_PROBE_ASM_SIGINFO sigsegv_probe.cpp ${defs} HAVE_ASM_UCONTEXT=1 HAVE_SIGINFO_T=1 CONFIGURE_TEST_SIGSEGV_RECOVERY)
 set(BII_ASM_SIGINFO OFF)
 if(BII_PROBE_ASM_SIGINFO STREQUAL "0")
@@ -292,15 +261,10 @@ if(BII_PROBE_BYTE_BITFIELDS STREQUAL "0")
 endif()
 set(HAVE_SLIRP ${CAN_SLIRP})
 
-# Float format (IEEE 754 little-endian or big-endian). The probe exits 2 for any other format.
+# Float format: only little-endian IEEE 754 is supported (the probe exits 0 for it).
 bii_run_probe(BII_PROBE_FLOAT_FORMAT float_format.c)
-if(BII_PROBE_FLOAT_FORMAT STREQUAL "1")
-  set(FLOAT_BIG_ENDIAN ON)
-elseif(NOT BII_PROBE_FLOAT_FORMAT STREQUAL "0")
-  message(FATAL_ERROR "Only IEEE 754 floating point hosts are supported.")
-endif()
-if(FLOAT_BIG_ENDIAN AND NOT WORDS_BIGENDIAN)
-  set(HOST_FLOAT_WORDS_BIG_ENDIAN ON)
+if(NOT BII_PROBE_FLOAT_FORMAT STREQUAL "0")
+  message(FATAL_ERROR "Only little-endian IEEE 754 floating point hosts are supported.")
 endif()
 
 # Addressing mode (ADDRESSING_TEST_ORDER in configure.ac).
@@ -331,7 +295,7 @@ endif()
 
 # JIT compiler: x86-64 with GCC and GAS, banked memory is not supported.
 set(CAN_JIT OFF)
-if(HAVE_X86_64 AND HAVE_GCC30 AND HAVE_GAS)
+if(HAVE_X86_64 AND HAVE_GAS)
   set(CAN_JIT ON)
 endif()
 set(WANT_JIT ${ENABLE_JIT_COMPILER})
@@ -377,10 +341,10 @@ endif()
 if(BII_HAVE_NO_GCSE_SM)
   add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-fno-gcse-sm>)
 endif()
-if(HAVE_X86_64 AND HAVE_GCC30)
+if(HAVE_X86_64)
   add_compile_definitions(UNALIGNED_PROFITABLE)
 endif()
-if(HAVE_X86_64 AND HAVE_GCC30 AND HAVE_GAS)
+if(HAVE_X86_64 AND HAVE_GAS)
   add_compile_definitions(X86_64_ASSEMBLY OPTIMIZED_FLAGS)
 endif()
 if(ADDRESSING_MODE STREQUAL "direct")

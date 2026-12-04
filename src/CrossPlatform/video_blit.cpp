@@ -52,11 +52,7 @@ static void Blit_Copy_Raw(uint8 * dest, const uint8 * source, uint32 length)
 /* --- RGB 555                                                            --- */
 /* -------------------------------------------------------------------------- */
 
-#ifdef WORDS_BIGENDIAN
-# define FB_FUNC_NAME Blit_RGB555_OBO
-#else
-# define FB_FUNC_NAME Blit_RGB555_NBO
-#endif
+#define FB_FUNC_NAME Blit_RGB555_NBO
 
 #define FB_BLIT_1(dst, src) \
 	(dst = (((src) >> 8) & 0xff) | (((src) & 0xff) << 8))
@@ -75,44 +71,6 @@ static void Blit_Copy_Raw(uint8 * dest, const uint8 * source, uint32 length)
 /* --- BGR 555                                                            --- */
 /* -------------------------------------------------------------------------- */
 
-#ifdef WORDS_BIGENDIAN
-
-// Native byte order
-
-#define FB_BLIT_1(dst, src) \
-	(dst = (((src) >> 10) & 0x001f) | ((src) & 0x03e0) | (((src) << 10) & 0x7c00))
-
-#define FB_BLIT_2(dst, src) \
-	(dst = (((src) >> 10) & 0x001f001f) | ((src) & 0x03e003e0) | (((src) << 10) & 0x7c007c00))
-
-#define FB_BLIT_4(dst, src) \
-	(dst =	(((src) >> 10) & UVAL64(0x001f001f001f001f)) | \
-			( (src)        & UVAL64(0x03e003e003e003e0)) | \
-			(((src) << 10) & UVAL64(0x7c007c007c007c00)))
-
-#define FB_DEPTH 15
-#define FB_FUNC_NAME Blit_BGR555_NBO
-#include "video_blit.h"
-
-// Opposite byte order (untested)
-
-#define FB_BLIT_1(dst, src) \
-	(dst = (((src) >> 2) & 0x1f00) | (((src) >> 8) & 3) | (((src) << 8) & 0xe000) | (((src) << 2) & 0x7c))
-
-#define FB_BLIT_2(dst, src) \
-	(dst = (((src) >> 2) & 0x1f001f00) | (((src) >> 8) & 0x30003) | (((src) << 8) & 0xe000e000) | (((src) << 2) & 0x7c007c))
-
-#define FB_BLIT_4(dst, src) \
-	(dst =	(((src) >> 2) & UVAL64(0x1f001f001f001f00)) | \
-			(((src) >> 8) & UVAL64(0x0003000300030003)) | \
-			(((src) << 8) & UVAL64(0xe000e000e000e000)) | \
-			(((src) << 2) & UVAL64(0x007c007c007c007c)))
-
-#define FB_DEPTH 15
-#define FB_FUNC_NAME Blit_BGR555_OBO
-#include "video_blit.h"
-
-#else
 
 // Native byte order (untested)
 
@@ -149,48 +107,11 @@ static void Blit_Copy_Raw(uint8 * dest, const uint8 * source, uint32 length)
 #define FB_FUNC_NAME Blit_BGR555_OBO
 #include "video_blit.h"
 
-#endif
 
 /* -------------------------------------------------------------------------- */
 /* --- RGB 565                                                            --- */
 /* -------------------------------------------------------------------------- */
 
-#ifdef WORDS_BIGENDIAN
-
-// Native byte order
-
-#define FB_BLIT_1(dst, src) \
-	(dst = (((src) & 0x1f) | (((src) << 1) & 0xffc0)))
-
-#define FB_BLIT_2(dst, src) \
-	(dst = (((src) & 0x001f001f) | (((src) << 1) & 0xffc0ffc0)))
-
-#define FB_BLIT_4(dst, src) \
-	(dst =	(((src)       & UVAL64(0x001f001f001f001f)) | \
-			(((src) << 1) & UVAL64(0xffc0ffc0ffc0ffc0))))
-
-#define FB_DEPTH 16
-#define FB_FUNC_NAME Blit_RGB565_NBO
-#include "video_blit.h"
-
-// Opposite byte order
-
-#define FB_BLIT_1(dst, src) \
-	(dst = ((((src) >> 7) & 0xff) | (((src) << 9) & 0xc000) | (((src) << 8) & 0x1f00)))
-
-#define FB_BLIT_2(dst, src) \
-	(dst = ((((src) >> 7) & 0x00ff00ff) | (((src) << 9) & 0xc000c000) | (((src) << 8) & 0x1f001f00)))
-
-#define FB_BLIT_4(dst, src) \
-	(dst =	(((src) >> 7) & UVAL64(0x00ff00ff00ff00ff)) | \
-			(((src) << 9) & UVAL64(0xc000c000c000c000)) | \
-			(((src) << 8) & UVAL64(0x1f001f001f001f00)))
-
-#define FB_DEPTH 16
-#define FB_FUNC_NAME Blit_RGB565_OBO
-#include "video_blit.h"
-
-#else
 
 // Native byte order
 
@@ -226,17 +147,12 @@ static void Blit_Copy_Raw(uint8 * dest, const uint8 * source, uint32 length)
 #define FB_FUNC_NAME Blit_RGB565_OBO
 #include "video_blit.h"
 
-#endif
 
 /* -------------------------------------------------------------------------- */
 /* --- RGB 888                                                            --- */
 /* -------------------------------------------------------------------------- */
 
-#ifdef WORDS_BIGENDIAN
-# define FB_FUNC_NAME Blit_RGB888_OBO
-#else
-# define FB_FUNC_NAME Blit_RGB888_NBO
-#endif
+#define FB_FUNC_NAME Blit_RGB888_NBO
 
 #define FB_BLIT_2(dst, src) \
 	(dst = (((src) >> 24) & 0xff) | (((src) >> 8) & 0xff00) | (((src) & 0xff00) << 8) | (((src) & 0xff) << 24))
@@ -254,25 +170,7 @@ static void Blit_Copy_Raw(uint8 * dest, const uint8 * source, uint32 length)
 /* --- BGR 888                                                            --- */
 /* -------------------------------------------------------------------------- */
 
-// Native byte order [BE] (untested)
-
-#ifdef WORDS_BIGENDIAN
-
-#define FB_BLIT_2(dst, src) \
-	(dst = (((src) >> 16) & 0xff) | ((src) & 0xff00) | (((src) & 0xff) << 16))
-
-#define FB_BLIT_4(dst, src) \
-	(dst =	(((src) >> 16) & UVAL64(0x000000ff000000ff)) | \
-			( (src)        & UVAL64(0x0000ff000000ff00)) | \
-			(((src) & UVAL64(0x000000ff000000ff)) << 16))
-
-#define FB_FUNC_NAME Blit_BGR888_NBO
-#define FB_DEPTH 24
-#include "video_blit.h"
-
-#else
-
-// Opposite byte order [LE] (untested)
+// Opposite byte order (untested)
 
 #define FB_BLIT_2(dst, src) \
 	(dst = (((src) >> 16) & 0xff) | ((src) & 0xff0000) | (((src) & 0xff) << 16))
@@ -286,15 +184,10 @@ static void Blit_Copy_Raw(uint8 * dest, const uint8 * source, uint32 length)
 #define FB_DEPTH 24
 #include "video_blit.h"
 
-#endif
 
-// Opposite byte order [BE] (untested) / Native byte order [LE] (untested)
+// Native byte order (untested)
 
-#ifdef WORDS_BIGENDIAN
-# define FB_FUNC_NAME Blit_BGR888_OBO
-#else
-# define FB_FUNC_NAME Blit_BGR888_NBO
-#endif
+#define FB_FUNC_NAME Blit_BGR888_NBO
 
 #define FB_BLIT_2(dst, src) \
 	(dst = ((src) & 0xff00ff) | (((src) & 0xff00) << 16))
@@ -466,18 +359,6 @@ struct Screen_blit_func_info {
 
 // Table of visual formats supported and their respective handler
 static Screen_blit_func_info Screen_blitters[] = {
-#ifdef WORDS_BIGENDIAN
-	{  1, 0x000000, 0x000000, 0x000000, Blit_Copy_Raw	, Blit_Copy_Raw		},	// NT
-	{  8, 0x000000, 0x000000, 0x000000, Blit_Copy_Raw	, Blit_Copy_Raw		},	// OK (NBO)
-	{ 15, 0x007c00, 0x0003e0, 0x00001f, Blit_Copy_Raw	, Blit_RGB555_OBO	},	// OK (OBO)
-	{ 15, 0x00001f, 0x0003e0, 0x007c00, Blit_BGR555_NBO	, Blit_BGR555_OBO	},	// NT
-	{ 16, 0x007c00, 0x0003e0, 0x00001f, Blit_Copy_Raw	, Blit_RGB555_OBO	},	// OK (OBO)
-	{ 16, 0x00f800, 0x0007e0, 0x00001f, Blit_RGB565_NBO	, Blit_RGB565_OBO	},	// OK (OBO)
-	{ 24, 0xff0000, 0x00ff00, 0x0000ff, Blit_Copy_Raw	, Blit_RGB888_OBO	},	// OK (OBO)
-	{ 24, 0x0000ff, 0x00ff00, 0xff0000, Blit_BGR888_NBO	, Blit_BGR888_OBO	},	// NT
-	{ 32, 0xff0000, 0x00ff00, 0x0000ff, Blit_Copy_Raw	, Blit_RGB888_OBO	},	// OK
-	{ 32, 0x0000ff, 0x00ff00, 0xff0000, Blit_BGR888_NBO	, Blit_BGR888_OBO	},	// OK
-#else
 	{  1, 0x000000, 0x000000, 0x000000, Blit_Copy_Raw	, Blit_Copy_Raw		},	// NT
 	{  8, 0x000000, 0x000000, 0x000000, Blit_Copy_Raw	, Blit_Copy_Raw		},	// OK (NBO)
 	{ 15, 0x007c00, 0x0003e0, 0x00001f, Blit_RGB555_NBO	, Blit_Copy_Raw		},	// OK (NBO)
@@ -492,7 +373,6 @@ static Screen_blit_func_info Screen_blitters[] = {
 	{ 32, 0xff000000, 0x00ff0000, 0x0000ff00, Blit_RGB888_NBO	, Blit_Copy_Raw		},	// OK (NBO)
 #endif
 	{ 32, 0x0000ff, 0x00ff00, 0xff0000, Blit_BGR888_NBO	, Blit_BGR888_OBO	},	// NT
-#endif
 	{ 32, 0xff00, 0xff0000, 0xff000000, Blit_Copy_Raw   , Blit_Copy_Raw     }   // OK
 };
 

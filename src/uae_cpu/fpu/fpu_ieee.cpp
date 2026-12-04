@@ -467,15 +467,9 @@ PRIVATE inline void FFPU extract_extended(fpu_register const & src,
 	*wrd3 = (srp->ieee.mantissa1 << 15) | ((srp->ieee.mantissa2 & 0xfffe0000) >> 17);
 #elif USE_LONG_DOUBLE
 	uae_u32 *p = (uae_u32 *)&src;
-#ifdef WORDS_BIGENDIAN
-	*wrd1 = p[0];
-	*wrd2 = p[1];
-	*wrd3 = p[2];
-#else
 	*wrd3 = p[0];
 	*wrd2 = p[1];
 	*wrd1 = ( (uae_u32)*((uae_u16 *)&p[2]) ) << 16;
-#endif
 	// x87 denormal to 68k denormal (see normalize_extended_bits); exact
 	if ((*wrd1 & 0x7fff0000) == 0) {
 		*wrd2 = (*wrd2 << 1) | (*wrd3 >> 31);
@@ -512,13 +506,8 @@ PRIVATE inline fpu_register FFPU make_double(uae_u32 wrd1, uae_u32 wrd2)
 		fpu_double value;
 		uae_u32    parts[2];
 	} dest;
-#ifdef WORDS_BIGENDIAN
-	dest.parts[0] = wrd1;
-	dest.parts[1] = wrd2;
-#else
 	dest.parts[0] = wrd2;
 	dest.parts[1] = wrd1;
-#endif
 	fpu_debug(("make_double (%X,%X) = %.04f\n",wrd1,wrd2,dest.value));
 	return (fpu_register)(dest.value);
 }
@@ -533,13 +522,8 @@ PRIVATE inline void FFPU extract_double(fpu_register const & src,
 		uae_u32    parts[2];
 	} dest;
 	dest.value = (fpu_double)src;
-#ifdef WORDS_BIGENDIAN
-	*wrd1 = dest.parts[0];
-	*wrd2 = dest.parts[1];
-#else
 	*wrd2 = dest.parts[0];
 	*wrd1 = dest.parts[1];
-#endif
 	fpu_debug(("extract_double (%.04f) = %X,%X\n",(double)src,*wrd1,*wrd2));
 }
 

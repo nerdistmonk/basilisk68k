@@ -99,30 +99,17 @@ union __attribute__((__may_alias__)) fpu_single_shape {
 
 	/* This is the IEEE 754 single-precision format.  */
 	struct {
-#ifdef WORDS_BIGENDIAN
-		unsigned int negative:1;
-		unsigned int exponent:8;
-		unsigned int mantissa:23;
-#else
 		unsigned int mantissa:23;
 		unsigned int exponent:8;
 		unsigned int negative:1;
-#endif
 	} ieee;
 
 	/* This format makes it easier to see if a NaN is a signalling NaN.  */
 	struct {
-#ifdef WORDS_BIGENDIAN
-		unsigned int negative:1;
-		unsigned int exponent:8;
-		unsigned int quiet_nan:1;
-		unsigned int mantissa:22;
-#else
 		unsigned int mantissa:22;
 		unsigned int quiet_nan:1;
 		unsigned int exponent:8;
 		unsigned int negative:1;
-#endif
 	} ieee_nan;
 };
 
@@ -132,64 +119,27 @@ union __attribute__((__may_alias__)) fpu_double_shape {
 	
 	/* This is the IEEE 754 double-precision format.  */
 	struct {
-#ifdef WORDS_BIGENDIAN
-		unsigned int negative:1;
-		unsigned int exponent:11;
-		/* Together these comprise the mantissa.  */
-		unsigned int mantissa0:20;
-		unsigned int mantissa1:32;
-#else
-#	if HOST_FLOAT_WORDS_BIG_ENDIAN
-		unsigned int mantissa0:20;
-		unsigned int exponent:11;
-		unsigned int negative:1;
-		unsigned int mantissa1:32;
-#	else
 		/* Together these comprise the mantissa.  */
 		unsigned int mantissa1:32;
 		unsigned int mantissa0:20;
 		unsigned int exponent:11;
 		unsigned int negative:1;
-#	endif
-#endif
 	} ieee;
 
 	/* This format makes it easier to see if a NaN is a signalling NaN.  */
 	struct {
-#ifdef WORDS_BIGENDIAN
-		unsigned int negative:1;
-		unsigned int exponent:11;
-		unsigned int quiet_nan:1;
-		/* Together these comprise the mantissa.  */
-		unsigned int mantissa0:19;
-		unsigned int mantissa1:32;
-#else
-#	if HOST_FLOAT_WORDS_BIG_ENDIAN
-		unsigned int mantissa0:19;
-		unsigned int quiet_nan:1;
-		unsigned int exponent:11;
-		unsigned int negative:1;
-		unsigned int mantissa1:32;
-#	else
 		/* Together these comprise the mantissa.  */
 		unsigned int mantissa1:32;
 		unsigned int mantissa0:19;
 		unsigned int quiet_nan:1;
 		unsigned int exponent:11;
 		unsigned int negative:1;
-#	endif
-#endif
 	} ieee_nan;
 
 	/* This format is used to extract the sign_exponent and mantissa parts only */
 	struct {
-#if HOST_FLOAT_WORDS_BIG_ENDIAN
-		unsigned int msw:32;
-		unsigned int lsw:32;
-#else
 		unsigned int lsw:32;
 		unsigned int msw:32;
-#endif
 	} parts;
 };
 
@@ -200,49 +150,15 @@ union __attribute__((__may_alias__)) fpu_extended_shape {
 	
 	/* This is the IEEE 854 double-extended-precision format.  */
 	struct {
-#ifdef WORDS_BIGENDIAN
-		unsigned int negative:1;
-		unsigned int exponent:15;
-		unsigned int empty:16;
-		unsigned int mantissa0:32;
-		unsigned int mantissa1:32;
-#else
-#	if HOST_FLOAT_WORDS_BIG_ENDIAN
-		unsigned int exponent:15;
-		unsigned int negative:1;
-		unsigned int empty:16;
-		unsigned int mantissa0:32;
-		unsigned int mantissa1:32;
-#	else
 		unsigned int mantissa1:32;
 		unsigned int mantissa0:32;
 		unsigned int exponent:15;
 		unsigned int negative:1;
 		unsigned int empty:16;
-#	endif
-#endif
 	} ieee;
 
 	/* This is for NaNs in the IEEE 854 double-extended-precision format.  */
 	struct {
-#ifdef WORDS_BIGENDIAN
-		unsigned int negative:1;
-		unsigned int exponent:15;
-		unsigned int empty:16;
-		unsigned int one:1;
-		unsigned int quiet_nan:1;
-		unsigned int mantissa0:30;
-		unsigned int mantissa1:32;
-#else
-#	if HOST_FLOAT_WORDS_BIG_ENDIAN
-		unsigned int exponent:15;
-		unsigned int negative:1;
-		unsigned int empty:16;
-		unsigned int mantissa0:30;
-		unsigned int quiet_nan:1;
-		unsigned int one:1;
-		unsigned int mantissa1:32;
-#	else
 		unsigned int mantissa1:32;
 		unsigned int mantissa0:30;
 		unsigned int quiet_nan:1;
@@ -250,23 +166,14 @@ union __attribute__((__may_alias__)) fpu_extended_shape {
 		unsigned int exponent:15;
 		unsigned int negative:1;
 		unsigned int empty:16;
-#	endif
-#endif
 	} ieee_nan;
 	
 	/* This format is used to extract the sign_exponent and mantissa parts only */
 	struct {
-#if HOST_FLOAT_WORDS_BIG_ENDIAN
-		unsigned int sign_exponent:16;
-		unsigned int empty:16;
-		unsigned int msw:32;
-		unsigned int lsw:32;
-#else
 		unsigned int lsw:32;
 		unsigned int msw:32;
 		unsigned int sign_exponent:16;
 		unsigned int empty:16;
-#endif
 	} parts;
 };
 #endif
@@ -278,34 +185,16 @@ union __attribute__((__may_alias__)) fpu_extended_shape {
 	
 	/* This is the IEEE 854 quad-precision format.  */
 	struct {
-#ifdef WORDS_BIGENDIAN
-		unsigned int negative:1;
-		unsigned int exponent:15;
-		unsigned int mantissa0:16;
-		unsigned int mantissa1:32;
-		unsigned int mantissa2:32;
-		unsigned int mantissa3:32;
-#else
 		unsigned int mantissa3:32;
 		unsigned int mantissa2:32;
 		unsigned int mantissa1:32;
 		unsigned int mantissa0:16;
 		unsigned int exponent:15;
 		unsigned int negative:1;
-#endif
 	} ieee;
 
 	/* This is for NaNs in the IEEE 854 quad-precision format.  */
 	struct {
-#ifdef WORDS_BIGENDIAN
-		unsigned int negative:1;
-		unsigned int exponent:15;
-		unsigned int quiet_nan:1;
-		unsigned int mantissa0:15;
-		unsigned int mantissa1:30;
-		unsigned int mantissa2:32;
-		unsigned int mantissa3:32;
-#else
 		unsigned int mantissa3:32;
 		unsigned int mantissa2:32;
 		unsigned int mantissa1:32;
@@ -313,22 +202,9 @@ union __attribute__((__may_alias__)) fpu_extended_shape {
 		unsigned int quiet_nan:1;
 		unsigned int exponent:15;
 		unsigned int negative:1;
-#endif
 	} ieee_nan;
 
 	/* This format is used to extract the sign_exponent and mantissa parts only */
-#if HOST_FLOAT_WORDS_BIG_ENDIAN
-	struct {
-		uae_u64 msw;
-		uae_u64 lsw;
-	} parts64;
-	struct {
-		uae_u32 w0;
-		uae_u32 w1;
-		uae_u32 w2;
-		uae_u32 w3;
-	} parts32;
-#else
 	struct {
 		uae_u64 lsw;
 		uae_u64 msw;
@@ -339,7 +215,6 @@ union __attribute__((__may_alias__)) fpu_extended_shape {
 		uae_u32 w1;
 		uae_u32 w0;
 	} parts32;
-#endif
 };
 #endif
 

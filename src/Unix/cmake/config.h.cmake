@@ -15,8 +15,6 @@
 #define STDC_HEADERS 1
 #define HOST_FLOAT_FORMAT IEEE_FLOAT_FORMAT
 @BII_LINE_HOST_FLOAT_FORMAT@
-#cmakedefine HOST_FLOAT_WORDS_BIG_ENDIAN 1
-#cmakedefine WORDS_BIGENDIAN 1
 /* #undef TM_IN_SYS_TIME */
 /* #undef NO_MINUS_C_MINUS_O */
 /* #undef const */
@@ -25,7 +23,6 @@
 /* #undef size_t */
 /* #undef _FILE_OFFSET_BITS */
 /* #undef _LARGE_FILES */
-@BII_LINE_SOCKLEN_T@
 
 #define SIZEOF_SHORT @SIZEOF_SHORT@
 #define SIZEOF_INT @SIZEOF_INT@
@@ -48,15 +45,11 @@
 #cmakedefine HAVE_MMAP 1
 #cmakedefine HAVE_MUNMAP 1
 #cmakedefine HAVE_MPROTECT 1
-#cmakedefine SIGNAL_NEED_REINSTALL 1
-#cmakedefine SIGACTION_NEED_REINSTALL 1
 #cmakedefine HAVE_SIGACTION 1
 #cmakedefine HAVE_SIGNAL 1
 #cmakedefine HAVE_LOFF_T 1
 #cmakedefine HAVE_CADDR_T 1
-#cmakedefine HAVE_DEV_PTS_AND_PTC 1
 #cmakedefine HAVE_LIBM 1
-#cmakedefine HAVE_LIBPOSIX4 1
 
 #cmakedefine HAVE_ACOSHL 1
 #cmakedefine HAVE_ACOSL 1
