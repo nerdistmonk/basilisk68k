@@ -43,7 +43,6 @@ The CPU core work is at its last step, the MMU; the rest is not started. The thr
 - Improve the vendored UAE CPU core in place, in small verified pieces (as with the FPU, `ROL.L`, JIT checksum and fs-uae CPU fixes). `readme.md` lists this as in progress under "Yet to be implemented features". Replacing the core with fs-uae's is off the table, by the user's choice (2026-12-03). The FPU keeps host long double arithmetic and its bugs are fixed one at a time; SoftFloat is declined (2026-12-03). Porting fs-uae's MMU into our core, keeping our glue, is the next item.
 - Next: port fs-uae's MMU. The user's torture test (2026-12-04) found no crash and nothing to fix first (see `completed.md`, User report), and the odd exception vector found by reading the code is fixed (`6435729e`). The port: `cpummu30.cpp` for the 68030, with `mmu030_table_search` and the PMOVE/PTEST/PFLUSH handlers, and `cpummu.cpp` for the 68040. Ask before starting it. uae4arm (`lubomyr/uae4arm`) is no use here: its MMU instructions (`mmu_op30fake_*` in `src/newcpu.cpp`) are stubs, where PFLUSH only clears MMUSR and PTEST only matches the TTRs.
 - A/UX MMU support. It needs the MMU port above (`readme.md`, "Yet to be implemented features").
-- Multiple monitors: a second window with its own resolution. Planning only: `multimon_plan.md`. Its open questions are not answered yet.
 
 ## Working rules
 
