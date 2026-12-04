@@ -143,7 +143,6 @@ union __attribute__((__may_alias__)) fpu_double_shape {
 	} parts;
 };
 
-#ifdef USE_LONG_DOUBLE
 // IEEE-854 long double format
 union __attribute__((__may_alias__)) fpu_extended_shape {
 	fpu_extended value;
@@ -176,47 +175,7 @@ union __attribute__((__may_alias__)) fpu_extended_shape {
 		unsigned int empty:16;
 	} parts;
 };
-#endif
 
-#ifdef USE_QUAD_DOUBLE
-// IEEE-854 quad double format
-union __attribute__((__may_alias__)) fpu_extended_shape {
-	fpu_extended value;
-	
-	/* This is the IEEE 854 quad-precision format.  */
-	struct {
-		unsigned int mantissa3:32;
-		unsigned int mantissa2:32;
-		unsigned int mantissa1:32;
-		unsigned int mantissa0:16;
-		unsigned int exponent:15;
-		unsigned int negative:1;
-	} ieee;
-
-	/* This is for NaNs in the IEEE 854 quad-precision format.  */
-	struct {
-		unsigned int mantissa3:32;
-		unsigned int mantissa2:32;
-		unsigned int mantissa1:32;
-		unsigned int mantissa0:15;
-		unsigned int quiet_nan:1;
-		unsigned int exponent:15;
-		unsigned int negative:1;
-	} ieee_nan;
-
-	/* This format is used to extract the sign_exponent and mantissa parts only */
-	struct {
-		uae_u64 lsw;
-		uae_u64 msw;
-	} parts64;
-	struct {
-		uae_u32 w3;
-		uae_u32 w2;
-		uae_u32 w1;
-		uae_u32 w0;
-	} parts32;
-};
-#endif
 
 // Declare and initialize a pointer to a shape of the requested FP type
 #define fp_declare_init_shape(psvar, rfvar, ftype) \
@@ -237,23 +196,6 @@ union __attribute__((__may_alias__)) fpu_extended_shape {
 PRIVATE inline bool FFPU fp_do_isnan(fpu_register const & r)
 {
 #ifdef BRANCHES_ARE_EXPENSIVE
-#ifndef USE_LONG_DOUBLE
-	fp_declare_init_shape(sxp, r, double);
-	uae_s32 hx = sxp->parts.msw;
-	uae_s32 lx = sxp->parts.lsw;
-	hx &= 0x7fffffff;
-	hx |= (uae_u32)(lx | (-lx)) >> 31;
-	hx = 0x7ff00000 - hx;
-	return (((uae_u32)hx) >> 31) != 0;
-#elif USE_QUAD_DOUBLE
-	fp_declare_init_shape(sxp, r, extended);
-	uae_s64 hx = sxp->parts64.msw;
-	uae_s64 lx = sxp->parts64.lsw;
-	hx &= 0x7fffffffffffffffLL;
-	hx |= (uae_u64)(lx | (-lx)) >> 63;
-	hx = 0x7fff000000000000LL - hx;
-	return ((uae_u64)hx >> 63) != 0;
-#else
 	fp_declare_init_shape(sxp, r, extended);
 	uae_s32 se = sxp->parts.sign_exponent;
 	uae_s32 hx = sxp->parts.msw;
@@ -264,21 +206,11 @@ PRIVATE inline bool FFPU fp_do_isnan(fpu_register const & r)
 	se = 0xfffe - se;
 	// TODO: check whether rshift count is 16 or 31
 	return (((uae_u32)(se)) >> 16) != 0;
-#endif
 #else
-#if USE_LONG_DOUBLE || USE_QUAD_DOUBLE
 	fp_declare_init_shape(sxp, r, extended);
 	return	(sxp->ieee_nan.exponent == FP_EXTENDED_EXP_MAX)
-#else
-	fp_declare_init_shape(sxp, r, double);
-	return	(sxp->ieee_nan.exponent == FP_DOUBLE_EXP_MAX)
-#endif
 		&&	(sxp->ieee_nan.mantissa0 != 0)
 		&&	(sxp->ieee_nan.mantissa1 != 0)
-#ifdef USE_QUAD_DOUBLE
-		&&	(sxp->ieee_nan.mantissa2 != 0)
-		&&	(sxp->ieee_nan.mantissa3 != 0)
-#endif
 		;
 #endif
 }
@@ -293,21 +225,6 @@ PRIVATE inline bool FFPU fp_do_isnan(fpu_register const & r)
 PRIVATE inline bool FFPU fp_do_isinf(fpu_register const & r)
 {
 #ifdef BRANCHES_ARE_EXPENSIVE
-#ifndef USE_LONG_DOUBLE
-	fp_declare_init_shape(sxp, r, double);
-	uae_s32 hx = sxp->parts.msw;
-	uae_s32 lx = sxp->parts.lsw;
-	lx |= (hx & 0x7fffffff) ^ 0x7ff00000;
-	lx |= -lx;
-	return (~(lx >> 31) & (hx >> 30)) != 0;
-#elif USE_QUAD_DOUBLE
-	fp_declare_init_shape(sxp, r, extended);
-	uae_s64 hx = sxp->parts64.msw;
-	uae_s64 lx = sxp->parts64.lsw;
-	lx |= (hx & 0x7fffffffffffffffLL) ^ 0x7fff000000000000LL;
-	lx |= -lx;
-	return (~(lx >> 63) & (hx >> 62)) != 0;
-#else
 	fp_declare_init_shape(sxp, r, extended);
 	uae_s32 se = sxp->parts.sign_exponent;
 	uae_s32 hx = sxp->parts.msw;
@@ -319,21 +236,11 @@ PRIVATE inline bool FFPU fp_do_isinf(fpu_register const & r)
 	lx |= -lx;
 	se &= 0x8000;
 	return (~(lx >> 31) & (1 - (se >> 14))) != 0;
-#endif
 #else
-#if USE_LONG_DOUBLE || USE_QUAD_DOUBLE
 	fp_declare_init_shape(sxp, r, extended);
 	return	(sxp->ieee_nan.exponent == FP_EXTENDED_EXP_MAX)
-#else
-	fp_declare_init_shape(sxp, r, double);
-	return	(sxp->ieee_nan.exponent == FP_DOUBLE_EXP_MAX)
-#endif
 		&&	(sxp->ieee_nan.mantissa0 == 0)
 		&&	(sxp->ieee_nan.mantissa1 == 0)
-#ifdef USE_QUAD_DOUBLE
-		&&	(sxp->ieee_nan.mantissa2 == 0)
-		&&	(sxp->ieee_nan.mantissa3 == 0)
-#endif
 		;
 #endif
 }
@@ -343,11 +250,7 @@ PRIVATE inline bool FFPU fp_do_isinf(fpu_register const & r)
 
 PRIVATE inline bool FFPU fp_do_isneg(fpu_register const & r)
 {
-#if USE_LONG_DOUBLE || USE_QUAD_DOUBLE
 	fp_declare_init_shape(sxp, r, extended);
-#else
-	fp_declare_init_shape(sxp, r, double);
-#endif
 	return sxp->ieee.negative;
 }
 
@@ -357,18 +260,10 @@ PRIVATE inline bool FFPU fp_do_isneg(fpu_register const & r)
 PRIVATE inline bool FFPU fp_do_iszero(fpu_register const & r)
 {
 	// TODO: BRANCHES_ARE_EXPENSIVE
-#if USE_LONG_DOUBLE || USE_QUAD_DOUBLE
 	fp_declare_init_shape(sxp, r, extended);
-#else
-	fp_declare_init_shape(sxp, r, double);
-#endif
 	return	(sxp->ieee.exponent == 0)
 		&&	(sxp->ieee.mantissa0 == 0)
 		&&	(sxp->ieee.mantissa1 == 0)
-#ifdef USE_QUAD_DOUBLE
-		&&	(sxp->ieee.mantissa2 == 0)
-		&&	(sxp->ieee.mantissa3 == 0)
-#endif
 		;
 }
 
@@ -393,37 +288,18 @@ PRIVATE inline void FFPU get_source_flags(fpu_register const & r)
 // The 68k default NaN: positive, all mantissa bits set
 PRIVATE inline void FFPU make_nan(fpu_register & r)
 {
-#if USE_LONG_DOUBLE || USE_QUAD_DOUBLE
 	fp_declare_init_shape(sxp, r, extended);
 	sxp->ieee.negative	= 0;
 	sxp->ieee.exponent	= FP_EXTENDED_EXP_MAX;
 	sxp->ieee.mantissa0	= 0xffffffff;
-#else
-	fp_declare_init_shape(sxp, r, double);
-	sxp->ieee.negative	= 0;
-	sxp->ieee.exponent	= FP_DOUBLE_EXP_MAX;
-	sxp->ieee.mantissa0	= 0xfffff;
-#endif
 	sxp->ieee.mantissa1	= 0xffffffff;
-#ifdef USE_QUAD_DOUBLE
-	sxp->ieee.mantissa2	= 0xffffffff;
-	sxp->ieee.mantissa3	= 0xffffffff;
-#endif
 }
 
 // Set the quiet bit of a NaN, as the 68k does when an SNaN is used
 PRIVATE inline void FFPU make_nan_quiet(fpu_register & r)
 {
-#if USE_LONG_DOUBLE
 	fp_declare_init_shape(sxp, r, extended);
 	sxp->ieee.mantissa0 |= 0x40000000;
-#elif USE_QUAD_DOUBLE
-	fp_declare_init_shape(sxp, r, extended);
-	sxp->ieee.mantissa0 |= 0x8000;
-#else
-	fp_declare_init_shape(sxp, r, double);
-	sxp->ieee.mantissa0 |= 0x80000;
-#endif
 }
 
 PRIVATE inline void FFPU make_zero_positive(fpu_register & r)
@@ -431,19 +307,11 @@ PRIVATE inline void FFPU make_zero_positive(fpu_register & r)
 #if 1
 	r = +0.0;
 #else
-#if USE_LONG_DOUBLE || USE_QUAD_DOUBLE
 	fp_declare_init_shape(sxp, r, extended);
-#else
-	fp_declare_init_shape(sxp, r, double);
-#endif
 	sxp->ieee.negative	= 0;
 	sxp->ieee.exponent	= 0;
 	sxp->ieee.mantissa0	= 0;
 	sxp->ieee.mantissa1	= 0;
-#ifdef USE_QUAD_DOUBLE
-	sxp->ieee.mantissa2	= 0;
-	sxp->ieee.mantissa3	= 0;
-#endif
 #endif
 }
 
@@ -452,19 +320,11 @@ PRIVATE inline void FFPU make_zero_negative(fpu_register & r)
 #if 1
 	r = -0.0;
 #else
-#if USE_LONG_DOUBLE || USE_QUAD_DOUBLE
 	fp_declare_init_shape(sxp, r, extended);
-#else
-	fp_declare_init_shape(sxp, r, double);
-#endif
 	sxp->ieee.negative	= 1;
 	sxp->ieee.exponent	= 0;
 	sxp->ieee.mantissa0	= 0;
 	sxp->ieee.mantissa1	= 0;
-#ifdef USE_QUAD_DOUBLE
-	sxp->ieee.mantissa2	= 0;
-	sxp->ieee.mantissa3	= 0;
-#endif
 #endif
 }
 
@@ -484,13 +344,8 @@ PRIVATE inline void FFPU make_inf_negative(fpu_register & r)
 // of the source and destination operands.
 PRIVATE inline uae_u32 FFPU get_quotient_sign(fpu_register const & ra, fpu_register const & rb)
 {
-#if USE_LONG_DOUBLE || USE_QUAD_DOUBLE
 	fp_declare_init_shape(sap, ra, extended);
 	fp_declare_init_shape(sbp, rb, extended);
-#else
-	fp_declare_init_shape(sap, ra, double);
-	fp_declare_init_shape(sbp, rb, double);
-#endif
 	return ((sap->ieee.negative ^ sbp->ieee.negative) ? FPSR_QUOTIENT_SIGN : 0);
 }
 
@@ -499,7 +354,6 @@ PRIVATE inline uae_u32 FFPU get_quotient_sign(fpu_register const & ra, fpu_regis
 /* -------------------------------------------------------------------------- */
 
 #if FPU_USE_ISO_C99
-#if USE_LONG_DOUBLE || USE_QUAD_DOUBLE
 # ifdef HAVE_LOGL
 #  define fp_log	logl
 # endif
@@ -560,7 +414,6 @@ PRIVATE inline uae_u32 FFPU get_quotient_sign(fpu_register const & ra, fpu_regis
 # ifdef HAVE_CEILL
 #  define fp_ceil	ceill
 # endif
-#endif
 
 #ifndef fp_log
 # define fp_log		log
@@ -760,14 +613,9 @@ PRIVATE inline fpu_extended fp_do_expm1(fpu_extended x)
 
 PRIVATE inline fpu_extended fp_do_sgn1(fpu_extended x)
 {
-#if USE_LONG_DOUBLE || USE_QUAD_DOUBLE
 	fp_declare_init_shape(sxp, x, extended);
 	sxp->ieee_nan.exponent	= FP_EXTENDED_EXP_MAX;
 	sxp->ieee_nan.one		= 1;
-#else
-	fp_declare_init_shape(sxp, x, double);
-	sxp->ieee_nan.exponent  = FP_DOUBLE_EXP_MAX;
-#endif
 	sxp->ieee_nan.quiet_nan	= 0;
 	sxp->ieee_nan.mantissa0	= 0;
 	sxp->ieee_nan.mantissa1	= 0;
@@ -984,18 +832,10 @@ PRIVATE inline fpu_extended fp_do_round_to_nearest(fpu_extended x)
 #endif
 
 // Exact scaling, exponent and remainder functions
-#if USE_LONG_DOUBLE || USE_QUAD_DOUBLE
 # define fp_scalbn		scalbnl
 # define fp_logb		logbl
 # define fp_ilogb		ilogbl
 # define fp_fmod		fmodl
 # define fp_remainder	remainderl
-#else
-# define fp_scalbn		scalbn
-# define fp_logb		logb
-# define fp_ilogb		ilogb
-# define fp_fmod		fmod
-# define fp_remainder	remainder
-#endif
 
 #endif /* FPU_MATHLIB_H */

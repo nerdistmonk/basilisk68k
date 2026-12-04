@@ -31,8 +31,8 @@
 #include "sysdeps.h"
 #include "fpu/types.h"
 
-/* Only use x87 FPU on x86-64 if long double precision is requested.  */
-#if defined(X86_64_ASSEMBLY) && USE_LONG_DOUBLE
+/* Use the x87 FPU when the x86-64 assembly helpers are built.  */
+#if defined(X86_64_ASSEMBLY)
 #define USE_X87_ASSEMBLY 1
 #endif
 

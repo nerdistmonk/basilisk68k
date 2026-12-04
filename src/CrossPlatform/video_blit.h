@@ -79,25 +79,6 @@ static void FB_FUNC_NAME(uint8 * dest, const uint8 * source, uint32 length)
 #define DEREF_LONG_PTR(ptr, ofs) (((uint32 *)(ptr))[(ofs)])
 #define DEREF_QUAD_PTR(ptr, ofs) (((uint64 *)(ptr))[(ofs)])
 	
-#ifndef UNALIGNED_PROFITABLE
-#if FB_DEPTH <= 8
-	// Align source and dest to 16-bit word boundaries
-	if (((unsigned long) source) & 1) {
-		*dest++ = *source++;
-		length -= 1;
-	}
-#endif
-	
-#if FB_DEPTH <= 16
-	// Align source and dest to 32-bit word boundaries
-	if (((unsigned long) source) & 2) {
-		FB_BLIT_1(DEREF_WORD_PTR(dest, 0), DEREF_WORD_PTR(source, 0));
-		dest += 2; source += 2;
-		length -= 2;
-	}
-#endif
-#endif
-	
 	// Blit 8-byte words
 	if (length >= 8) {
 		const int remainder = (length / 8) % 8;

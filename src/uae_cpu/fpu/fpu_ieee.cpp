@@ -258,7 +258,6 @@ PRIVATE inline uae_u32 FFPU extract_single(fpu_register const & src)
 #endif
 }
 
-#if USE_LONG_DOUBLE
 // The 68881/68882 accepts unnormalized extended operands (non-zero exponent
 // with the explicit integer bit clear) and normalizes them on use; the 68040
 // does the same through its FPSP. It also ignores the integer bit of Inf/NaN.
@@ -304,7 +303,6 @@ PRIVATE inline void FFPU normalize_extended_bits(uae_u32 & wrd1, uae_u32 & wrd2,
 	wrd2 = (uae_u32)(man >> 32);
 	wrd3 = (uae_u32)man;
 }
-#endif
 
 // to_exten
 PRIVATE inline fpu_register FFPU make_extended(uae_u32 wrd1, uae_u32 wrd2, uae_u32 wrd3)
@@ -314,69 +312,12 @@ PRIVATE inline fpu_register FFPU make_extended(uae_u32 wrd1, uae_u32 wrd2, uae_u
 		return (wrd1 & 0x80000000) ? -0.0 : 0.0;
 
 	fpu_register result;
-#if USE_QUAD_DOUBLE
-	// is it NaN?
-	if ((wrd1 & 0x7fff0000) == 0x7fff0000 && wrd2 != 0 && wrd3 != 0) {
-		make_nan(result);
-		return result;
-	}
-	// is it inf?
-	if ((wrd1 & 0x7ffff000) == 0x7fff0000 && wrd2 == 0 && wrd3 == 0) {
-		if ((wrd1 & 0x80000000) == 0)
-			make_inf_positive(result);
-		else
-			make_inf_negative(result);
-		return result;
-	}
-	fp_declare_init_shape(srp, result, extended);
-	srp->ieee.negative  = (wrd1 >> 31) & 1;
-	srp->ieee.exponent  = (wrd1 >> 16) & FP_EXTENDED_EXP_MAX;
-	srp->ieee.mantissa0 = (wrd2 >> 16) & 0xffff;
-	srp->ieee.mantissa1 = ((wrd2 & 0xffff) << 16) | ((wrd3 >> 16) & 0xffff);
-	srp->ieee.mantissa2 = (wrd3 & 0xffff) << 16;
-	srp->ieee.mantissa3 = 0;
-#elif USE_LONG_DOUBLE
 	normalize_extended_bits(wrd1, wrd2, wrd3);
 	fp_declare_init_shape(srp, result, extended);
 	srp->ieee.negative	= (wrd1 >> 31) & 1;
 	srp->ieee.exponent	= (wrd1 >> 16) & FP_EXTENDED_EXP_MAX;
 	srp->ieee.mantissa0	= wrd2;
 	srp->ieee.mantissa1	= wrd3;
-#else
-	uae_u32 sgn = (wrd1 >> 31) & 1;
-	uae_u32 exp = (wrd1 >> 16) & 0x7fff;
-
-	// the explicit integer bit is not set, must normalize
-	if ((wrd2 & 0x80000000) == 0) {
-		fpu_debug(("make_extended denormalized mantissa (%X,%X,%X)\n",wrd1,wrd2,wrd3));
-		if (wrd2 | wrd3) {
-			// mantissa, not fraction.
-			uae_u64 man = ((uae_u64)wrd2 << 32) | wrd3;
-			while (exp > 0 && (man & UVAL64(0x8000000000000000)) == 0) {
-				man <<= 1;
-				exp--;
-			}
-			wrd2 = (uae_u32)(man >> 32);
-			wrd3 = (uae_u32)(man & 0xFFFFFFFF);
-		}
-		else if (exp != 0x7fff) // zero
-			exp = FP_EXTENDED_EXP_BIAS - FP_DOUBLE_EXP_BIAS;
-	}
-
-	if (exp < FP_EXTENDED_EXP_BIAS - FP_DOUBLE_EXP_BIAS)
-		exp = 0;
-	else if (exp > FP_EXTENDED_EXP_BIAS + FP_DOUBLE_EXP_BIAS)
-		exp = FP_DOUBLE_EXP_MAX;
-	else
-		exp += FP_DOUBLE_EXP_BIAS - FP_EXTENDED_EXP_BIAS;
-	
-	fp_declare_init_shape(srp, result, double);
-	srp->ieee.negative  = sgn;
-	srp->ieee.exponent  = exp;
-	// drop the explicit integer bit
-	srp->ieee.mantissa0 = (wrd2 & 0x7fffffff) >> 11;
-	srp->ieee.mantissa1 = (wrd2 << 21) | (wrd3 >> 11);
-#endif
 	fpu_debug(("make_extended (%X,%X,%X) = %.04f\n",wrd1,wrd2,wrd3,(double)result));
 	return result;
 }
@@ -398,30 +339,6 @@ PRIVATE inline void FFPU make_extended_no_normalize(
 			make_zero_positive(result);
 		return;
 	}
-#if !USE_LONG_DOUBLE
-	// is it NaN?
-	if ((wrd1 & 0x7fff0000) == 0x7fff0000 && wrd2 != 0 && wrd3 != 0) {
-		make_nan(result);
-		return;
-	}
-#endif
-#if USE_QUAD_DOUBLE
-	// is it inf?
-	if ((wrd1 & 0x7ffff000) == 0x7fff0000 && wrd2 == 0 && wrd3 == 0) {
-		if ((wrd1 & 0x80000000) == 0)
-			make_inf_positive(result);
-		else
-			make_inf_negative(result);
-		return;
-	}
-	fp_declare_init_shape(srp, result, extended);
-	srp->ieee.negative  = (wrd1 >> 31) & 1;
-	srp->ieee.exponent  = (wrd1 >> 16) & FP_EXTENDED_EXP_MAX;
-	srp->ieee.mantissa0 = (wrd2 >> 16) & 0xffff;
-	srp->ieee.mantissa1 = ((wrd2 & 0xffff) << 16) | ((wrd3 >> 16) & 0xffff);
-	srp->ieee.mantissa2 = (wrd3 & 0xffff) << 16;
-	srp->ieee.mantissa3 = 0;
-#elif USE_LONG_DOUBLE
 	// NaNs pass through with their payload, as FMOVEM moves bits unchanged
 	normalize_extended_bits(wrd1, wrd2, wrd3);
 	fp_declare_init_shape(srp, result, extended);
@@ -429,22 +346,6 @@ PRIVATE inline void FFPU make_extended_no_normalize(
 	srp->ieee.exponent	= (wrd1 >> 16) & FP_EXTENDED_EXP_MAX;
 	srp->ieee.mantissa0	= wrd2;
 	srp->ieee.mantissa1	= wrd3;
-#else
-	uae_u32 exp = (wrd1 >> 16) & 0x7fff;
-	if (exp < FP_EXTENDED_EXP_BIAS - FP_DOUBLE_EXP_BIAS)
-		exp = 0;
-	else if (exp > FP_EXTENDED_EXP_BIAS + FP_DOUBLE_EXP_BIAS)
-		exp = FP_DOUBLE_EXP_MAX;
-	else
-		exp += FP_DOUBLE_EXP_BIAS - FP_EXTENDED_EXP_BIAS;
-	
-	fp_declare_init_shape(srp, result, double);
-	srp->ieee.negative  = (wrd1 >> 31) & 1;
-	srp->ieee.exponent  = exp;
-	// drop the explicit integer bit
-	srp->ieee.mantissa0 = (wrd2 & 0x7fffffff) >> 11;
-	srp->ieee.mantissa1 = (wrd2 << 21) | (wrd3 >> 11);
-#endif
 	fpu_debug(("make_extended (%X,%X,%X) = %.04f\n",wrd1,wrd2,wrd3,(double)result));
 }
 
@@ -458,14 +359,6 @@ PRIVATE inline void FFPU extract_extended(fpu_register const & src,
 		*wrd2 = *wrd3 = 0;
 		return;
 	}
-#if USE_QUAD_DOUBLE
-	// FIXME: deal with denormals?
-	fp_declare_init_shape(srp, src, extended);
-	*wrd1 = (srp->ieee.negative << 31) | (srp->ieee.exponent << 16);
-	// always set the explicit integer bit.
-	*wrd2 = 0x80000000 | (srp->ieee.mantissa0 << 15) | ((srp->ieee.mantissa1 & 0xfffe0000) >> 17);
-	*wrd3 = (srp->ieee.mantissa1 << 15) | ((srp->ieee.mantissa2 & 0xfffe0000) >> 17);
-#elif USE_LONG_DOUBLE
 	uae_u32 *p = (uae_u32 *)&src;
 	*wrd3 = p[0];
 	*wrd2 = p[1];
@@ -475,24 +368,6 @@ PRIVATE inline void FFPU extract_extended(fpu_register const & src,
 		*wrd2 = (*wrd2 << 1) | (*wrd3 >> 31);
 		*wrd3 <<= 1;
 	}
-#else
-	fp_declare_init_shape(srp, src, double);
-	fpu_debug(("extract_extended (%d,%d,%X,%X)\n",
-			   srp->ieee.negative , srp->ieee.exponent,
-			   srp->ieee.mantissa0, srp->ieee.mantissa1));
-
-	uae_u32 exp = srp->ieee.exponent;
-
-	if (exp == FP_DOUBLE_EXP_MAX)
-		exp = FP_EXTENDED_EXP_MAX;
-	else
-		exp += FP_EXTENDED_EXP_BIAS - FP_DOUBLE_EXP_BIAS;
-
-	*wrd1 = (srp->ieee.negative << 31) | (exp << 16);
-	// always set the explicit integer bit.
-	*wrd2 = 0x80000000 | (srp->ieee.mantissa0 << 11) | ((srp->ieee.mantissa1 & 0xffe00000) >> 21);
-	*wrd3 = srp->ieee.mantissa1 << 11;
-#endif
 	// the 68881 stores an infinity with an all-zero mantissa
 	if (isinf(src))
 		*wrd2 = *wrd3 = 0;
@@ -1126,11 +1001,7 @@ PRIVATE inline fpu_register FFPU odd_rounded(fpu_register a, fpu_register b, Op 
 		if (x == 0)
 			x = isneg(x) ? -std::numeric_limits<fpu_register>::denorm_min() : std::numeric_limits<fpu_register>::denorm_min();
 		else {
-#if defined(USE_LONG_DOUBLE) && !defined(USE_QUAD_DOUBLE)
 			fp_declare_init_shape(sxp, x, extended);
-#else
-			fp_declare_init_shape(sxp, x, double);
-#endif
 			sxp->ieee.mantissa1 |= 1;
 		}
 	}

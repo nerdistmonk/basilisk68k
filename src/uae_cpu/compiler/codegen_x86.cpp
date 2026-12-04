@@ -42,7 +42,6 @@
 #define EBP_INDEX 5
 #define ESI_INDEX 6
 #define EDI_INDEX 7
-#if defined(__x86_64__)
 #define R8_INDEX  8
 #define R9_INDEX  9
 #define R10_INDEX 10
@@ -51,7 +50,6 @@
 #define R13_INDEX 13
 #define R14_INDEX 14
 #define R15_INDEX 15
-#endif
 /* XXX this has to match X86_Reg8H_Base + 4 */
 #define AH_INDEX (0x10+4+EAX_INDEX)
 #define CH_INDEX (0x10+4+ECX_INDEX)
@@ -1304,7 +1302,6 @@ static __inline__ void raw_emit_nop_filler(int nbytes)
 {
   static const uae_u8 prefixes[4] = { 0x66, 0x66, 0x66, 0x66 };
 
-#if defined(__x86_64__)
   /* The recommended way to pad 64bit code is to use NOPs preceded by
      maximally four 0x66 prefixes.  Balance the size of nops.  */
   if (nbytes == 0)
@@ -1323,7 +1320,6 @@ static __inline__ void raw_emit_nop_filler(int nbytes)
 	  emit_block(prefixes, len - 1);
 	  raw_nop();
   }
-#endif
 }
 
 
@@ -1411,7 +1407,6 @@ static __inline__ void raw_flags_set_zero_FLAGSTK(int s, int tmp)
 
 static __inline__ void raw_flags_init_FLAGSTK(void) { }
 
-#if defined(__x86_64__)
 /* Try to use the LAHF/SETO method on x86_64 since it is faster.
    This can't be the default because some older CPUs don't support
    LAHF/SAHF in long mode.  */
@@ -1468,7 +1463,6 @@ static __inline__ void raw_flags_init_FLAGGEN(void)
 		FLAG_NREG1_FLAGGEN = FLAG_NREG3_FLAGSTK;
 	}
 }
-#endif
 
 #define FLAG_SUFFIX FLAGGEN
 
@@ -1759,12 +1753,10 @@ raw_init_cpu(void)
 
   /* Have CMOV support? */
   have_cmov = (c->x86_hwcap & (1 << 15)) != 0;
-#if defined(__x86_64__)
   if (!have_cmov) {
 	  write_log("x86-64 implementations are bound to have CMOV!\n");
 	  abort();
   }
-#endif
 
   /* Can the host CPU suffer from partial register stalls? */
   have_rat_stall = (c->x86_vendor == X86_VENDOR_INTEL);

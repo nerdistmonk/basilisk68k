@@ -30,11 +30,7 @@
 
 #if USE_JIT
 
-#if defined __x86_64__
 #include "flags_x86.h"
-#else
-#error "Unsupported JIT compiler for this architecture"
-#endif
 
 /* Now that we do block chaining, and also have linked lists on each tag,
    TAGMASK can be much smaller and still do its job. Saves several megs

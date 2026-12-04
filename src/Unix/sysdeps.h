@@ -116,15 +116,8 @@ typedef long long int64;
 #else
 #error "No 8 byte type, you lose."
 #endif
-#if SIZEOF_VOID_P == 4
-typedef uint32 uintptr;
-typedef int32 intptr;
-#elif SIZEOF_VOID_P == 8
 typedef uint64 uintptr;
 typedef int64 intptr;
-#else
-#error "Unsupported size of pointer"
-#endif
 
 #ifndef HAVE_LOFF_T
 typedef off_t loff_t;
@@ -158,11 +151,6 @@ typedef struct timeval tm_time_t;
 #define uae_s64 int64
 #define uae_u64 uint64
 typedef uae_u32 uaecptr;
-
-/* Alignment restrictions */
-#if defined(__x86_64__)
-# define CPU_CAN_ACCESS_UNALIGNED
-#endif
 
 /* Timing functions */
 extern uint64 GetTicks_usec(void);
@@ -209,8 +197,6 @@ void Set_pthread_attr(pthread_attr_t *attr, int priority);
 
 /* UAE CPU defines */
 
-#if defined(__x86_64__)
-
 /* Intel x86 */
 static inline uae_u32 do_get_mem_long(uae_u32 *a) {uint32 retval; memcpy(&retval, a, 4); __asm__ ("bswap %0" : "=r" (retval) : "0" (retval) : "cc"); return retval;}
 static inline uae_u32 do_get_mem_word(uae_u16 *a) {uint32 retval; uae_u16 w; memcpy(&w, a, 2); retval = w; __asm__ ("shll $16,%0\n\tbswapl %0\n" : "+r" (retval) : : "cc"); return retval;}
@@ -218,39 +204,9 @@ static inline uae_u32 do_get_mem_word(uae_u16 *a) {uint32 retval; uae_u16 w; mem
 static inline uae_u32 do_get_mem_word_unswapped(void *a) {uae_u16 w; memcpy(&w, a, 2); return w;}
 static inline void do_put_mem_long(uae_u32 *a, uae_u32 v) {__asm__ ("bswap %0" : "=r" (v) : "0" (v) : "cc"); memcpy(a, &v, 4);}
 static inline void do_put_mem_word(uae_u16 *a, uae_u32 v) {uae_u16 w; __asm__ ("bswapl %0" : "=&r" (v) : "0" (v << 16) : "cc"); w = v; memcpy(a, &w, 2);}
-#define HAVE_OPTIMIZED_BYTESWAP_32
 /* bswap doesn't affect condition codes */
 static inline uae_u32 do_byteswap_32(uae_u32 v) {__asm__ ("bswap %0" : "=r" (v) : "0" (v)); return v;}
-#define HAVE_OPTIMIZED_BYTESWAP_16
 static inline uae_u32 do_byteswap_16(uae_u32 v) {__asm__ ("bswapl %0" : "=&r" (v) : "0" (v << 16) : "cc"); return v;}
-
-#elif defined(CPU_CAN_ACCESS_UNALIGNED)
-
-/* Other little-endian CPUs which can do unaligned accesses */
-static inline uae_u32 do_get_mem_long(uae_u32 *a) {uint32 x = *a; return (x >> 24) | (x >> 8) & 0xff00 | (x << 8) & 0xff0000 | (x << 24);}
-static inline uae_u32 do_get_mem_word(uae_u16 *a) {uint16 x = *a; return (x >> 8) | (x << 8);}
-static inline void do_put_mem_long(uae_u32 *a, uae_u32 v) {*a = (v >> 24) | (v >> 8) & 0xff00 | (v << 8) & 0xff0000 | (v << 24);}
-static inline void do_put_mem_word(uae_u16 *a, uae_u32 v) {*a = (v >> 8) | (v << 8);}
-
-#else /* CPU_CAN_ACCESS_UNALIGNED */
-
-/* Other little-endian CPUs which can not do unaligned accesses (this needs optimization) */
-static inline uae_u32 do_get_mem_long(uae_u32 *a) {uint8 *b = (uint8 *)a; return (b[0] << 24) | (b[1] << 16) | (b[2] << 8) | b[3];}
-static inline uae_u32 do_get_mem_word(uae_u16 *a) {uint8 *b = (uint8 *)a; return (b[0] << 8) | b[1];}
-static inline void do_put_mem_long(uae_u32 *a, uae_u32 v) {uint8 *b = (uint8 *)a; b[0] = v >> 24; b[1] = v >> 16; b[2] = v >> 8; b[3] = v;}
-static inline void do_put_mem_word(uae_u16 *a, uae_u32 v) {uint8 *b = (uint8 *)a; b[0] = v >> 8; b[1] = v;}
-
-#endif /* CPU_CAN_ACCESS_UNALIGNED */
-
-#ifndef HAVE_OPTIMIZED_BYTESWAP_32
-static inline uae_u32 do_byteswap_32(uae_u32 v)
-	{ return (((v >> 24) & 0xff) | ((v >> 8) & 0xff00) | ((v & 0xff) << 24) | ((v & 0xff00) << 8)); }
-#endif
-
-#ifndef HAVE_OPTIMIZED_BYTESWAP_16
-static inline uae_u32 do_byteswap_16(uae_u32 v)
-	{ return (((v >> 8) & 0xff) | ((v & 0xff) << 8)); }
-#endif
 
 #define do_get_mem_byte(a) ((uae_u32)*((uae_u8 *)(a)))
 #define do_put_mem_byte(a, v) (*(uae_u8 *)(a) = (v))

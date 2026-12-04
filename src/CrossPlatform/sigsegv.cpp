@@ -105,13 +105,11 @@ enum transfer_size_t {
 #else
 #include <sys/ucontext.h>
 #endif
-#if (defined(x86_64) || defined(__x86_64__))
 #define SIGSEGV_CONTEXT_REGS			(((ucontext_t *)scp)->uc_mcontext.gregs)
 #define SIGSEGV_FAULT_INSTRUCTION		SIGSEGV_CONTEXT_REGS[REG_RIP]
 #define SIGSEGV_REGISTER_FILE			(SIGSEGV_REGISTER_TYPE *)SIGSEGV_CONTEXT_REGS
 #define SIGSEGV_SKIP_INSTRUCTION		ix86_skip_instruction
 
-#endif
 #endif  // defined(__linux__)
 #endif
 
@@ -126,7 +124,6 @@ enum transfer_size_t {
 
 #ifdef HAVE_SIGSEGV_SKIP_INSTRUCTION
 // Decode and skip X86 instruction
-#if (defined(x86_64) || defined(__x86_64__))
 #if defined(__linux__)
 enum {
 	X86_REG_R8  = REG_R8,
@@ -213,17 +210,14 @@ static bool ix86_skip_instruction(SIGSEGV_REGISTER_TYPE * regs)
 		transfer_size = SIZE_WORD;
 	}
 
-#if defined(__x86_64__)
 	// Address size override
 	if (*eip == 0x67) {
 		// 32-bit address
 		eip++;
 		len++;
 	}
-#endif
 
 	// REX prefix
-#if defined(__x86_64__)
 	struct rex_t {
 		unsigned char W;
 		unsigned char R;
@@ -251,9 +245,6 @@ static bool ix86_skip_instruction(SIGSEGV_REGISTER_TYPE * regs)
 		if (rex.W)
 			transfer_size = SIZE_QUAD;
 	}
-#else
-	const bool has_rex = false;
-#endif
 
 	// Decode instruction
 	int op_len = 1;
@@ -275,7 +266,6 @@ static bool ix86_skip_instruction(SIGSEGV_REGISTER_TYPE * regs)
 			goto do_transfer_load;
 		}
 		break;
-#if defined(__x86_64__)
 	case 0x63: // MOVSXD r64, r/m32
 		if (has_rex && rex.W) {
 			transfer_size = SIZE_LONG;
@@ -286,7 +276,6 @@ static bool ix86_skip_instruction(SIGSEGV_REGISTER_TYPE * regs)
 			target_size = SIZE_QUAD;
 		}
 		goto do_transfer_load;
-#endif
 	case 0x02: // ADD r8, r/m8
 		transfer_size = SIZE_BYTE;
 		// fall through
@@ -350,19 +339,15 @@ static bool ix86_skip_instruction(SIGSEGV_REGISTER_TYPE * regs)
 		return false;
 	}
 
-#if defined(__x86_64__)
 	if (rex.R)
 		reg += 8;
-#endif
 
 	if (instruction_type == i_MOV && transfer_type == SIGSEGV_TRANSFER_LOAD && reg != -1) {
 		static const int x86_reg_map[] = {
 			X86_REG_EAX, X86_REG_ECX, X86_REG_EDX, X86_REG_EBX,
 			X86_REG_ESP, X86_REG_EBP, X86_REG_ESI, X86_REG_EDI,
-#if defined(__x86_64__)
 			X86_REG_R8,  X86_REG_R9,  X86_REG_R10, X86_REG_R11,
 			X86_REG_R12, X86_REG_R13, X86_REG_R14, X86_REG_R15,
-#endif
 		};
 		
 		if (reg < 0 || (size_t)reg >= sizeof(x86_reg_map)/sizeof(x86_reg_map[0]))
@@ -444,7 +429,6 @@ static bool ix86_skip_instruction(SIGSEGV_REGISTER_TYPE * regs)
 	regs[X86_REG_EIP] += len;
 	return true;
 }
-#endif
 
 
 
@@ -698,7 +682,6 @@ static sigsegv_return_t sigsegv_insn_handler(sigsegv_info_t *sip)
 // More sophisticated tests for instruction skipper
 static bool arch_insn_skipper_tests()
 {
-#if (defined(x86_64) || defined(__x86_64__))
 	static const unsigned char code[] = {
 		0x8a, 0x00,                    // mov    (%eax),%al
 		0x8a, 0x2c, 0x18,              // mov    (%eax,%ebx,1),%ch
@@ -712,7 +695,6 @@ static bool arch_insn_skipper_tests()
 		0x8b, 0x0c, 0x18,              // mov    (%eax,%ebx,1),%ecx
 		0x89, 0x00,                    // mov    %eax,(%eax)
 		0x89, 0x0c, 0x18,              // mov    %ecx,(%eax,%ebx,1)
-#if defined(x86_64) || defined(__x86_64__)
 		0x44, 0x8a, 0x00,              // mov    (%rax),%r8b
 		0x44, 0x8a, 0x20,              // mov    (%rax),%r12b
 		0x42, 0x8a, 0x3c, 0x10,        // mov    (%rax,%r10,1),%dil
@@ -737,7 +719,6 @@ static bool arch_insn_skipper_tests()
 		0x4e, 0x89, 0x1c, 0x10,        // mov    %r11,(%rax,%r10,1)
 		0x63, 0x47, 0x04,              // movslq 4(%rdi),%eax
 		0x48, 0x63, 0x47, 0x04,        // movslq 4(%rdi),%rax
-#endif
 		0                              // end
 	};
 	const int N_REGS = 20;
@@ -750,8 +731,6 @@ static bool arch_insn_skipper_tests()
 		   && ix86_skip_instruction(regs))
 		; /* simply iterate */
 	return (regs[X86_REG_EIP] - start_code) == (sizeof(code) - 1);
-#endif
-	return true;
 }
 #endif
 

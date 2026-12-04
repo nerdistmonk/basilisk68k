@@ -30,10 +30,6 @@
 
 #include "sysdeps.h"
 
-/* Default behavior is *not* to use long doubles */
-#undef USE_LONG_DOUBLE
-#undef USE_QUAD_DOUBLE
-
 /* -------------------------------------------------------------------------- */
 /* --- C99 implementation                                                 --- */
 /* -------------------------------------------------------------------------- */
@@ -62,25 +58,13 @@ typedef long double uae_f64;
 #error "No 8 byte float type, you lose."
 #endif
 
-/* 12-byte or 16-byte floats */
-#if SIZEOF_LONG_DOUBLE == 12
-typedef long double uae_f96;
-typedef uae_f96 fpu_register;
-#define USE_LONG_DOUBLE 1
-#elif SIZEOF_LONG_DOUBLE == 16 && defined(__x86_64__)
-/* Long doubles on x86-64 are really held in old x87 FPU stack.  */
+/* FPU registers: a long double on x86-64 holds the x87 80-bit extended
+   format (in 16 bytes), the same format as the 68881/68882 */
+#if SIZEOF_LONG_DOUBLE == 16 && defined(__x86_64__)
 typedef long double uae_f128;
 typedef uae_f128 fpu_register;
-#define USE_LONG_DOUBLE 1
-#elif 0
-/* Disable for now and probably for good as (i) the emulator
-   implementation is not correct, (ii) I don't know of any CPU which
-   handles this kind of format *natively* with conformance to IEEE.  */
-typedef long double uae_f128;
-typedef uae_f128 fpu_register;
-#define USE_QUAD_DOUBLE 1
 #else
-typedef uae_f64 fpu_register;
+#error "The FPU needs the x86-64 long double (x87 80-bit extended format)."
 #endif
 
 /* We need all those floating-point types */

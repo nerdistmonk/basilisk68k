@@ -13,6 +13,11 @@ if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
   message(FATAL_ERROR "Linux is the only supported platform (CMAKE_SYSTEM_NAME is ${CMAKE_SYSTEM_NAME}).")
 endif()
 
+# The FPU needs the x87 80-bit long double of 64-bit x86.
+if(NOT CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$" OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
+  message(FATAL_ERROR "Only x86-64 hosts are supported (CMAKE_SYSTEM_PROCESSOR is ${CMAKE_SYSTEM_PROCESSOR}, pointer size ${CMAKE_SIZEOF_VOID_P} bytes).")
+endif()
+
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/config.h")
   message(FATAL_ERROR "${CMAKE_CURRENT_SOURCE_DIR}/config.h is left over from an autotools build and would shadow the CMake config.h. Delete it and configure again.")
 endif()
@@ -187,12 +192,6 @@ check_cxx_compiler_flag(-fno-merge-constants BII_HAVE_NO_MERGE_CONSTANTS)
 check_cxx_compiler_flag(-fno-gcse-sm BII_HAVE_NO_GCSE_SM)
 check_c_compiler_flag(-fno-strict-aliasing BII_HAVE_NO_STRICT_ALIASING)
 
-if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
-  set(HAVE_X86_64 ON)
-else()
-  set(HAVE_X86_64 OFF)
-endif()
-
 # Run probes (AC_RUN_IFELSE). cmake/tests holds the programs; the CrossPlatform sources are included from there.
 set(HAVE_MMAP_VM OFF)
 if(HAVE_MMAP AND HAVE_MUNMAP AND HAVE_MPROTECT)
@@ -288,9 +287,9 @@ if(ADDRESSING_MODE STREQUAL "")
   set(ADDRESSING_MODE "memory banks")
 endif()
 
-# JIT compiler: x86-64 with GCC and GAS, banked memory is not supported.
+# JIT compiler: needs GAS; banked memory is not supported.
 set(CAN_JIT OFF)
-if(HAVE_X86_64 AND HAVE_GAS)
+if(HAVE_GAS)
   set(CAN_JIT ON)
 endif()
 set(WANT_JIT ${ENABLE_JIT_COMPILER})
@@ -336,10 +335,7 @@ endif()
 if(BII_HAVE_NO_GCSE_SM)
   add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-fno-gcse-sm>)
 endif()
-if(HAVE_X86_64)
-  add_compile_definitions(UNALIGNED_PROFITABLE)
-endif()
-if(HAVE_X86_64 AND HAVE_GAS)
+if(HAVE_GAS)
   add_compile_definitions(X86_64_ASSEMBLY OPTIMIZED_FLAGS)
 endif()
 if(ADDRESSING_MODE STREQUAL "direct")

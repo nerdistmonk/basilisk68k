@@ -35,9 +35,6 @@
  * a 32-bit address space because (i) B2/JIT code is not 64-bit clean and
  * (ii) it's faster to resolve branches that way.
  */
-#if !defined(__x86_64__)
-#error "Only X86-64 targets are supported with the JIT Compiler"
-#endif
 
 #define USE_MATCH 0
 
@@ -1621,11 +1618,7 @@ static void bt_l_ri_noclobber(R4 r, IMM i)
 static  void f_tomem(int r)
 {
     if (live.fate[r].status==DIRTY) {
-#if USE_LONG_DOUBLE
 	raw_fmov_ext_mr((uintptr)live.fate[r].mem,live.fate[r].realreg); 
-#else
-	raw_fmov_mr((uintptr)live.fate[r].mem,live.fate[r].realreg); 
-#endif
 	live.fate[r].status=CLEAN;
     }
 }
@@ -1633,11 +1626,7 @@ static  void f_tomem(int r)
 static  void f_tomem_drop(int r)
 {
     if (live.fate[r].status==DIRTY) {
-#if USE_LONG_DOUBLE
 	raw_fmov_ext_mr_drop((uintptr)live.fate[r].mem,live.fate[r].realreg); 
-#else
-	raw_fmov_mr_drop((uintptr)live.fate[r].mem,live.fate[r].realreg); 
-#endif
 	live.fate[r].status=INMEM;
     }
 }
@@ -1743,11 +1732,7 @@ static  int f_alloc_reg(int r, int willclobber)
 
     if (!willclobber) {
 	if (live.fate[r].status!=UNDEF) {
-#if USE_LONG_DOUBLE
 	    raw_fmov_ext_rm(bestreg,(uintptr)live.fate[r].mem);
-#else
-	    raw_fmov_rm(bestreg,(uintptr)live.fate[r].mem);
-#endif
 	}
 	live.fate[r].status=CLEAN;
     }
@@ -2734,7 +2719,6 @@ MIDFUNC(2,mul_32_32,(RW4 d, R4 s))
 }
 MENDFUNC(2,mul_32_32,(RW4 d, R4 s))
 
-#if SIZEOF_VOID_P == 8
 MIDFUNC(2,sign_extend_32_rr,(W4 d, R2 s))
 {
     int isrmw;
@@ -2764,7 +2748,6 @@ MIDFUNC(2,sign_extend_32_rr,(W4 d, R2 s))
     }
 }
 MENDFUNC(2,sign_extend_32_rr,(W4 d, R2 s))
-#endif
 
 MIDFUNC(2,sign_extend_16_rr,(W4 d, R2 s))
 {
