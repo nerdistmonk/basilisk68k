@@ -27,7 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
-- PENDING: the Quadra 650 menu entry reads "(System 7.5+)" and the start-up line reads "by R.Shaklfrd-Claude".
+- `e7454cb1`: the Quadra 650 menu entry reads "(System 7.5+)" and the start-up line reads "by R.Shaklfrd-Claude".
 - `42ea3ff9`: an odd JMP, JSR, RTS, RTD, RTR, RTE, BSR, Bcc or DBcc target raises an address error with a format B (68020/030) or format 2 (68040) frame, as in fs-uae; the JIT hands odd targets to the interpreter instead of crashing the host. `cputest3` has 70 checks.
 - `be351028`: T0 traces change-of-flow instructions as in fs-uae (no more opcode guessing); the JIT interprets while T0 or T1 is set.
 - `b650fdc8`: a T1 trace stays pending across exceptions 5-7 and 32-47 before the 68040, as in fs-uae.
@@ -864,7 +864,7 @@ A second comparison of our CPU core with fs-uae (`nerdistmonk/fs-uae`), covering
 - **New tests:** `cputest3` checks JSR, RTS, RTD, RTR, RTE, BSR, BNE taken, BEQ not taken, DBF and JMP (d8,A0,D0) to odd targets, each run 20 times so the JIT compiles it: frame format, stacked PC, A7 change, fault address, and the stacked SR for RTR and RTE. A temporary trace confirmed the compiled path for JSR, RTS, RTD and JMP on both machines.
 - **Verified:** `cputest3` 0 bad (64 checks on the IIci, 67 on the Quadra 650) with the JIT off and on. `cputest`, `cputest2`, `fputest2` and `fputest3` 0 bad on both machines with the JIT off and on; the Quadra 650 JIT counts for `fputest4`-`6` are unchanged (30, 27, 3). The user booted System 7.1 (IIci) and 7.5.3, 7.6.1 and 8.1 (Quadra 650) with QuickTime playback on the build before this change. 0 warnings in the release and the three warning builds.
 
-### Quadra 650 label and start-up credit line (PENDING)
+### Quadra 650 label and start-up credit line (`e7454cb1`)
 
 - **Change** (user request, 2026-12-04): the model menu (`src/Unix/prefs_editor_imgui.cpp`) and `STR_MODELID_14_LAB` (`src/user_strings.cpp`) read "Quadra 650 (System 7.5+)" instead of "(System 7.1+)". `STR_ABOUT_TEXT2`, printed only by the start-up line in `main_unix.cpp`, reads "by R.Shaklfrd-Claude" instead of "by Christian Bauer et al.". The About dialog's "© 1997-2008 Christian Bauer et al." copyright notice is unchanged.
 - **Verified:** the release build prints "Basilisk68k V2.0 by R.Shaklfrd-Claude"; the release binary and `basilisk68kGUI` contain the new label. 0 warnings in the release and the three warning builds.
