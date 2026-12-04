@@ -952,6 +952,12 @@ A second comparison of our CPU core with fs-uae (`nerdistmonk/fs-uae`), covering
 - **Fix:** deleted `src/Unix/semaphore.h` and `src/Unix/posix_sem.cpp`, and the `BII_SEM_SOURCES` fallback in `src/Unix/CMakeLists.txt`. The `HAVE_SEM_INIT` and `posix4` checks are unchanged (see the Open items in `plan.md`).
 - **Verified:** both files now include `/usr/include/semaphore.h` (`-H`). The release build and the three warning builds give 0 warnings. IIci with `ether slirp`, under gdb with `dprintf` on glibc's semaphore calls: `sem_init` runs on `int_ack` (the Ethernet thread's semaphore) and succeeds, the Mac boots to the Finder and shuts down from the menu, and the process exits normally. `cputest` gives `bad 0`. Ethernet traffic (the `int_ack` post and wait) and the serial port's semaphores were not exercised: the serial ones are created only when a Mac program opens a port.
 
+### Unbuilt source files removed
+
+- **Deleted:** `src/dummy/` (`clip_dummy.cpp`, `prefs_dummy.cpp`, `scsi_dummy.cpp`, `user_strings_dummy.cpp`, `xpram_dummy.cpp`), `src/SDL/xpram_sdl.cpp`, `src/SDL/prefs_sdl.cpp`, `src/pict.c`, `src/include/pict.h` and `src/uae_cpu/cpuopti.c`, about 1,150 lines. They were leftovers from BasiliskII's other platforms. Every function in the dummy files is also in a built file (`clip_sdl3.cpp`, `prefs_unix.cpp`, `scsi_linux.cpp`, `xpram_unix.cpp`, `user_strings_unix.cpp`). `clip_dummy.cpp` was the last one built, until `0b59b0be`. The comments in `gencpu.c`, `gencomp.c` and `codegen_x86.cpp` that name `cpuopti` are unchanged.
+- **Verified before deleting:** `compile_commands.json` from six configurations (Release, Debug, JIT off, standalone GUI with VOSF and BIN/CUE, banks addressing with the standalone GUI, direct addressing) lists none of them, and no file, script or CMake list names or includes them.
+- **Verified after deleting:** the release build, the three warning builds and a banks build give 0 warnings, and the release binary is byte-identical to the one built before the deletion (`cmp`).
+
 ## Verification log (completed work)
 
 "Runtime" means run under Xvfb as `macemutest`. "Build" means compile-only.
