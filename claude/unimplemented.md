@@ -5,9 +5,9 @@
 - **Sony and Disk driver codes.** These driver calls are not handled, so they print a warning and return an error to the guest:
   - `SonyStatus(43)` and `SonyControl(100)` come from emulops `0x710f` and `0x710e` (`SONY_STATUS` and `SONY_CONTROL`). The calls come from the ROM Sony driver near `0x0406c3fc`.
   - `DiskControl(100)` is not seen in the traced run, but comes from the same unknown-code path.
-  - Source: `src/core/sony.cpp:486` and `:552`, `src/core/disk.cpp:434`.
+  - Source: `src/core/sony.cpp:484` and `:550`, `src/core/disk.cpp:432`.
   - The meaning of codes 43 and 100 is unknown.
-  - No problems were seen in daily use. The warnings were left as-is by user choice, not silenced.
+  - No problems were seen in daily use. They are reported in debug builds only (user's choice, 2026-12-04); any other unknown code still prints a warning. The guest still gets `statusErr` (-18) or `controlErr` (-17).
 
 - **Accessor speed impact.** The memcpy-based accessors in `sysdeps.h` (commit `9f4f4f88`) were added to fix misaligned-access UBSan findings. Their effect on the default build's speed was never measured.
 

@@ -288,7 +288,7 @@ int16 SonyOpen([[maybe_unused]] uint32 pb, uint32 dce)
 			if (r.a[0] == 0)
 				continue;
 			info->status = r.a[0];
-			D(bug(" DrvSts at %08lx\n", info->status));
+			D(bug(" DrvSts at %08x\n", info->status));
 
 			// Set up drive status
 			WriteMacInt16(info->status + dsQType, sony);
@@ -481,7 +481,12 @@ int16 SonyControl(uint32 pb, uint32 dce)
 			break;
 
 		default:
-			printf("WARNING: Unknown SonyControl(%d)\n", code);
+			// Code 100 is seen in normal use and is harmless (claude/unimplemented.md), so it is reported in debug builds only
+			if (code == 100) {
+				D(bug("Unknown SonyControl(%d)\n", code));
+			} else {
+				printf("WARNING: Unknown SonyControl(%d)\n", code);
+			}
 			err = controlErr;
 			break;
 	}
@@ -547,7 +552,12 @@ int16 SonyStatus(uint32 pb, [[maybe_unused]] uint32 dce)
 			break;
 
 		default:
-			printf("WARNING: Unknown SonyStatus(%d)\n", code);
+			// Code 43 (driver gestalt) is seen in normal use and is harmless (claude/unimplemented.md), so it is reported in debug builds only
+			if (code == 43) {
+				D(bug("Unknown SonyStatus(%d)\n", code));
+			} else {
+				printf("WARNING: Unknown SonyStatus(%d)\n", code);
+			}
 			err = statusErr;
 			break;
 	}

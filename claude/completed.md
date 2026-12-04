@@ -1082,6 +1082,13 @@ The final release binary is byte-identical to the one built from `4804f787` and 
 - **Fix:** `src/Unix/CMakeLists.txt` now runs the generators in two custom targets, `bii_gen_cpudefs` and `bii_gen_cpu`. `gencpu`, `gencomp`, every CPU object library and `basilisk68k` depend on them, as the CMake documentation advises for outputs used by several targets.
 - **Verified:** fresh `-j32` builds with the JIT on and off each run every generator once; touching `table68k` regenerates each file once and rebuilds. 0 warnings in all four builds; release, wb-1 and wb-2 byte-identical, wb-3 differing only in the known `assert()` paths.
 
+### Harmless Sony and Disk driver warnings made debug-only
+
+- **Why:** the user's overnight run (System 7.6.1 with Bryce 3D and Infini-D) printed bursts of `Unknown SonyStatus(43)`, `Unknown SonyControl(100)` and `Unknown DiskControl(100)`, the codes listed as harmless in `claude/unimplemented.md`. The user chose to quiet only those three, as was done for `RmvTime` (`7b3e2691`).
+- **Change:** in `src/core/sony.cpp` (`SonyControl`, `SonyStatus`) and `src/core/disk.cpp` (`DiskControl`), those codes go to `D(bug(...))`; any other unknown code still prints `WARNING:`. The return values are unchanged. The `if` bodies are braced because `D(x)` already ends in a semicolon.
+- **Verified:** 0 warnings in all four builds, and the two files also compile with `DEBUG 1`. Runtime on the IIci (System 7.6.1, floppy image attached) with a test app that sends `Status` 43 and 44 and `Control` 100 and 99 to the floppy driver (-5), and `Control` 100 and 99 to the disk driver (-63): the old build printed all six warnings; the new build printed only the 44 and 99 ones. Both returned the same `ioResult` values (-18 for the status calls, -17 for the control calls). Both guests shut down cleanly with Special > Shut Down. A plain boot, even with a floppy and a second disk, sends none of these codes here.
+- **Debug-build warnings fixed (user's choice):** `DEBUG 1` in these two files showed three older `-Wformat` warnings in debug-only prints. `DrvSts at` (`sony.cpp`, `disk.cpp`) now uses `%08x` for the `uint32` address. `HFS partition found at` (`disk.cpp`) now uses `%lld` with a `long long` cast for the `loff_t` offset and `%u` for the block count. Verified: both files compile with `DEBUG 1` and 0 warnings. A debug boot with a floppy and a partitioned 8 MB disk (partition at block 64) printed three `DrvSts` addresses and `HFS partition found at 32768, 16384 blocks`. Both volumes mounted, and the guest shut down cleanly. All four normal builds give 0 warnings.
+
 ## Verification log (completed work)
 
 "Runtime" means run under Xvfb as `macemutest`. "Build" means compile-only.

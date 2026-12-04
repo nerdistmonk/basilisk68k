@@ -135,7 +135,7 @@ static void find_hfs_partition(disk_drive_info &info)
 		if (strcmp((char *)(map + 48), "Apple_HFS") == 0) {
 			info.start_byte = (loff_t)((map[8] << 24) | (map[9] << 16) | (map[10] << 8) | map[11]) << 9;
 			info.num_blocks = (map[12] << 24) | (map[13] << 16) | (map[14] << 8) | map[15];
-			D(bug(" HFS partition found at %d, %d blocks\n", info.start_byte, info.num_blocks));
+			D(bug(" HFS partition found at %lld, %u blocks\n", (long long)info.start_byte, info.num_blocks));
 			break;
 		}
 	}
@@ -268,7 +268,7 @@ int16 DiskOpen([[maybe_unused]] uint32 pb, uint32 dce)
 			if (r.a[0] == 0)
 				continue;
 			info->status = r.a[0];
-			D(bug(" DrvSts at %08lx\n", info->status));
+			D(bug(" DrvSts at %08x\n", info->status));
 
 			// Set up drive status
 			WriteMacInt16(info->status + dsQType, hard20);
@@ -429,7 +429,12 @@ int16 DiskControl(uint32 pb, uint32 dce)
 				return offLinErr;
 
 		default:
-			printf("WARNING: Unknown DiskControl(%d)\n", code);
+			// Code 100 is seen in normal use and is harmless (claude/unimplemented.md), so it is reported in debug builds only
+			if (code == 100) {
+				D(bug("Unknown DiskControl(%d)\n", code));
+			} else {
+				printf("WARNING: Unknown DiskControl(%d)\n", code);
+			}
 			return controlErr;
 	}
 }
