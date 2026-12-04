@@ -156,10 +156,6 @@ if(EXISTS "/dev/ptc")
   set(HAVE_DEV_PTS_AND_PTC ON)
 endif()
 
-if(NOT HAVE_SEM_INIT)
-  set(BII_SEM_SOURCES posix_sem.cpp)
-endif()
-
 # Sizes and types (AC_CHECK_SIZEOF, AC_CHECK_TYPES).
 check_type_size(short SIZEOF_SHORT)
 check_type_size(int SIZEOF_INT)
@@ -432,8 +428,7 @@ set(BII_MAIN_SOURCES
   ../imgui/backends/imgui_impl_sdl3.cpp ../imgui/backends/imgui_impl_sdlrenderer3.cpp
   main_unix.cpp prefs_unix.cpp ../SDL/clip_sdl3.cpp
   ${BII_UAE_SOURCES}
-  ${BII_GEN_CPUDEFS} ${BII_GEN_CPUSTBL}
-  ${BII_SEM_SOURCES})
+  ${BII_GEN_CPUDEFS} ${BII_GEN_CPUSTBL})
 if(CAN_SLIRP)
   list(APPEND BII_MAIN_SOURCES slirp_glue.cpp)
 endif()

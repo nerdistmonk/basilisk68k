@@ -946,6 +946,12 @@ A second comparison of our CPU core with fs-uae (`nerdistmonk/fs-uae`), covering
   - `noclipconversion` maps characters 0x80-0xff as Latin-1 instead of Mac Roman, which matches the old X11 behaviour.
 - **Verified:** `cliptest` 0 bad and the Linux clipboard check 0 bad on the IIci (JIT off) and the Quadra 650 (JIT on), each on Xvfb and headless sway. The release build and the three warning builds give 0 warnings. All guests shut down from the menu. Copy and paste by hand in real applications was not tested.
 
+### Old semaphore fallback removed
+
+- **Problem, confirmed with the real compile commands (`-H`):** `src/Unix/semaphore.h`, BasiliskII's fallback for systems without POSIX semaphores, sat on the include path ahead of glibc's, so `ether_unix.cpp` and `serial_unix.cpp` compiled against its 48-byte `sem_t` (a mutex and two counters) while calling glibc's `sem_init`, `sem_wait` and `sem_post`, which use a 32-byte `sem_t`. Its own code, `posix_sem.cpp`, was only built when `sem_init` was missing, which glibc never is. It worked only because 48 > 32 and nothing read the fields. No failure was seen; this was a latent fault. `timer_unix.cpp` was not affected (it idles on a condition variable).
+- **Fix:** deleted `src/Unix/semaphore.h` and `src/Unix/posix_sem.cpp`, and the `BII_SEM_SOURCES` fallback in `src/Unix/CMakeLists.txt`. The `HAVE_SEM_INIT` and `posix4` checks are unchanged (see the Open items in `plan.md`).
+- **Verified:** both files now include `/usr/include/semaphore.h` (`-H`). The release build and the three warning builds give 0 warnings. IIci with `ether slirp`, under gdb with `dprintf` on glibc's semaphore calls: `sem_init` runs on `int_ack` (the Ethernet thread's semaphore) and succeeds, the Mac boots to the Finder and shuts down from the menu, and the process exits normally. `cputest` gives `bad 0`. Ethernet traffic (the `int_ack` post and wait) and the serial port's semaphores were not exercised: the serial ones are created only when a Mac program opens a port.
+
 ## Verification log (completed work)
 
 "Runtime" means run under Xvfb as `macemutest`. "Build" means compile-only.

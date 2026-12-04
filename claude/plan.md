@@ -26,35 +26,33 @@ None.
 
 ## Open items
 
-Potential removals found by the code survey (2026-12-04). Nothing is changed yet. Ask the user before each one. Each code change must give 0 warnings in the release build and the three warning builds, boot the IIci to the Finder and shut it down cleanly, and keep `cputest` at `bad 0`.
+Potential removals found by the code survey (2026-12-04). Ask the user before each one. Each code change must give 0 warnings in the release build and the three warning builds, boot the IIci to the Finder and shut it down cleanly, and keep `cputest` at `bad 0`. The survey's semaphore item is done (see `completed.md`, "Old semaphore fallback removed").
 
-1. **Source files that are never built.** No CMake list or build script names them; a fresh configure with `ENABLE_STANDALONE_GUI=ON` compiles 146 files and none of these. Every function in `src/dummy/` is also defined by a built file (`clip_sdl3.cpp`, `prefs_unix.cpp`, `scsi_linux.cpp`, `xpram_unix.cpp`, `user_strings_unix.cpp`), so building them would give duplicate symbols. No sound fallback is involved: `audio_sdl3.cpp` handles a missing sound device or `nosound` at run time.
+1. **Source files that are never built.** No CMake list or build script names them; a fresh configure with `ENABLE_STANDALONE_GUI=ON` compiles 146 files and none of these. Every function in `src/dummy/` is also defined by a built file (`clip_sdl3.cpp`, `prefs_unix.cpp`, `scsi_linux.cpp`, `xpram_unix.cpp`, `user_strings_unix.cpp`), so building them would give duplicate symbols. `clip_dummy.cpp` was the last one built, until `0b59b0be` replaced it. No sound fallback is involved: `audio_sdl3.cpp` handles a missing sound device or `nosound` at run time.
    - `src/dummy/` (5 files, about 375 lines).
    - `src/SDL/xpram_sdl.cpp` (80 lines) and `src/SDL/prefs_sdl.cpp` (108 lines).
    - `src/pict.c` (268 lines) and `src/include/pict.h`.
    - `src/uae_cpu/cpuopti.c` (312 lines, an old assembler optimiser). Keep `noflags.h`; the generated CPU code uses it.
-2. **`src/Unix/semaphore.h` hides glibc's `<semaphore.h>`.** `Unix` is on the include path, so `ether_unix.cpp`, `serial_unix.cpp` and `timer_unix.cpp` get this header's 48-byte `sem_t`, while they link against glibc's `sem_init`/`sem_wait`, which use a 32-byte `sem_t`. It works only because 48 > 32. Verified by compiling a test both ways. Fix: delete `semaphore.h` and `posix_sem.cpp` (the fallback is only built when `sem_init` is missing, which glibc never is).
-3. **Autotools-era checks in `src/Unix/CMakeLists.txt` that cannot matter on Linux x86-64.**
-   - `posix4` library for `sem_init` (Solaris, lines 139-145).
-   - `/dev/ptc` (AIX, line 155).
-   - The `posix_sem.cpp` fallback (line 160, see item 2).
-   - `loff_t`, `caddr_t` and `socklen_t` checks (lines 174-185).
-   - `test_big_endian` (line 188) and the big-endian float format check (lines 302-307).
-   - `HAVE_GCC30` (line 207, used at 338, 384, 387).
-   - `SIGNAL_NEED_REINSTALL` (line 259).
-   - `strlcpy.c` (line 427). glibc has `strlcpy` from 2.38; keep it unless the user's glibc is known to be 2.38 or newer.
-   - The ADDRESSING `fastest` fallback order (lines 309-330).
-   - Most of the `HAVE_*` header and function checks (lines 104-135) test things glibc always has. Harmless; tidy only if touching the file anyway.
-4. **Dead `#if` branches in built files.**
+2. **Autotools-era checks in `src/Unix/CMakeLists.txt` that cannot matter on Linux x86-64.**
+   - `posix4` library for `sem_init` (Solaris, lines 139-146).
+   - `/dev/ptc` (AIX, lines 155-157).
+   - `loff_t`, `caddr_t` and `socklen_t` checks (lines 170-182).
+   - `test_big_endian` (line 184) and the big-endian float format check (lines 298-304).
+   - `HAVE_GCC30` (line 203, used at 334, 380, 383).
+   - `SIGNAL_NEED_REINSTALL` (line 255).
+   - `strlcpy.c` (line 423). glibc has `strlcpy` from 2.38; keep it unless the user's glibc is known to be 2.38 or newer.
+   - The ADDRESSING `fastest` fallback order (lines 306-325).
+   - Most of the `HAVE_*` header and function checks (lines 104-135) test things glibc always has. Harmless; tidy only if touching the file anyway. `HAVE_SEM_INIT` is still tested by `timer_unix.cpp`'s unused semaphore idle branch (it uses the condition variable branch, since `HAVE_PTHREAD_COND_INIT` is set).
+3. **Dead `#if` branches in built files.**
    - Big-endian host: `mathlib.h` (WORDS_BIGENDIAN about 51 lines, HOST_FLOAT_WORDS_BIG_ENDIAN about 44), `fpu_ieee.cpp` (10), `video_blit.cpp` (103), `sysdeps.h` (about 20).
    - 128-bit quad and plain-double FPU types: `mathlib.h` USE_QUAD_DOUBLE (about 181), `fpu_ieee.cpp` (44), and the 12-byte, `#elif 0` quad and plain-double branches in `fpu/types.h`.
    - Never-defined switches: `USE_CPU_EMUL_SERVICES` (`main_unix.cpp`, 61 lines), `VIDEO_CHROMAKEY` (`video_sdl3.cpp`, 36), `HAVE_VM_WRITE_WATCH` (`vm_alloc.cpp`, `video_vosf.h`), `CDROM_LOCKDOOR`, `USE_VHANGUP`, `TEST_VOSF_PERFORMANCE`, and `NO_STD_NAMESPACE` (`ether_unix.cpp`, `disk.cpp`, `ether.cpp`, `sigsegv.cpp`, `audio.h`, `video.h`, `cdrom.cpp`, `sony.cpp`).
    - 29 `__linux__` checks in built files (`prefs_unix.cpp`, `rpc_unix.cpp`, `xpram_unix.cpp`, `serial_unix.cpp`, `sys_unix.cpp`, `sigsegv.cpp`) that are always true.
-5. **Prefs mismatches.**
+4. **Prefs mismatches.**
    - In `prefs_items.cpp` but never read: `gammaramp`, `name_encoding`, `xpram` (only the unbuilt `xpram_sdl.cpp` reads it).
    - Read but not in any prefs table, so they cannot be saved and a hand-added line gives "Unknown preferences keyword": `sdl_vsync` and `hardcursor` (`video_sdl3.cpp` lines 592, 867, 1738). Both are always false. Decide whether to remove the reads or add the prefs.
    - `windowmodes`/`screenmodes` in `prefs_editor_imgui.cpp` are a deliberate migration of old prefs files. Keep.
-6. **VOSF.** The user does not build with `ENABLE_VOSF=ON` (2026-12-04). Removal: `src/CrossPlatform/video_vosf.h` (584 lines), the `ENABLE_VOSF` option (`CMakeLists.txt` lines 29, 331-333, 403-406), 18 `ENABLE_VOSF` conditionals in `src/SDL/video_sdl3.cpp`, one in `src/CrossPlatform/video_blit.cpp`, and the readme mention. `CAN_VOSF` (lines 281-283, 318) really means "SIGSEGV recovery works" and gates direct addressing: keep it, renamed.
+5. **VOSF.** The user does not build with `ENABLE_VOSF=ON` (2026-12-04). Removal: `src/CrossPlatform/video_vosf.h` (584 lines), the `ENABLE_VOSF` option (`CMakeLists.txt` lines 29, 327-330, 399-402), 18 `ENABLE_VOSF` conditionals in `src/SDL/video_sdl3.cpp`, one in `src/CrossPlatform/video_blit.cpp`, and the readme mention. `CAN_VOSF` (lines 277-280, 314) really means "SIGSEGV recovery works" and gates direct addressing: keep it, renamed.
 
 Debug aids that are off but deliberate (FLIGHT_RECORDER, COUNT_INSTRS, PROFILE_COMPILE_TIME, PROFILE_UNTRANSLATED_INSNS, the MONITOR packet dumps in ether/serial) are not removal candidates unless the user asks.
 
