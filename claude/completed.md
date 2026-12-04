@@ -27,6 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
+- PENDING: a T1 trace stays pending across exceptions 5-7 and 32-47 before the 68040, as in fs-uae.
 - `909d3874`: exceptions keep the M bit; only an interrupt taken on the master stack clears it, as in fs-uae. Fixes the corrupted interrupt stack pointer after RTE.
 - `471211ae`: MOVEM to -(An) with An in the list stores An minus the operand size on the 68020 and later (interpreter and JIT), as in fs-uae; `cputest3` has 23 checks.
 - `9dcb3f8f`: BCHG/BCLR/BSET to a PC-relative operand and static BTST to an immediate are illegal, and BKPT, CALLM and RTM stack the instruction's address, as in fs-uae; `cputest3` added (22 checks).
@@ -829,6 +830,12 @@ A second comparison of our CPU core with fs-uae (`nerdistmonk/fs-uae`), covering
 - **Bug** (third CPU comparison, confirmed by `cputest3` slots 1 and 4): `Exception()` in `src/uae_cpu/newcpu.cpp` ended with `regs.t1 = regs.t0 = regs.m = 0`, so every exception cleared M while A7 still held the master stack pointer. The handler saw M clear, and the RTE back to M set made `MakeFromSR` save A7, the master stack pointer, as the interrupt stack pointer. fs-uae (`Exception_normal`) clears M only for an interrupt taken with M set, after it builds the frame on the master stack and before it switches to the interrupt stack for the throwaway frame. The 68020, 68030 and 68040 manuals describe the same.
 - **Fix:** the end of `Exception()` clears only T1 and T0; the interrupt-with-M path clears M itself.
 - **Verified:** the four master stack checks pass on the IIci and the Quadra 650 (JIT off), and on the Quadra 650 with the JIT on (copy without the odd JMP). `cputest3` is now at 5 bad (IIci) and 4 (Quadra 650, both modes), all from the three open items. `cputest` and `cputest2` still pass on the IIci (JIT off) and the Quadra 650 (JIT on). 0 warnings in the release and the three warning builds. The interrupt-with-M path is not exercised by a test; its end state is the same as before (M clear, A7 on the interrupt stack).
+
+### Trace kept pending across TRAP before the 68040 (PENDING)
+
+- **Bug** (third CPU comparison, confirmed by `cputest3` slot 7 on the IIci): `Exception()` in `src/uae_cpu/newcpu.cpp` always cleared `SPCFLAG_DOTRACE`, so with T1 set the trace pending from the TRAP itself was lost on the 68030, and the first trace came after the handler's first instruction. fs-uae (`exception_check_trace`) keeps the trace pending for exceptions 5, 6, 7 and 32-47 (divide by zero, CHK/CHK2, TRAPV/TRAPcc, TRAP #n) when T1 was set, below the 68040. The trace exception is then taken before the handler's first instruction, with the handler's address stacked.
+- **Fix:** after clearing the trace flags, `Exception()` sets `SPCFLAG_DOTRACE` again in that case (`CPUType < 4`).
+- **Verified:** slot 7 passes on the IIci with the JIT off and on (JIT on: copy without the odd JMP). The Quadra 650 is unchanged (the 68040 clears the trace) and still passes. `cputest3` is now at 4 bad on both, from the two open items. `cputest` and `cputest2` still pass on the IIci (JIT off) and the Quadra 650 (JIT on). 0 warnings in the release and the three warning builds.
 
 ## Verification log (completed work)
 

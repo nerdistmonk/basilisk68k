@@ -660,8 +660,12 @@ kludge_me_do:
 	SPCFLAGS_SET( SPCFLAG_JIT_END_COMPILE );
 	fill_prefetch_0 ();
 	/* M is only cleared above, for an interrupt taken on the master stack (as in fs-uae). */
-	regs.t1 = regs.t0 = 0;
 	SPCFLAGS_CLEAR( SPCFLAG_TRACE | SPCFLAG_DOTRACE );
+	/* Before the 68040, a T1 trace stays pending across divide by zero,
+	 * CHK, TRAPV/TRAPcc and TRAP #n (as in fs-uae). */
+	if (regs.t1 && CPUType < 4 && (nr == 5 || nr == 6 || nr == 7 || (nr >= 32 && nr <= 47)))
+		SPCFLAGS_SET( SPCFLAG_DOTRACE );
+	regs.t1 = regs.t0 = 0;
 }
 
 static void Interrupt(int nr)
