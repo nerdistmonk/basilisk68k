@@ -54,8 +54,6 @@ RCSID("$OpenBSD: sshpty.c,v 1.4 2001/12/19 07:18:56 deraadt Exp $");
 # define _PATH_TTY "/dev/tty"
 #endif
 
-#include "strlcpy.h"
-
 #define debug(x) ;
 
 #endif /* not in basilisk68k */
@@ -107,7 +105,7 @@ pty_allocate(int *ptyfd, int *ttyfd, char *namebuf, int namebuflen)
 	if (!name)
 		fatal("openpty returns device for which ttyname fails.");
 
-	strlcpy(namebuf, name, namebuflen);	/* possible truncation */
+	snprintf(namebuf, namebuflen, "%s", name);	/* possible truncation */
 	return 1;
 }
 

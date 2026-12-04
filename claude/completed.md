@@ -958,6 +958,11 @@ A second comparison of our CPU core with fs-uae (`nerdistmonk/fs-uae`), covering
 - **Verified before deleting:** `compile_commands.json` from six configurations (Release, Debug, JIT off, standalone GUI with VOSF and BIN/CUE, banks addressing with the standalone GUI, direct addressing) lists none of them, and no file, script or CMake list names or includes them.
 - **Verified after deleting:** the release build, the three warning builds and a banks build give 0 warnings, and the release binary is byte-identical to the one built before the deletion (`cmp`).
 
+### `strlcpy` fallback removed
+
+- **Change:** the one `strlcpy` call in the project (`src/Unix/sshpty.c`, copying the serial pty's device name in `pty_allocate`) is now `snprintf(namebuf, namebuflen, "%s", name)`, which every glibc has. Deleted `src/Unix/strlcpy.c` and `strlcpy.h`, the `strlcpy` function check in `src/Unix/CMakeLists.txt` and `HAVE_STRLCPY` in `config.h.cmake`. Deleting the fallback alone would have broken the build on glibc older than 2.38 (Debian 12, Ubuntu 22.04). The user's glibc is 2.44 (2026-12-04). libslirp's own `g_strlcpy` is separate and unchanged.
+- **Verified:** the release build and the three warning builds give 0 warnings. A test program linked with the real `sshpty.c` (ASan and UBSan, 0 errors) calls `pty_allocate` with a 128-byte buffer, which gives the full name and matches `ttyname`, and with a 6-byte buffer, which gives `/dev/`, the same as `strlcpy`. The emulator's pty serial path (`seriala |command`) was not run: it opens only when a Mac program opens the serial port.
+
 ## Verification log (completed work)
 
 "Runtime" means run under Xvfb as `macemutest`. "Build" means compile-only.

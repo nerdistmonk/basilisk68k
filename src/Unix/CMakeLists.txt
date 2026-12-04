@@ -128,7 +128,7 @@ set(BII_FUNCTIONS
   pthread_cond_init pthread_cancel pthread_testcancel pthread_mutexattr_setprotocol
   pthread_mutexattr_settype pthread_mutexattr_setpshared sem_init strdup strerror cfmakeraw
   clock_gettime clock_nanosleep sigaction signal mmap mprotect munmap poll inet_aton
-  openpty _getpty vhangup strlcpy atanh isnan isinf finite isnormal signbit)
+  openpty _getpty vhangup atanh isnan isinf finite isnormal signbit)
 foreach(fn IN LISTS BII_FUNCTIONS)
   bii_have_macro("${fn}" have_var)
   check_function_exists("${fn}" ${have_var})
@@ -420,7 +420,7 @@ set(BII_MAIN_SOURCES
   ../rsrc_patches.cpp ../emul_op.cpp ../macos_util.cpp ../xpram.cpp xpram_unix.cpp ../timer.cpp ../cpu_speed.cpp
   timer_unix.cpp ../adb.cpp ../serial.cpp ../ether.cpp ../sony.cpp ../disk.cpp ../cdrom.cpp
   ../scsi.cpp ../video.cpp ../audio.cpp ../extfs.cpp disk_sparsebundle.cpp tinyxml2.cpp
-  ../user_strings.cpp user_strings_unix.cpp sshpty.c strlcpy.c rpc_unix.cpp gdb_stub.cpp
+  ../user_strings.cpp user_strings_unix.cpp sshpty.c rpc_unix.cpp gdb_stub.cpp
   ../CrossPlatform/vm_alloc.cpp ../CrossPlatform/sigsegv.cpp ../CrossPlatform/video_blit.cpp
   ../SDL/video_sdl3.cpp extfs_unix.cpp serial_unix.cpp ether_unix.cpp Linux/scsi_linux.cpp
   ../SDL/audio_sdl3.cpp ../SDL/gamepad_sdl3.cpp gamepad_unix.cpp prefs_editor_imgui.cpp imgui_app.cpp

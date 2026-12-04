@@ -102,7 +102,6 @@
 #cmakedefine HAVE_SEM_INIT 1
 #cmakedefine HAVE_STRDUP 1
 #cmakedefine HAVE_STRERROR 1
-#cmakedefine HAVE_STRLCPY 1
 #cmakedefine HAVE_VHANGUP 1
 #cmakedefine HAVE__GETPTY 1
 

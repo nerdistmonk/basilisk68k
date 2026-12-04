@@ -26,7 +26,7 @@ None.
 
 ## Open items
 
-Potential removals found by the code survey (2026-12-04). Ask the user before each one. Each code change must give 0 warnings in the release build and the three warning builds, boot the IIci to the Finder and shut it down cleanly, and keep `cputest` at `bad 0`. Done so far: the semaphore fallback and the unbuilt source files (see `completed.md`, "Old semaphore fallback removed" and "Unbuilt source files removed").
+Potential removals found by the code survey (2026-12-04). Ask the user before each one. Each code change must give 0 warnings in the release build and the three warning builds, boot the IIci to the Finder and shut it down cleanly, and keep `cputest` at `bad 0`. Done so far: the semaphore fallback, the unbuilt source files and the `strlcpy` fallback (see `completed.md`, "Old semaphore fallback removed", "Unbuilt source files removed" and "`strlcpy` fallback removed").
 
 1. **Autotools-era checks in `src/Unix/CMakeLists.txt` that cannot matter on Linux x86-64.**
    - `posix4` library for `sem_init` (Solaris, lines 139-146).
@@ -35,7 +35,6 @@ Potential removals found by the code survey (2026-12-04). Ask the user before ea
    - `test_big_endian` (line 184) and the big-endian float format check (lines 298-304).
    - `HAVE_GCC30` (line 203, used at 334, 380, 383).
    - `SIGNAL_NEED_REINSTALL` (line 255).
-   - `strlcpy.c` (line 423). glibc has `strlcpy` from 2.38; keep it unless the user's glibc is known to be 2.38 or newer.
    - The ADDRESSING `fastest` fallback order (lines 306-325).
    - Most of the `HAVE_*` header and function checks (lines 104-135) test things glibc always has. Harmless; tidy only if touching the file anyway. `HAVE_SEM_INIT` is still tested by `timer_unix.cpp`'s unused semaphore idle branch (it uses the condition variable branch, since `HAVE_PTHREAD_COND_INIT` is set).
 2. **Dead `#if` branches in built files.**
