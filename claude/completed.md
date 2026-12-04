@@ -27,7 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
-- PENDING: BCHG/BCLR/BSET to a PC-relative operand and static BTST to an immediate are illegal, and BKPT, CALLM and RTM stack the instruction's address, as in fs-uae; `cputest3` added (22 checks).
+- `9dcb3f8f`: BCHG/BCLR/BSET to a PC-relative operand and static BTST to an immediate are illegal, and BKPT, CALLM and RTM stack the instruction's address, as in fs-uae; `cputest3` added (22 checks).
 - `2e610882`: JIT block-info pools are mapped below 4 GB, fixing the rare start-up segfault.
 - `03c2a7d6`: an unknown 68040 MMU opcode (e.g. `F520`) stacks the instruction's address in its line F frame, not the address 2 bytes past it.
 - `ab201fb7`: CPU control registers, MMU instructions and RTE frame formats match fs-uae: 68030 PMOVE/PTEST/PFLUSH/PLOAD run on placeholder registers, CACR keeps the 68030 bits, CAAR keeps all bits, the 68040 PTEST fills MMUSR and its MMU instructions are privileged, and RTE accepts only each CPU's own formats; `cputest2` added (16 checks on the 68030, 17 on the 68040).
@@ -807,7 +807,7 @@ A second comparison of our CPU core with fs-uae (`nerdistmonk/fs-uae`), covering
 - **Verified:** with `GLIBC_TUNABLES=glibc.malloc.mmap_threshold=4000`, which puts every pool above 4 GB, the old binary crashed in 3 of 3 JIT boots (Quadra 650, disk) and the new one in 0 of 5. Normal JIT boots: old 1 crash in 8, new 0 in 30. `cputest` (50) passes on the Quadra 650 with the JIT on. 0 warnings in the release and the three warning builds.
 - **Not this bug:** a guest jump to an odd address crashes the JIT. `cache_tags` stores each line as a handler slot plus a blockinfo slot and assumes an even PC, so an odd PC jumps into blockinfo data. Found by the new `cputest3`; it goes away once odd jump targets raise an address error, as on real chips and in fs-uae.
 
-### Illegal bit-op forms; BKPT, CALLM and RTM frame PC (PENDING)
+### Illegal bit-op forms; BKPT, CALLM and RTM frame PC (`9dcb3f8f`)
 
 - **Bugs** (third CPU comparison with fs-uae, confirmed by `cputest3`):
   - `src/uae_cpu/table68k` let BCHG, BCLR and BSET (immediate and register forms) take a PC-relative destination, and static BTST take an immediate operand. They now exclude PC16 and PC8r, and BTST `#n,#imm` excludes Immd. fs-uae's table has the same exclusions. BTST `Dn,(d16,PC)` and BTST `Dn,#imm` stay legal.
