@@ -27,6 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
+- PENDING: host clipboard sharing works again, for text in both directions, on X11 and Wayland through SDL3 (`src/SDL/clip_sdl3.cpp`); `cliptest` and `cliprun.sh` added.
 - `20b9019f`: the version is now 2.2 (`version.h`, `src/Unix/CMakeLists.txt`).
 - `ce47217f`: the FPU oracle tools and `tree2hfs.py` are added to `claude/tools/`.
 - `6435729e`: an exception whose vector holds an odd address raises an address error, as in fs-uae, instead of running at the odd address; an odd bus or address error vector (double fault) prints FATAL and quits; `cputest4` added (18 checks on the 68030, 16 on the 68040).
@@ -932,7 +933,18 @@ A second comparison of our CPU core with fs-uae (`nerdistmonk/fs-uae`), covering
 
 - The version is now 2.2 by the user's request (2026-12-04), for the CPU and FPU work since `v2.0`. `VERSION_MINOR` is 2 and `VERSION_STRING` reads "Basilisk68k V2.2 SDL3" (`src/include/version.h`; the string is not used by the code). `project(basilisk68k VERSION 2.2)` is in `src/Unix/CMakeLists.txt`.
 - The banner, the About dialog and the slot ROM board revision ("V2.2", the same length as before) take the version from `VERSION_MAJOR` and `VERSION_MINOR`.
-- Verified: `./build_release` and the three warning-check builds give 0 warnings; `--help` prints "Basilisk68k V2.2". The About dialog and the guest-side board revision are not checked. Not released yet.
+- Verified: `./build_release` and the three warning-check builds give 0 warnings; `--help` prints "Basilisk68k V2.2". The About dialog and the guest-side board revision are not checked.
+- **Released (2026-12-04).** `v2.2` is tagged at `5f30c44e` and published as the Latest GitHub release.
+
+### Host clipboard sharing restored (PENDING)
+
+- **Bug, confirmed at runtime:** copy and paste between the Mac and Linux did nothing. The X11 `clip_unix.cpp` was deleted with the other X11 code in `9e0d344a`, and CMake built the stub `src/dummy/clip_dummy.cpp`. The Mac-side PutScrap and GetScrap patches (`rom_patches.cpp`, `emul_op.cpp`) were intact. Before the fix, `cliptest` gave GetScrap -102 (noScrapErr) and the Linux clipboard did not change, on Xorg and Wayland.
+- **Fix:** the new `src/SDL/clip_sdl3.cpp` replaces the stub. SDL3 drives the X11 and Wayland clipboards. Text only, by the user's choice (2026-12-04), in both directions:
+  - Mac to Linux: PutScrap 'TEXT' sets the host clipboard. Mac Roman becomes UTF-8 (Apple's ROMAN.TXT table, as Python's `mac_roman`) and CR becomes LF.
+  - Linux to Mac: GetScrap 'TEXT' puts the host text on the Mac clipboard with ZeroScrap and PutScrap, run as a small 68k routine, as in the old X11 code. UTF-8 becomes Mac Roman, characters Mac Roman lacks become '?', LF becomes CR and CR LF one CR.
+  - Change from the old X11 code: the host text is put on the Mac clipboard only when it differs from the last host text seen. A Mac copy, even a picture, is no longer overwritten by older host text at the next paste.
+  - `noclipconversion` maps characters 0x80-0xff as Latin-1 instead of Mac Roman, which matches the old X11 behaviour.
+- **Verified:** `cliptest` 0 bad and the Linux clipboard check 0 bad on the IIci (JIT off) and the Quadra 650 (JIT on), each on Xvfb and headless sway. The release build and the three warning builds give 0 warnings. All guests shut down from the menu. Copy and paste by hand in real applications was not tested.
 
 ## Verification log (completed work)
 

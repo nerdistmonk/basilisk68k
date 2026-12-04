@@ -430,7 +430,7 @@ set(BII_MAIN_SOURCES
   ../SDL/audio_sdl3.cpp ../SDL/gamepad_sdl3.cpp gamepad_unix.cpp prefs_editor_imgui.cpp imgui_app.cpp
   ../imgui/imgui.cpp ../imgui/imgui_draw.cpp ../imgui/imgui_tables.cpp ../imgui/imgui_widgets.cpp
   ../imgui/backends/imgui_impl_sdl3.cpp ../imgui/backends/imgui_impl_sdlrenderer3.cpp
-  main_unix.cpp prefs_unix.cpp ../dummy/clip_dummy.cpp
+  main_unix.cpp prefs_unix.cpp ../SDL/clip_sdl3.cpp
   ${BII_UAE_SOURCES}
   ${BII_GEN_CPUDEFS} ${BII_GEN_CPUSTBL}
   ${BII_SEM_SOURCES})
