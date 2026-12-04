@@ -27,7 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
-- PENDING: host clipboard sharing works again, for text in both directions, on X11 and Wayland through SDL3 (`src/SDL/clip_sdl3.cpp`); `cliptest` and `cliprun.sh` added.
+- `0b59b0be`: host clipboard sharing works again, for text in both directions, on X11 and Wayland through SDL3 (`src/SDL/clip_sdl3.cpp`); `cliptest` and `cliprun.sh` added.
 - `20b9019f`: the version is now 2.2 (`version.h`, `src/Unix/CMakeLists.txt`).
 - `ce47217f`: the FPU oracle tools and `tree2hfs.py` are added to `claude/tools/`.
 - `6435729e`: an exception whose vector holds an odd address raises an address error, as in fs-uae, instead of running at the odd address; an odd bus or address error vector (double fault) prints FATAL and quits; `cputest4` added (18 checks on the 68030, 16 on the 68040).
@@ -936,7 +936,7 @@ A second comparison of our CPU core with fs-uae (`nerdistmonk/fs-uae`), covering
 - Verified: `./build_release` and the three warning-check builds give 0 warnings; `--help` prints "Basilisk68k V2.2". The About dialog and the guest-side board revision are not checked.
 - **Released (2026-12-04).** `v2.2` is tagged at `5f30c44e` and published as the Latest GitHub release.
 
-### Host clipboard sharing restored (PENDING)
+### Host clipboard sharing restored (`0b59b0be`)
 
 - **Bug, confirmed at runtime:** copy and paste between the Mac and Linux did nothing. The X11 `clip_unix.cpp` was deleted with the other X11 code in `9e0d344a`, and CMake built the stub `src/dummy/clip_dummy.cpp`. The Mac-side PutScrap and GetScrap patches (`rom_patches.cpp`, `emul_op.cpp`) were intact. Before the fix, `cliptest` gave GetScrap -102 (noScrapErr) and the Linux clipboard did not change, on Xorg and Wayland.
 - **Fix:** the new `src/SDL/clip_sdl3.cpp` replaces the stub. SDL3 drives the X11 and Wayland clipboards. Text only, by the user's choice (2026-12-04), in both directions:
