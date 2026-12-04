@@ -74,5 +74,14 @@ Contributions by:
 
 Basilisk68k was designed by R.Shaklfrd and developed by Claude Haiku.
 
+Code and fixes ported from other projects:
+ - fs-uae by Frode Solheim, and WinUAE by Toni Wilen, on which it is based:
+   CPU core fixes, and the reference for the FPU fixes
+ - Andreas Grabher, Previous (NeXT emulator): the 68k SoftFloat additions and
+   packed decimal conversion, ported through fs-uae (`src/uae_cpu/fpu/decimal.cpp`)
+ - John R. Hauser, SoftFloat IEC/IEEE Floating-point Arithmetic Package,
+   Release 2a: the extended-precision helpers in `decimal.cpp`, which keeps
+   its notice
+
 SDL controller database (`src/Unix/gamecontrollerdb.txt`), from https://github.com/mdqinc/SDL_GameControllerDB:
 Copyright (C) 1997-2025 Sam Lantinga. Distributed under the zlib license.

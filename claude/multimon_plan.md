@@ -1,6 +1,6 @@
 # Multiple monitor support
 
-Status: planning only. Nothing has been changed in the source tree. This is the "Video: multiple monitor support" item in `plan.md` (Planned work).
+Status: planning only. Nothing has been changed in the source tree. This is the "Multiple monitors" item in `plan.md` (Planned work).
 
 ## Request
 
@@ -20,7 +20,7 @@ The Mac side was written for several monitors. It has never been run with more t
 
 ## What has to change
 
-### SDL video driver (`src/SDL/video_sdl3.cpp`, 2347 lines)
+### SDL video driver (`src/SDL/video_sdl3.cpp`, 2349 lines)
 
 The bulk of the work. The driver assumes one window. It has 48 file-level `static` variables, among them:
 - `the_buffer`, `the_buffer_copy`, `the_buffer_size` (`:91-93`): the Mac frame buffer and its copy.

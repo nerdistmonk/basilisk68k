@@ -573,6 +573,7 @@ The user asked me to take the CPU leftovers (TRAPV, ROXR) and the three known FP
 - **ROXR/ROXL**: no fault. The count is reduced before the shift, so the shift is always 0 to 31; a count of 32 gives the right value and flags, with no UBSan report.
 - **`fp_do_isnan`**: no fault. `BRANCHES_ARE_EXPENSIVE` is always defined (`mathlib.h`), so the active code is the branchless test, which counts the x87 default NaN as NaN. The "both mantissa words" test is in the unused branch. 0/0 and an FMOVEM load of `7fff0000 c0000000 00000000` both set the FPSR NaN bit.
 - **`wrd1 && 0x7fff0000`** in `make_extended_no_normalize` (FMOVEM loads): no visible fault. As written, the shortcut only caught `wrd1 == 0`; every other zero fell through to the bit copy, which gives the right signed zero. A plain `&` would have turned -0 into +0. The test is now `&`, and the shortcut keeps the sign, so results are unchanged.
+- **Later:** the `snprintf` and `strtold` conversions below were replaced by a port of fs-uae's packed decimal code, which also sets INEX1/INEX2 and uses the FPCR rounding mode. See "FPU: SNaN stores, INEX1 and packed decimal" (`9a80759b`).
 - **Packed decimal, FMOVE.P out** (`extract_packed`), now following Motorola's FPSP (`bindec.S`):
   - The k-factor was ignored (always 17 digits). k > 0 now gives k significant digits (17 and OPERR for k > 17); k <= 0 gives -k digits after the point, 1 to 17 digits. The digits come from glibc `snprintf`, which rounds exactly; `floor(log10 x)` for k <= 0 comes from the same with rounding toward zero.
   - Dynamic k-factor (`FMOVE.P FPn,<ea>{Dn}`, size 7) took an F-line trap. It now works, including `(An)+` and `-(An)`.
@@ -694,7 +695,7 @@ The user asked for the 12 `fputest4` checks that still gave a wrong number. Expe
   - `fputest4`: 43 failures with the JIT off (IIci) and 43 with it on (Quadra 650), down from 45. All 12 values are right; checks 34 and 44 now pass. All 43 remaining failures have the right value and wrong status flags only (deferred group: OPERR for the integer cases, INEX2 for the rounding cases). The interpreter and JIT agree except checks 76 and 77, which already differed.
   - `cputest` 50 of 50, the packed decimal app 72 of 72, and `fputest3` 0 failures, on both configurations.
   - 0 warnings with Release (JIT on), JIT off, and VOSF + standalone GUI + BIN/CUE (no build type and Release).
-- **Not changed (same bug class, outside the 12):** the transcendentals, FMOD, FREM, FSCALE, FGETEXP and FGETMAN still ignore FPCR precision and mode; FSGLMUL and FSGLDIV still round to nearest; the JIT's FSMOVE/FDMOVE still act as FMOVE. Hosts other than x86-64 still ignore the FPCR for arithmetic.
+- **Not changed (same bug class, outside the 12):** the transcendentals, FMOD, FREM, FSCALE, FGETEXP and FGETMAN still ignore FPCR precision and mode; FSGLMUL and FSGLDIV still round to nearest; the JIT's FSMOVE/FDMOVE still act as FMOVE. Hosts other than x86-64 still ignore the FPCR for arithmetic. Later: see "FPU rounding precision and mode" (`b5dd867a`), which fixed these apart from the extended-precision transcendentals (`unimplemented.md`, Quirks).
 
 ### FPU status flags (`c33e9687`)
 
@@ -711,7 +712,7 @@ The user approved fixing the 43 `fputest4` failures left after the wrong numbers
   - `fputest4`: 0 failures with the JIT off (IIci). With the JIT on (Quadra 650), 30: checks 0-9, 13, 15, 17, 39-43, 76-78, 82, 83, 85, 88-91, 95 and 96, all ops the JIT compiles, which do not track flags.
   - `cputest` 50 of 50, the packed decimal app 72 of 72, and `fputest3` 0 failures, on both configurations.
   - 0 warnings with Release (JIT on), JIT off, and VOSF + standalone GUI + BIN/CUE (no build type and Release). The non-SSE i386 form of the flag helpers compiles warning-free with `-m32 -mno-sse`.
-- **Not changed:** the JIT's flags (a question for the user); FPU exception traps (`get_fpcr`/`set_fpcr` drop the enable byte); FMOVE.S/.D to memory ignore the FPCR mode; FMOVE.X to memory does not quiet an SNaN and INEX1 (both fixed later, see "FPU: SNaN stores and INEX1"); FSGLMUL/FSGLDIV round to nearest; exact tiny results of the 68040 FSxxx/FDxxx ops do not set UNFL (right since `b5dd867a`); the 68k denormal's extra low bit is lost on the host.
+- **Not changed:** the JIT's flags (a question for the user; left as is, see `unimplemented.md`, Quirks); FPU exception traps (`get_fpcr`/`set_fpcr` drop the enable byte); FMOVE.S/.D to memory ignore the FPCR mode (fixed in `b5dd867a`); FMOVE.X to memory does not quiet an SNaN and INEX1 (both fixed later, see "FPU: SNaN stores, INEX1 and packed decimal"); FSGLMUL/FSGLDIV round to nearest (fixed in `b5dd867a`); exact tiny results of the 68040 FSxxx/FDxxx ops do not set UNFL (right since `b5dd867a`); the 68k denormal's extra low bit is lost on the host.
 
 ### FPU rounding precision and mode (`b5dd867a`)
 
