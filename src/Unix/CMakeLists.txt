@@ -68,7 +68,7 @@ function(bii_run_probe var source)
     "${CMAKE_CURRENT_BINARY_DIR}/probes/${var}"
     "${CMAKE_CURRENT_SOURCE_DIR}/cmake/tests/${source}"
     COMPILE_DEFINITIONS ${defines}
-    CMAKE_FLAGS "-DINCLUDE_DIRECTORIES=${BII_SRC}/CrossPlatform"
+    CMAKE_FLAGS "-DINCLUDE_DIRECTORIES=${BII_SRC}/core"
     COMPILE_OUTPUT_VARIABLE build_log)
   if(NOT BII_BUILT_${var})
     message(FATAL_ERROR "Probe ${var} does not build:\n${build_log}")
@@ -143,7 +143,7 @@ check_cxx_compiler_flag(-fno-merge-constants BII_HAVE_NO_MERGE_CONSTANTS)
 check_cxx_compiler_flag(-fno-gcse-sm BII_HAVE_NO_GCSE_SM)
 check_c_compiler_flag(-fno-strict-aliasing BII_HAVE_NO_STRICT_ALIASING)
 
-# Run probes (AC_RUN_IFELSE). cmake/tests holds the programs; the CrossPlatform sources are included from there.
+# Run probes (AC_RUN_IFELSE). cmake/tests holds the programs; the core sources are included from there.
 # The probes see HAVE_MMAP_VM=1 (from bii_confdefs) while they test mmap and mprotect.
 set(HAVE_MMAP_VM ON)
 bii_confdefs(defs)
@@ -253,8 +253,8 @@ endif()
 include_directories(BEFORE
   "${CMAKE_CURRENT_BINARY_DIR}"
   "${CMAKE_CURRENT_SOURCE_DIR}"
-  "${BII_SRC}/include"
-  "${BII_SRC}/CrossPlatform"
+  "${BII_SRC}/core"
+  "${BII_SRC}/SDL"
   "${BII_SRC}/imgui"
   "${BII_SRC}/imgui/backends"
   "${BII_SRC}/uae_cpu")
@@ -297,14 +297,14 @@ set(BII_GEN_COMPEMU "${CMAKE_CURRENT_BINARY_DIR}/compemu.cpp")
 set(BII_GEN_COMPSTBL "${CMAKE_CURRENT_BINARY_DIR}/compstbl.cpp")
 
 set(BII_MAIN_SOURCES
-  ../main.cpp ../prefs.cpp ../prefs_items.cpp sys_unix.cpp ../rom_patches.cpp ../slot_rom.cpp
-  ../rsrc_patches.cpp ../emul_op.cpp ../macos_util.cpp ../xpram.cpp xpram_unix.cpp ../timer.cpp ../cpu_speed.cpp
-  timer_unix.cpp ../adb.cpp ../serial.cpp ../ether.cpp ../sony.cpp ../disk.cpp ../cdrom.cpp
-  ../scsi.cpp ../video.cpp ../audio.cpp ../extfs.cpp disk_sparsebundle.cpp tinyxml2.cpp
-  ../user_strings.cpp user_strings_unix.cpp sshpty.c rpc_unix.cpp gdb_stub.cpp
-  ../CrossPlatform/vm_alloc.cpp ../CrossPlatform/sigsegv.cpp ../CrossPlatform/video_blit.cpp
-  ../SDL/video_sdl3.cpp extfs_unix.cpp serial_unix.cpp ether_unix.cpp Linux/scsi_linux.cpp
-  ../SDL/audio_sdl3.cpp ../SDL/gamepad_sdl3.cpp gamepad_unix.cpp prefs_editor_imgui.cpp imgui_app.cpp
+  ../core/main.cpp ../core/prefs.cpp ../core/prefs_items.cpp sys_unix.cpp ../core/rom_patches.cpp ../core/slot_rom.cpp
+  ../core/rsrc_patches.cpp ../core/emul_op.cpp ../core/macos_util.cpp ../core/xpram.cpp xpram_unix.cpp ../core/timer.cpp ../core/cpu_speed.cpp
+  timer_unix.cpp ../core/adb.cpp ../core/serial.cpp ../core/ether.cpp ../core/sony.cpp ../core/disk.cpp ../core/cdrom.cpp
+  ../core/scsi.cpp ../core/video.cpp ../core/audio.cpp ../core/extfs.cpp disk_sparsebundle.cpp tinyxml2.cpp
+  ../core/user_strings.cpp user_strings_unix.cpp sshpty.c rpc_unix.cpp gdb_stub.cpp
+  ../core/vm_alloc.cpp ../core/sigsegv.cpp ../core/video_blit.cpp
+  ../SDL/video_sdl3.cpp extfs_unix.cpp serial_unix.cpp ether_unix.cpp scsi_linux.cpp
+  ../SDL/audio_sdl3.cpp ../SDL/gamepad_sdl3.cpp ../SDL/gamepad_unix.cpp ../SDL/prefs_editor_imgui.cpp ../SDL/imgui_app.cpp
   ../imgui/imgui.cpp ../imgui/imgui_draw.cpp ../imgui/imgui_tables.cpp ../imgui/imgui_widgets.cpp
   ../imgui/backends/imgui_impl_sdl3.cpp ../imgui/backends/imgui_impl_sdlrenderer3.cpp
   main_unix.cpp prefs_unix.cpp ../SDL/clip_sdl3.cpp
@@ -314,19 +314,19 @@ if(CAN_SLIRP)
   list(APPEND BII_MAIN_SOURCES slirp_glue.cpp)
 endif()
 if(WITH_BINCUE)
-  list(APPEND BII_MAIN_SOURCES ../bincue.cpp)
+  list(APPEND BII_MAIN_SOURCES ../core/bincue.cpp)
 endif()
 if(WANT_JIT)
   list(APPEND BII_MAIN_SOURCES ${BII_GEN_COMPSTBL} ${JIT_SOURCES})
 endif()
 
 set(BII_GUI_SOURCES
-  ../prefs.cpp prefs_unix.cpp prefs_editor_imgui.cpp imgui_app.cpp gamepad_unix.cpp
+  ../core/prefs.cpp prefs_unix.cpp ../SDL/prefs_editor_imgui.cpp ../SDL/imgui_app.cpp ../SDL/gamepad_unix.cpp
   ../imgui/imgui.cpp ../imgui/imgui_draw.cpp ../imgui/imgui_tables.cpp ../imgui/imgui_widgets.cpp
   ../imgui/backends/imgui_impl_sdl3.cpp ../imgui/backends/imgui_impl_sdlrenderer3.cpp
-  ../prefs_items.cpp ../user_strings.cpp user_strings_unix.cpp xpram_unix.cpp sys_unix.cpp rpc_unix.cpp)
+  ../core/prefs_items.cpp ../core/user_strings.cpp user_strings_unix.cpp xpram_unix.cpp sys_unix.cpp rpc_unix.cpp)
 if(WITH_BINCUE)
-  list(APPEND BII_GUI_SOURCES ../bincue.cpp)
+  list(APPEND BII_GUI_SOURCES ../core/bincue.cpp)
 endif()
 
 if(CAN_SLIRP)
@@ -420,9 +420,9 @@ install(TARGETS basilisk68k RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 if(ENABLE_STANDALONE_GUI)
   install(TARGETS basilisk68kGUI RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 endif()
-install(FILES ../SDL/keycodes gamecontrollerdb.txt tunconfig DESTINATION ${CMAKE_INSTALL_DATADIR}/basilisk68k)
+install(FILES ../SDL/keycodes ../SDL/gamecontrollerdb.txt tunconfig DESTINATION ${CMAKE_INSTALL_DATADIR}/basilisk68k)
 # Copied beside the built executables, where gamepad_load_database() looks first
-configure_file("${CMAKE_CURRENT_SOURCE_DIR}/gamecontrollerdb.txt" "${CMAKE_CURRENT_BINARY_DIR}/gamecontrollerdb.txt" COPYONLY)
+configure_file("${BII_SRC}/SDL/gamecontrollerdb.txt" "${CMAKE_CURRENT_BINARY_DIR}/gamecontrollerdb.txt" COPYONLY)
 
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/cmake/cmake_uninstall.cmake.in"
   "${CMAKE_CURRENT_BINARY_DIR}/cmake_uninstall.cmake" @ONLY)

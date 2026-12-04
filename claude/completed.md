@@ -1069,6 +1069,13 @@ The final release binary is byte-identical to the one built from `4804f787` and 
 - **Kept:** `_GNU_SOURCE`, the `USE_SDL*` lines, `SIZEOF_LONG_DOUBLE`, `SIZEOF_VOID_P` and the `#cmakedefine` results. The template is now 27 lines.
 - **Verified:** all six binaries byte-identical to the previous step (wb-3 after `strip`); 0 warnings in all four builds. The IIci booted System 7.6.1, `cputest` gave `bad 0` with results identical to the saved ones, and the guest shut down cleanly with Special > Shut Down.
 
+### Source folders rearranged
+
+- **Why:** the folder names came from Basilisk II's many ports and no longer described the code. Layout chosen by the user (2026-12-04).
+- **Moved (`git mv`):** the 23 emulator `.cpp` files from `src/` and the six `src/CrossPlatform/` files (`sigsegv`, `video_blit`, `vm_alloc`) to `src/core/`, together with 32 of the 35 headers from `src/include/`. The other three went beside the code they belong to: `gdb_stub.h` to `src/Unix/`, and `my_sdl.h` and `prefs_editor.h` to `src/SDL/`. The settings window (`imgui_app.cpp`, `imgui_app.h`, `prefs_editor_imgui.cpp`), the controller bindings (`gamepad_unix.cpp`, `gamepad_unix.h`) and `gamecontrollerdb.txt` moved from `src/Unix/` to `src/SDL/`; `src/Unix/Linux/scsi_linux.cpp` moved to `src/Unix/`. `src/include/`, `src/CrossPlatform/` and `src/Unix/Linux/` are gone.
+- **Unchanged:** `CMakeLists.txt` stays in `src/Unix/` (the `build_release` and `build_debug` scripts handle it). The gdb stub, the networking code, `tinyxml2`, `imgui` and `libslirp` stay where they were. No file was renamed and no `#include` line changed; the header search path now lists `src/core` and `src/SDL` instead of `src/include` and `src/CrossPlatform`, and the configure probes include `vm_alloc.cpp` and `sigsegv.cpp` from `src/core`.
+- **Verified:** 0 warnings in all four builds. Release, wb-1 and both wb-2 binaries byte-identical to the previous step. In wb-3 (`-g -O2`, stripped) the only changed strings are the three `assert()` file paths (`src/bincue.cpp`, `src/cdrom.cpp`, `src/ether.cpp` now under `src/core/`); the disassembly, with addresses masked, is identical. A fresh configure gives the same `config.h` and probe results. `gamecontrollerdb.txt` is still copied beside the executables, and `cmake --install` still installs `keycodes`, `gamecontrollerdb.txt` and `tunconfig`. Paths in `credits.md` and `claude/unimplemented.md` were updated; older entries in this file keep the paths of their time.
+
 ## Verification log (completed work)
 
 "Runtime" means run under Xvfb as `macemutest`. "Build" means compile-only.

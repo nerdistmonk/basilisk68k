@@ -83,5 +83,5 @@ Code and fixes ported from other projects:
    Release 2a: the extended-precision helpers in `decimal.cpp`, which keeps
    its notice
 
-SDL controller database (`src/Unix/gamecontrollerdb.txt`), from https://github.com/mdqinc/SDL_GameControllerDB:
+SDL controller database (`src/SDL/gamecontrollerdb.txt`), from https://github.com/mdqinc/SDL_GameControllerDB:
 Copyright (C) 1997-2025 Sam Lantinga. Distributed under the zlib license.
