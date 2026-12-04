@@ -630,6 +630,7 @@ void Exception(int nr, uaecptr oldpc)
 			put_word (m68k_areg(regs, 7), regs.sr);
 			regs.sr |= (1 << 13);
 			regs.msp = m68k_areg(regs, 7);
+			regs.m = 0;
 			m68k_areg(regs, 7) = regs.isp;
 			m68k_areg(regs, 7) -= 2;
 			put_word (m68k_areg(regs, 7), 0x1000 + nr * 4);
@@ -658,7 +659,8 @@ kludge_me_do:
 	m68k_setpc (get_long (regs.vbr + 4*nr));
 	SPCFLAGS_SET( SPCFLAG_JIT_END_COMPILE );
 	fill_prefetch_0 ();
-	regs.t1 = regs.t0 = regs.m = 0;
+	/* M is only cleared above, for an interrupt taken on the master stack (as in fs-uae). */
+	regs.t1 = regs.t0 = 0;
 	SPCFLAGS_CLEAR( SPCFLAG_TRACE | SPCFLAG_DOTRACE );
 }
 

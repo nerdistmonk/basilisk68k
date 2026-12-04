@@ -27,6 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
+- PENDING: exceptions keep the M bit; only an interrupt taken on the master stack clears it, as in fs-uae. Fixes the corrupted interrupt stack pointer after RTE.
 - `471211ae`: MOVEM to -(An) with An in the list stores An minus the operand size on the 68020 and later (interpreter and JIT), as in fs-uae; `cputest3` has 23 checks.
 - `9dcb3f8f`: BCHG/BCLR/BSET to a PC-relative operand and static BTST to an immediate are illegal, and BKPT, CALLM and RTM stack the instruction's address, as in fs-uae; `cputest3` added (22 checks).
 - `2e610882`: JIT block-info pools are mapped below 4 GB, fixing the rare start-up segfault.
@@ -822,6 +823,12 @@ A second comparison of our CPU core with fs-uae (`nerdistmonk/fs-uae`), covering
 - **Fix:** `src/uae_cpu/gencpu.c` `genmovemle` stores `An - size` for An at cpu level 2 and up, and generates the old handler for levels 0 and 1. `src/uae_cpu/compiler/gencomp.c` `genmovemle` loads `srca - size` for An instead of the register; the JIT only runs on the 68020 and later. fs-uae's x86 JIT takes a separate path for this case that subtracts the size once per stored register, so with other address registers above An it stores less than its own interpreter does. We follow the interpreter.
 - **New check:** slot 24, MOVEM.L A0-A2,-(A0), where A0 is stored after A2 and A1.
 - **Verified:** all three MOVEM checks pass on the IIci and the Quadra 650 (JIT off) and on the Quadra 650 with the JIT on. `cputest3` is now at 7 bad (IIci) and 6 (Quadra 650); the JIT run uses a copy without the odd JMP and also gives 6. A build with only the interpreter change failed all three checks under the JIT, so the JIT really translates these MOVEMs. `cputest` and `cputest2` still pass on the IIci (JIT off) and the Quadra 650 (JIT on). 0 warnings in the release and the three warning builds.
+
+### M bit kept across exceptions (PENDING)
+
+- **Bug** (third CPU comparison, confirmed by `cputest3` slots 1 and 4): `Exception()` in `src/uae_cpu/newcpu.cpp` ended with `regs.t1 = regs.t0 = regs.m = 0`, so every exception cleared M while A7 still held the master stack pointer. The handler saw M clear, and the RTE back to M set made `MakeFromSR` save A7, the master stack pointer, as the interrupt stack pointer. fs-uae (`Exception_normal`) clears M only for an interrupt taken with M set, after it builds the frame on the master stack and before it switches to the interrupt stack for the throwaway frame. The 68020, 68030 and 68040 manuals describe the same.
+- **Fix:** the end of `Exception()` clears only T1 and T0; the interrupt-with-M path clears M itself.
+- **Verified:** the four master stack checks pass on the IIci and the Quadra 650 (JIT off), and on the Quadra 650 with the JIT on (copy without the odd JMP). `cputest3` is now at 5 bad (IIci) and 4 (Quadra 650, both modes), all from the three open items. `cputest` and `cputest2` still pass on the IIci (JIT off) and the Quadra 650 (JIT on). 0 warnings in the release and the three warning builds. The interrupt-with-M path is not exercised by a test; its end state is the same as before (M clear, A7 on the interrupt stack).
 
 ## Verification log (completed work)
 
