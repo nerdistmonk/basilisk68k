@@ -27,7 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
-- PENDING: T0 traces change-of-flow instructions as in fs-uae (no more opcode guessing); the JIT interprets while T0 or T1 is set.
+- `be351028`: T0 traces change-of-flow instructions as in fs-uae (no more opcode guessing); the JIT interprets while T0 or T1 is set.
 - `b650fdc8`: a T1 trace stays pending across exceptions 5-7 and 32-47 before the 68040, as in fs-uae.
 - `909d3874`: exceptions keep the M bit; only an interrupt taken on the master stack clears it, as in fs-uae. Fixes the corrupted interrupt stack pointer after RTE.
 - `471211ae`: MOVEM to -(An) with An in the list stores An minus the operand size on the 68020 and later (interpreter and JIT), as in fs-uae; `cputest3` has 23 checks.
@@ -838,7 +838,7 @@ A second comparison of our CPU core with fs-uae (`nerdistmonk/fs-uae`), covering
 - **Fix:** after clearing the trace flags, `Exception()` sets `SPCFLAG_DOTRACE` again in that case (`CPUType < 4`).
 - **Verified:** slot 7 passes on the IIci with the JIT off and on (JIT on: copy without the odd JMP). The Quadra 650 is unchanged (the 68040 clears the trace) and still passes. `cputest3` is now at 4 bad on both, from the two open items. `cputest` and `cputest2` still pass on the IIci (JIT off) and the Quadra 650 (JIT on). 0 warnings in the release and the three warning builds.
 
-### T0 trace as in fs-uae; the JIT interprets while tracing (PENDING)
+### T0 trace as in fs-uae; the JIT interprets while tracing (`be351028`)
 
 - **Bugs** (third CPU comparison, confirmed by `cputest3`):
   - `do_trace` in `src/uae_cpu/newcpu.cpp` guessed from the next opcode whether T0 should trace it. Its DBcc mask (`0xf0f0`/`0x5050`) also matched `SUBQ.W #8,(A0)`, which was traced (slot 9), and SR writes were missing, so ANDI to SR was not traced (slot 10).
