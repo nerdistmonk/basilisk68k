@@ -7,7 +7,7 @@
 # Set PKG_CONFIG_PATH if SDL3 is not in the default pkg-config path.
 
 cmake_minimum_required(VERSION 3.16)
-project(basilisk68k VERSION 2.0 LANGUAGES C CXX)
+project(basilisk68k VERSION 2.2 LANGUAGES C CXX)
 
 if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
   message(FATAL_ERROR "Linux is the only supported platform (CMAKE_SYSTEM_NAME is ${CMAKE_SYSTEM_NAME}).")
