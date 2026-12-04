@@ -80,18 +80,15 @@
 #cmakedefine HAVE_SIGNBIT 1
 
 #cmakedefine HAVE_CFMAKERAW 1
-#cmakedefine HAVE_CLOCK_GETTIME 1
 #cmakedefine HAVE_CLOCK_NANOSLEEP 1
 #cmakedefine HAVE_INET_ATON 1
 #cmakedefine HAVE_OPENPTY 1
 #cmakedefine HAVE_POLL 1
 #cmakedefine HAVE_PTHREAD_CANCEL 1
-#cmakedefine HAVE_PTHREAD_COND_INIT 1
 #cmakedefine HAVE_PTHREAD_MUTEXATTR_SETPROTOCOL 1
 #cmakedefine HAVE_PTHREAD_MUTEXATTR_SETPSHARED 1
 #cmakedefine HAVE_PTHREAD_MUTEXATTR_SETTYPE 1
 #cmakedefine HAVE_PTHREAD_TESTCANCEL 1
-#cmakedefine HAVE_SEM_INIT 1
 #cmakedefine HAVE_STRDUP 1
 #cmakedefine HAVE_STRERROR 1
 #cmakedefine HAVE_VHANGUP 1

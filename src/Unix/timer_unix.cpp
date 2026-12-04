@@ -50,11 +50,7 @@ void Microseconds(uint32 &hi, uint32 &lo)
 	D(bug("Microseconds\n"));
 	tm_time_t t;
 	host_uptime(t);
-	#if defined(HAVE_CLOCK_GETTIME)
-		uint64 tl = (uint64)t.tv_sec * 1000000 + t.tv_nsec / 1000;
-	#else
-		uint64 tl = (uint64)t.tv_sec * 1000000 + t.tv_usec;
-	#endif
+	uint64 tl = (uint64)t.tv_sec * 1000000 + t.tv_nsec / 1000;
 	hi = tl >> 32;
 	lo = tl;
 }
@@ -76,11 +72,7 @@ uint32 TimerDateTime(void)
 
 void timer_current_time(tm_time_t &t)
 {
-#if defined(HAVE_CLOCK_GETTIME)
 	clock_gettime(CLOCK_MONOTONIC, &t);
-#else
-	gettimeofday(&t, NULL);
-#endif
 }
 
 
@@ -90,21 +82,12 @@ void timer_current_time(tm_time_t &t)
 
 void timer_add_time(tm_time_t &res, tm_time_t a, tm_time_t b)
 {
-#if defined(HAVE_CLOCK_GETTIME)
 	res.tv_sec = a.tv_sec + b.tv_sec;
 	res.tv_nsec = a.tv_nsec + b.tv_nsec;
 	if (res.tv_nsec >= 1000000000) {
 		res.tv_sec++;
 		res.tv_nsec -= 1000000000;
 	}
-#else
-	res.tv_sec = a.tv_sec + b.tv_sec;
-	res.tv_usec = a.tv_usec + b.tv_usec;
-	if (res.tv_usec >= 1000000) {
-		res.tv_sec++;
-		res.tv_usec -= 1000000;
-	}
-#endif
 }
 
 
@@ -114,21 +97,12 @@ void timer_add_time(tm_time_t &res, tm_time_t a, tm_time_t b)
 
 void timer_sub_time(tm_time_t &res, tm_time_t a, tm_time_t b)
 {
-#if defined(HAVE_CLOCK_GETTIME)
 	res.tv_sec = a.tv_sec - b.tv_sec;
 	res.tv_nsec = a.tv_nsec - b.tv_nsec;
 	if (res.tv_nsec < 0) {
 		res.tv_sec--;
 		res.tv_nsec += 1000000000;
 	}
-#else
-	res.tv_sec = a.tv_sec - b.tv_sec;
-	res.tv_usec = a.tv_usec - b.tv_usec;
-	if (res.tv_usec < 0) {
-		res.tv_sec--;
-		res.tv_usec += 1000000;
-	}
-#endif
 }
 
 
@@ -138,17 +112,10 @@ void timer_sub_time(tm_time_t &res, tm_time_t a, tm_time_t b)
 
 int timer_cmp_time(tm_time_t a, tm_time_t b)
 {
-#if defined(HAVE_CLOCK_GETTIME)
 	if (a.tv_sec == b.tv_sec)
 		return a.tv_nsec - b.tv_nsec;
 	else
 		return a.tv_sec - b.tv_sec;
-#else
-	if (a.tv_sec == b.tv_sec)
-		return a.tv_usec - b.tv_usec;
-	else
-		return a.tv_sec - b.tv_sec;
-#endif
 }
 
 
@@ -158,7 +125,6 @@ int timer_cmp_time(tm_time_t a, tm_time_t b)
 
 void timer_mac2host_time(tm_time_t &res, int32 mactime)
 {
-#if defined(HAVE_CLOCK_GETTIME)
 	if (mactime > 0) {
 		// Time in milliseconds
 		res.tv_sec = mactime / 1000;
@@ -169,18 +135,6 @@ void timer_mac2host_time(tm_time_t &res, int32 mactime)
 		res.tv_sec = us / 1000000;
 		res.tv_nsec = (us % 1000000) * 1000;
 	}
-#else
-	if (mactime > 0) {
-		// Time in milliseconds
-		res.tv_sec = mactime / 1000;
-		res.tv_usec = (mactime % 1000) * 1000;
-	} else {
-		// Time in negative microseconds; negate in 64 bits so INT32_MIN doesn't overflow
-		int64 us = -(int64)mactime;
-		res.tv_sec = us / 1000000;
-		res.tv_usec = us % 1000000;
-	}
-#endif
 }
 
 
@@ -195,11 +149,7 @@ int32 timer_host2mac_time(tm_time_t hosttime)
 	if (hosttime.tv_sec < 0)
 		return 0;
 	else {
-#if defined(HAVE_CLOCK_GETTIME)
 		uint64 t = (uint64)hosttime.tv_sec * 1000000 + hosttime.tv_nsec / 1000;
-#else
-		uint64 t = (uint64)hosttime.tv_sec * 1000000 + hosttime.tv_usec;
-#endif
 		if (t > 0x7fffffff)
 			return t / 1000;	// Time in milliseconds
 		else
@@ -214,15 +164,9 @@ int32 timer_host2mac_time(tm_time_t hosttime)
 
 uint64 GetTicks_usec(void)
 {
-#if defined(HAVE_CLOCK_GETTIME)
 	struct timespec t;
 	clock_gettime(CLOCK_MONOTONIC, &t);
 	return (uint64)t.tv_sec * 1000000 + t.tv_nsec / 1000;
-#else
-	struct timeval t;
-	gettimeofday(&t, NULL);
-	return (uint64)t.tv_sec * 1000000 + t.tv_usec;
-#endif
 }
 
 
@@ -251,49 +195,14 @@ void Delay_usec(uint64 usec)
  *  Suspend emulator thread, virtual CPU in idle mode
  */
 
-#if defined(HAVE_PTHREAD_COND_INIT)
-#define IDLE_USES_COND_WAIT 1
 static pthread_mutex_t idle_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t idle_cond = PTHREAD_COND_INITIALIZER;
-#elif defined(HAVE_SEM_INIT)
-#define IDLE_USES_SEMAPHORE 1
-#include <semaphore.h>
-#ifdef HAVE_SPINLOCKS
-static spinlock_t idle_lock = SPIN_LOCK_UNLOCKED;
-#define LOCK_IDLE spin_lock(&idle_lock)
-#define UNLOCK_IDLE spin_unlock(&idle_lock)
-#else
-static pthread_mutex_t idle_lock = PTHREAD_MUTEX_INITIALIZER;
-#define LOCK_IDLE pthread_mutex_lock(&idle_lock)
-#define UNLOCK_IDLE pthread_mutex_unlock(&idle_lock)
-#endif
-static sem_t idle_sem;
-static int idle_sem_ok = -1;
-#endif
 
 void idle_wait(void)
 {
-#ifdef IDLE_USES_COND_WAIT
 	pthread_mutex_lock(&idle_lock);
 	pthread_cond_wait(&idle_cond, &idle_lock);
 	pthread_mutex_unlock(&idle_lock);
-#else
-#ifdef IDLE_USES_SEMAPHORE
-	LOCK_IDLE;
-	if (idle_sem_ok < 0)
-		idle_sem_ok = (sem_init(&idle_sem, 0, 0) == 0);
-	if (idle_sem_ok > 0) {
-		idle_sem_ok++;
-		UNLOCK_IDLE;
-		sem_wait(&idle_sem);
-		return;
-	}
-	UNLOCK_IDLE;
-#endif
-
-	// Fallback: sleep 10 ms
-	Delay_usec(10000);
-#endif
 }
 
 
@@ -303,18 +212,5 @@ void idle_wait(void)
 
 void idle_resume(void)
 {
-#ifdef IDLE_USES_COND_WAIT
 	pthread_cond_signal(&idle_cond);
-#else
-#ifdef IDLE_USES_SEMAPHORE
-	LOCK_IDLE;
-	if (idle_sem_ok > 1) {
-		idle_sem_ok--;
-		UNLOCK_IDLE;
-		sem_post(&idle_sem);
-		return;
-	}
-	UNLOCK_IDLE;
-#endif
-#endif
 }

@@ -129,9 +129,9 @@ unset(CMAKE_EXTRA_INCLUDE_FILES)
 # Functions (AC_CHECK_FUNCS). The libm functions are checked against -lm, as configure does.
 set(CMAKE_REQUIRED_LIBRARIES m)
 set(BII_FUNCTIONS
-  pthread_cond_init pthread_cancel pthread_testcancel pthread_mutexattr_setprotocol
-  pthread_mutexattr_settype pthread_mutexattr_setpshared sem_init strdup strerror cfmakeraw
-  clock_gettime clock_nanosleep sigaction signal mmap mprotect munmap poll inet_aton
+  pthread_cancel pthread_testcancel pthread_mutexattr_setprotocol
+  pthread_mutexattr_settype pthread_mutexattr_setpshared strdup strerror cfmakeraw
+  clock_nanosleep sigaction signal mmap mprotect munmap poll inet_aton
   openpty _getpty vhangup atanh isnan isinf finite isnormal signbit)
 foreach(fn IN LISTS BII_FUNCTIONS)
   bii_have_macro("${fn}" have_var)

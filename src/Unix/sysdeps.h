@@ -127,11 +127,7 @@ typedef char * caddr_t;
 #endif
 
 /* Time data type for Time Manager emulation */
-#if defined(HAVE_CLOCK_GETTIME)
 typedef struct timespec tm_time_t;
-#else
-typedef struct timeval tm_time_t;
-#endif
 
 /* Define codes for all the float formats that we know of.
  * Though we only handle IEEE format.  */
@@ -155,42 +151,6 @@ typedef uae_u32 uaecptr;
 /* Timing functions */
 extern uint64 GetTicks_usec(void);
 extern void Delay_usec(uint64 usec);
-
-/* Spinlocks */
-typedef volatile int spinlock_t;
-
-static const spinlock_t SPIN_LOCK_UNLOCKED = 0;
-
-#if HAVE_TEST_AND_SET
-#define HAVE_SPINLOCKS 1
-static inline void spin_lock(spinlock_t *lock)
-{
-	while (testandset(lock));
-}
-
-static inline void spin_unlock(spinlock_t *lock)
-{
-	*lock = 0;
-}
-
-static inline int spin_trylock(spinlock_t *lock)
-{
-	return !testandset(lock);
-}
-#else
-static inline void spin_lock([[maybe_unused]] spinlock_t *lock)
-{
-}
-
-static inline void spin_unlock([[maybe_unused]] spinlock_t *lock)
-{
-}
-
-static inline int spin_trylock([[maybe_unused]] spinlock_t *lock)
-{
-	return 1;
-}
-#endif
 
 /* Centralized pthread attribute setup */
 void Set_pthread_attr(pthread_attr_t *attr, int priority);
