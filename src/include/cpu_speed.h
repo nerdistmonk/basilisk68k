@@ -36,24 +36,23 @@ struct cpu_speed_t {
 };
 
 /*
- *  Speed data for a CPU type (0 = 68000, 2 = 68020, 3 = 68030, 4 = 68040)
+ *  Speed data for a CPU type (2 = 68020, 3 = 68030, 4 = 68040)
  *
  *  The 68030 and 68040 rates make the interpreter's MacBench 2.0 Processor score match
  *  a real Mac at each speed: 68030 16 MHz = IIci scaled to 16 MHz (no real 16 MHz result
  *  available), 25 = IIci, 33 = PowerBook 150, 40 = IIfx; 68040 25 = Quadra 700,
- *  33 = Quadra 950, 40 = Quadra 840AV. The 68000 and 68020 rates are uncalibrated estimates.
+ *  33 = Quadra 950, 40 = Quadra 840AV. The 68020 rate is an uncalibrated estimate.
  */
 inline const cpu_speed_t &CPUSpeedInfo(int cpu)
 {
 	static const cpu_speed_t speeds[] = {
-		{ "68000", { { 8, 800000 }, { 16, 1600000 } } },
 		{ "68020", { { 16, 2720000 } } },
 		{ "68030", { { 16, 1590000 }, { 25, 2459000 }, { 33, 3565000 }, { 40, 5483000 } } },
 		{ "68040", { { 25, 8493000 }, { 33, 11276000 }, { 40, 13483000 } } },
 	};
 	if (cpu < 2)
 		return speeds[0];
-	return speeds[cpu > 4 ? 3 : cpu - 1];
+	return speeds[cpu > 4 ? 2 : cpu - 2];
 }
 
 inline const std::vector<cpu_speed_preset_t> &CPUSpeedPresets(int cpu)

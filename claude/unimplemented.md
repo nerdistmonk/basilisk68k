@@ -12,13 +12,10 @@
 - **Accessor speed impact.** The memcpy-based accessors in `sysdeps.h` (commit `9f4f4f88`) were added to fix misaligned-access UBSan findings. Their effect on the default build's speed was never measured.
 
 - **Predictable guest TCP ISNs.** libslirp starts the initial sequence number at a fixed value (`src/libslirp/src/tcp_subr.c:50`, marked `/* wrong */`) rather than a random one, and the shim has no RNG. A predictable ISN is weaker against off-path TCP attacks. Left as vendored by user choice. Recorded in `8f70cedb`.
-- **Odd PC: address error only for jumps.** Since `42ea3ff9`, JMP, JSR, RTS, RTD, RTR, RTE, BSR, Bcc and DBcc to an odd address raise an address error on the 68020 and later, as in fs-uae (see `completed.md`). Other ways to reach an odd PC are still not checked: an odd exception vector (see `plan.md`, Observed, not investigated) or a debugger setting it. The 68000 handlers are unchanged, since no supported machine has a 68000. Before `42ea3ff9`, a guest jump to an odd address kept running; under the JIT it could crash the emulator.
+- **Odd PC: address error only for jumps.** Since `42ea3ff9`, JMP, JSR, RTS, RTD, RTR, RTE, BSR, Bcc and DBcc to an odd address raise an address error on the 68020 and later, as in fs-uae (see `completed.md`). Other ways to reach an odd PC are still not checked: an odd exception vector (see `plan.md`, Observed, not investigated) or a debugger setting it. Before `42ea3ff9`, a guest jump to an odd address kept running; under the JIT it could crash the emulator.
 - **2 MB ROMs (Quadra 840AV).** The ROM loader accepts only 64 KB, 128 KB, 256 KB, 512 KB and 1 MB files (`src/Unix/main_unix.cpp:523`); a 2 MB ROM is refused with the ROM size error. Moved from the inherited TODO list.
 - **68060.** Declined (2026-12-04): basilisk68k targets real Apple hardware, and no Mac shipped with a 68060 (it was used in Amigas and accelerator boards). The core goes up to the 68040.
 - **System 6.0.x.** Declined: `readme.md` lists it under "Never to be implemented" (Mini vMac covers it, and System 7 runs most System 6 software). The `system6` branch (`origin/system6`) has the earlier attempt.
-- **Classic ROM support is unverified.** Classic ROMs load only in an `ADDRESSING=banks` build: `CheckROM()` accepts only 32-bit-clean ROMs with direct or real addressing (`src/rom_patches.cpp:832-837`). The settings window offers only the IIci and Quadra 650 models, and no Classic ROM is in the test set. Two items from the inherited TODO list were never checked:
-  - Mouse button and movement are said to be broken with the ROM mouse handler.
-  - Sound output.
 - **Rare CD-ROM driver requests** (`src/cdrom.cpp`). These `.AppleCD` control calls print `FATAL: ... unimplemented call` and return `controlErr`. The emulator keeps running; the Mac program just gets the error:
   - ReadHeader (102): the header of a data sector.
   - ReadMCN (110): the disc's catalogue (barcode) number.

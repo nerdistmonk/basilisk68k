@@ -829,184 +829,14 @@ bool CheckROM(void)
 	// Read version
 	ROMVersion = ntohs(*(uint16 *)(ROMBaseHost + 8));
 
-#if REAL_ADDRESSING || DIRECT_ADDRESSING
-	// Real and direct addressing modes require a 32-bit clean ROM
+	// Only 32-bit clean Mac II ROMs are supported
 	return ROMVersion == ROM_VERSION_32;
-#else
-	// Virtual addressing mode works with 32-bit clean Mac II ROMs and Classic ROMs
-	return (ROMVersion == ROM_VERSION_CLASSIC) || (ROMVersion == ROM_VERSION_32);
-#endif
 }
 
 
 /*
  *  Install ROM patches, returns false if ROM version is not supported
  */
-
-// ROM patches for Mac Classic/SE ROMs (version $0276)
-static bool patch_rom_classic(void)
-{
-	uint16 *wp;
-	uint32 base;
-
-	// Don't jump into debugger (VIA line)
-	wp = (uint16 *)(ROMBaseHost + 0x1c40);
-	*wp = htons(0x601e);
-
-	// Don't complain about incorrect ROM checksum
-	wp = (uint16 *)(ROMBaseHost + 0x1c6c);
-	*wp = htons(0x7c00);
-
-	// Don't initialize IWM
-	wp = (uint16 *)(ROMBaseHost + 0x50);
-	*wp++ = htons(M68K_NOP);
-	*wp = htons(M68K_NOP);
-
-	// Skip startup sound
-	wp = (uint16 *)(ROMBaseHost + 0x6a);
-	*wp++ = htons(M68K_NOP);
-	*wp = htons(M68K_NOP);
-
-	// Don't loop in ADB init
-	wp = (uint16 *)(ROMBaseHost + 0x3364);
-	*wp = htons(M68K_NOP);
-
-	// Patch ClkNoMem
-	wp = (uint16 *)(ROMBaseHost + 0xa2c0);
-	*wp++ = htons(M68K_EMUL_OP_CLKNOMEM);
-	*wp = htons(0x4ed5);			// jmp	(a5)
-
-	// Skip main memory test (not that it wouldn't pass, but it's faster that way)
-	wp = (uint16 *)(ROMBaseHost + 0x11e);
-	*wp++ = htons(M68K_NOP);
-	*wp = htons(M68K_NOP);
-
-	// Don't open .Sound driver but install our own drivers
-	wp = (uint16 *)(ROMBaseHost + 0x36caa);
-	*wp++ = htons(M68K_EMUL_OP_INSTALL_DRIVERS);
-	*wp = htons(0x4e75); //rts
-
-#if 1
-	// Don't look for SCSI devices
-	wp = (uint16 *)(ROMBaseHost + 0xd5a);
-	*wp = htons(0x601e);
-#endif
-
-	// Replace .Sony driver
-	sony_offset = 0x34680;
-	D(bug("sony %08lx\n", sony_offset));
-	memcpy(ROMBaseHost + sony_offset, sony_driver, sizeof(sony_driver));
-
-	// Install .Disk and .AppleCD drivers
-	memcpy(ROMBaseHost + sony_offset + 0x100, disk_driver, sizeof(disk_driver));
-	memcpy(ROMBaseHost + sony_offset + 0x200, cdrom_driver, sizeof(cdrom_driver));
-
-	// Copy icons to ROM
-	SonyDiskIconAddr = ROMBaseMac + sony_offset + 0x400;
-	memcpy(ROMBaseHost + sony_offset + 0x400, SonyDiskIcon, sizeof(SonyDiskIcon));
-	SonyDriveIconAddr = ROMBaseMac + sony_offset + 0x600;
-	memcpy(ROMBaseHost + sony_offset + 0x600, SonyDriveIcon, sizeof(SonyDriveIcon));
-	DiskIconAddr = ROMBaseMac + sony_offset + 0x800;
-	memcpy(ROMBaseHost + sony_offset + 0x800, DiskIcon, sizeof(DiskIcon));
-	CDROMIconAddr = ROMBaseMac + sony_offset + 0xa00;
-	memcpy(ROMBaseHost + sony_offset + 0xa00, CDROMIcon, sizeof(CDROMIcon));
-
-	// Install SERD patch and serial drivers
-	serd_offset = 0x31bae;
-	D(bug("serd %08lx\n", serd_offset));
-	wp = (uint16 *)(ROMBaseHost + serd_offset + 12);
-	*wp++ = htons(M68K_EMUL_OP_SERD);
-	*wp = htons(M68K_RTS);
-	memcpy(ROMBaseHost + serd_offset + 0x100, ain_driver, sizeof(ain_driver));
-	memcpy(ROMBaseHost + serd_offset + 0x200, aout_driver, sizeof(aout_driver));
-	memcpy(ROMBaseHost + serd_offset + 0x300, bin_driver, sizeof(bin_driver));
-	memcpy(ROMBaseHost + serd_offset + 0x400, bout_driver, sizeof(bout_driver));
-
-	// Replace ADBOp()
-	memcpy(ROMBaseHost + 0x3880, adbop_patch, sizeof(adbop_patch));
-
-	// Replace Time Manager
-	wp = (uint16 *)(ROMBaseHost + 0x1a95c);
-	*wp++ = htons(M68K_EMUL_OP_INSTIME);
-	*wp = htons(M68K_RTS);
-	wp = (uint16 *)(ROMBaseHost + 0x1a96a);
-	*wp++ = htons(0x40e7);		// move	sr,-(sp)
-	*wp++ = htons(0x007c);		// ori	#$0700,sr
-	*wp++ = htons(0x0700);
-	*wp++ = htons(M68K_EMUL_OP_RMVTIME);
-	*wp++ = htons(0x46df);		// move	(sp)+,sr
-	*wp = htons(M68K_RTS);
-	wp = (uint16 *)(ROMBaseHost + 0x1a984);
-	*wp++ = htons(0x40e7);		// move	sr,-(sp)
-	*wp++ = htons(0x007c);		// ori	#$0700,sr
-	*wp++ = htons(0x0700);
-	*wp++ = htons(M68K_EMUL_OP_PRIMETIME);
-	*wp++ = htons(0x46df);		// move	(sp)+,sr
-	*wp++ = htons(M68K_RTS);
-	microseconds_offset = (uint8 *)wp - ROMBaseHost;
-	*wp++ = htons(M68K_EMUL_OP_MICROSECONDS);
-	*wp++ = htons(M68K_RTS);
-
-	// Replace DebugUtil
-	debugutil_offset = (uint8 *)wp - ROMBaseHost;
-	*wp++ = htons(M68K_EMUL_OP_DEBUGUTIL);
-	*wp = htons(M68K_RTS);
-
-	// Replace SCSIDispatch()
-	wp = (uint16 *)(ROMBaseHost + 0x1a206);
-	*wp++ = htons(M68K_EMUL_OP_SCSI_DISPATCH);
-	*wp++ = htons(0x2e49);		// move.l	a1,a7
-	*wp = htons(M68K_JMP_A0);
-
-	// Modify vCheckLoad() so we can patch resources
-	wp = (uint16 *)(ROMBaseHost + 0xe740);
-	*wp++ = htons(M68K_JMP);
-	*wp++ = htons((ROMBaseMac + sony_offset + 0x300) >> 16);
-	*wp = htons((ROMBaseMac + sony_offset + 0x300) & 0xffff);
-	wp = (uint16 *)(ROMBaseHost + sony_offset + 0x300);
-	*wp++ = htons(0x2f03);		// move.l	d3,-(sp) (save type)
-	*wp++ = htons(0x2078);		// move.l	$07f0,a0
-	*wp++ = htons(0x07f0);
-	*wp++ = htons(M68K_JSR_A0);
-	*wp++ = htons(0x221f);		// move.l	(sp)+,d1 (restore type)
-	*wp++ = htons(M68K_EMUL_OP_CHECKLOAD);
-	*wp = htons(M68K_RTS);
-
-	// Install PutScrap() patch for clipboard data exchange (the patch is activated by EMUL_OP_INSTALL_DRIVERS)
-	PutScrapPatch = ROMBaseMac + sony_offset + 0xc00;
-	base = ROMBaseMac + 0x12794;
-	wp = (uint16 *)(ROMBaseHost + sony_offset + 0xc00);
-	*wp++ = htons(M68K_EMUL_OP_PUT_SCRAP);
-	*wp++ = htons(M68K_JMP);
-	*wp++ = htons(base >> 16);
-	*wp = htons(base & 0xffff);
-
-#if 0
-	// Boot from internal EDisk
-	wp = (uint16 *)(ROMBaseHost + 0x3f83c);
-	*wp = htons(M68K_NOP);
-#endif
-
-	// Patch VIA interrupt handler
-	wp = (uint16 *)(ROMBaseHost + 0x2b3a);	// Level 1 handler
-	*wp++ = htons(0x5888);		// addq.l	#4,a0
-	*wp++ = htons(0x5888);		// addq.l	#4,a0
-	*wp++ = htons(M68K_NOP);
-	*wp++ = htons(M68K_NOP);
-	*wp++ = htons(M68K_NOP);
-	*wp++ = htons(M68K_NOP);
-	*wp++ = htons(M68K_NOP);
-	*wp++ = htons(M68K_NOP);
-	*wp = htons(M68K_NOP);
-
-	wp = (uint16 *)(ROMBaseHost + 0x2be4);	// 60Hz handler (handles everything)
-	*wp++ = htons(M68K_NOP);
-	*wp++ = htons(M68K_NOP);
-	*wp++ = htons(M68K_EMUL_OP_IRQ);
-	*wp++ = htons(0x4a80);		// tst.l	d0
-	*wp = htons(0x67f4);		// beq		0x402be2
-	return true;
-}
 
 // ROM patches for 32-bit clean Mac-II ROMs (version $067c)
 static bool patch_rom_32(void)
@@ -1254,15 +1084,6 @@ static bool patch_rom_32(void)
 	*wp++ = htons(0x0cea);
 	*wp = htons(M68K_RTS);
 
-#if REAL_ADDRESSING
-	// Move system zone to start of Mac RAM
-	wp = (uint16 *)(ROMBaseHost + 0x50a);
-	*wp++ = htons(HiWord(RAMBaseMac + 0x2000));
-	*wp++ = htons(LoWord(RAMBaseMac + 0x2000));
-	*wp++ = htons(HiWord(RAMBaseMac + 0x3800));
-	*wp = htons(LoWord(RAMBaseMac + 0x3800));
-#endif
-
 #if !ROM_IS_WRITE_PROTECTED
 #if defined(USE_SCRATCHMEM_SUBTERFUGE)
 	// Set fake handle at 0x0000 to scratch memory area (so broken Mac programs won't write into Mac ROM)
@@ -1277,13 +1098,6 @@ static bool patch_rom_32(void)
 #endif
 #endif
 
-#if REAL_ADDRESSING
-	// gb-- Temporary hack to get rid of crashes in Speedometer
-	wp = (uint16 *)(ROMBaseHost + 0xdba2);
-	if (ntohs(*wp) == 0x662c)		// bne.b	#$2c
-		*wp = htons(0x602c);		// bra.b	#$2c
-#endif
-	
 	// Don't write to VIA in InitTimeMgr
 	wp = (uint16 *)(ROMBaseHost + 0xb0e2);
 	*wp++ = htons(0x4cdf);			// movem.l	(sp)+,d0-d5/a0-a4
@@ -1657,10 +1471,6 @@ bool PatchROM(void)
 
 	// Patch ROM depending on version
 	switch (ROMVersion) {
-		case ROM_VERSION_CLASSIC:
-			if (!patch_rom_classic())
-				return false;
-			break;
 		case ROM_VERSION_32:
 			if (!patch_rom_32())
 				return false;

@@ -84,8 +84,6 @@ static void com_flush(void)
 static FILE *headerfile;
 static FILE *stblfile;
 
-static int using_prefetch;
-static int using_exception_3;
 static unsigned int cpu_level;
 static int noflags;
 
@@ -1186,13 +1184,7 @@ gen_opcode (unsigned long int opcode)
     {
      case 0:			/* not privileged */
 	break;
-     case 1:			/* unprivileged only on 68000 */
-	if (cpu_level == 0)
-	    break;
-	if (next_cpu_level < 0)
-	    next_cpu_level = 0;
-
-	/* fall through */
+     case 1:			/* unprivileged only on 68000, so privileged here */
      case 2:			/* privileged */
 	failure;   /* Easy ones first */
 	break;
@@ -2993,8 +2985,6 @@ generate_func (int noflags)
 {
     int i, j, rp;
 
-    using_prefetch = 0;
-    using_exception_3 = 0;
     for (i = 0; i < 1; i++) /* We only do one level! */
     {
 	cpu_level = 4 - i;

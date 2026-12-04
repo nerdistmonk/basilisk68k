@@ -34,7 +34,6 @@ user_string_def platform_strings[] = {
 	{STR_NO_VIDEO_MODES_ERR, "No usable video mode is available."},
 	{STR_VOSF_INIT_ERR, "Cannot initialize Video on SEGV signals."},
 	{STR_NO_DEV_ZERO_ERR, "Cannot open /dev/zero (%s)."},
-	{STR_LOW_MEM_MMAP_ERR, "Cannot map Low Memory Globals (%s)."},
 	{STR_SIGALTSTACK_ERR, "Cannot install alternate signal stack (%s)."},
 	{STR_SIG_INSTALL_ERR, "Cannot install %s handler (%s)."},
 	{STR_TICK_THREAD_ERR, "Cannot create 60Hz thread (%s)."},

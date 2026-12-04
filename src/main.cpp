@@ -57,36 +57,16 @@ bool InitAll(const char *vmdir)
 	}
 
 	// Set CPU and FPU type (UAE emulation)
-	switch (ROMVersion) {
-		case ROM_VERSION_64K:
-		case ROM_VERSION_PLUS:
-		case ROM_VERSION_CLASSIC:
-			CPUType = 0;
-			FPUType = 0;
-			TwentyFourBitAddressing = true;
-			break;
-		case ROM_VERSION_II:
-			CPUType = PrefsFindInt32("cpu");
-			if (CPUType < 2) CPUType = 2;
-			if (CPUType > 4) CPUType = 4;
-			FPUType = PrefsFindBool("fpu") ? 1 : 0;
-			if (CPUType == 4) FPUType = 1;	// 68040 always with FPU
-			TwentyFourBitAddressing = true;
-			break;
-		case ROM_VERSION_32:
-			// The model ID decides the CPU; "cpu" and "fpu" apply only to unlisted models
-			CPUType = ModelCPUType(PrefsFindInt32("modelid"));
-			if (CPUType > 0) {
-				FPUType = 1;
-			} else {
-				CPUType = PrefsFindInt32("cpu");
-				if (CPUType < 2) CPUType = 2;
-				if (CPUType > 4) CPUType = 4;
-				FPUType = PrefsFindBool("fpu") ? 1 : 0;
-				if (CPUType == 4) FPUType = 1;	// 68040 always with FPU
-			}
-			TwentyFourBitAddressing = false;
-			break;
+	// The model ID decides the CPU; "cpu" and "fpu" apply only to unlisted models
+	CPUType = ModelCPUType(PrefsFindInt32("modelid"));
+	if (CPUType > 0) {
+		FPUType = 1;
+	} else {
+		CPUType = PrefsFindInt32("cpu");
+		if (CPUType < 2) CPUType = 2;
+		if (CPUType > 4) CPUType = 4;
+		FPUType = PrefsFindBool("fpu") ? 1 : 0;
+		if (CPUType == 4) FPUType = 1;	// 68040 always with FPU
 	}
 	CPUIs68060 = false;
 	CPUSpeedInit();
@@ -162,7 +142,7 @@ bool InitAll(const char *vmdir)
 	AudioInit();
 
 	// Init video
-	if (!VideoInit(ROMVersion == ROM_VERSION_64K || ROMVersion == ROM_VERSION_PLUS || ROMVersion == ROM_VERSION_CLASSIC))
+	if (!VideoInit())
 		return false;
 
 	// Set default video mode in XPRAM

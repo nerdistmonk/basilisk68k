@@ -23,10 +23,6 @@
 
 // ROM version number, set by CheckROM()
 enum {
-	ROM_VERSION_64K = 0x0000,		// Original Macintosh (64KB)
-	ROM_VERSION_PLUS = 0x0075,		// Mac Plus ROMs (128KB)
-	ROM_VERSION_CLASSIC = 0x0276,	// SE/Classic ROMs (256/512KB)
-	ROM_VERSION_II = 0x0178,		// Not 32-bit clean Mac II ROMs (256KB)
 	ROM_VERSION_32 = 0x067c			// 32-bit clean Mac II ROMs (512KB/1MB)
 };
 

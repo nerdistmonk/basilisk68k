@@ -27,8 +27,8 @@
 
 #if USE_JIT
 
-#if !REAL_ADDRESSING && !DIRECT_ADDRESSING
-#error "Only Real or Direct Addressing is supported with the JIT Compiler"
+#if !DIRECT_ADDRESSING
+#error "Only Direct Addressing is supported with the JIT Compiler"
 #endif
 
 /* NOTE: the translation cache and other code buffers are allocated into
@@ -202,20 +202,11 @@ extern struct cputbl op_smalltbl_0_nf[];
 extern struct comptbl op_smalltbl_0_comp_nf[];
 extern struct comptbl op_smalltbl_0_comp_ff[];
 
-/* 68020 + 68881 */
+/* 68020/68030 with FPU */
 extern struct cputbl op_smalltbl_1_nf[];
 
-/* 68020 */
+/* 68020/68030 without FPU */
 extern struct cputbl op_smalltbl_2_nf[];
-
-/* 68010 */
-extern struct cputbl op_smalltbl_3_nf[];
-
-/* 68000 */
-extern struct cputbl op_smalltbl_4_nf[];
-
-/* 68000 slow but compatible.  */
-extern struct cputbl op_smalltbl_5_nf[];
 
 static void flush_icache_hard(int n);
 static void flush_icache_lazy(int n);
@@ -4861,12 +4852,6 @@ bool compiler_use_jit(void)
 		write_log("<JIT compiler> : translation cache size is less than %d KB. Disabling JIT.\n", MIN_CACHE_SIZE);
 		return false;
 	}
-	
-	// Enable JIT for 68020+ emulation only
-	if (CPUType < 2) {
-		write_log("<JIT compiler> : JIT is not supported in 680%d0 emulation mode, disabling.\n", CPUType);
-		return false;
-	}
 
 	return true;
 }
@@ -5209,9 +5194,7 @@ void readlong(int address, int dest, int tmp)
 
 void get_n_addr(int address, int dest, int tmp)
 {
-#if REAL_ADDRESSING
-	mov_l_rr(dest, address);
-#elif DIRECT_ADDRESSING
+#if DIRECT_ADDRESSING
 	lea_l_brr(dest,address,MEMBaseDiff);
 #endif
 	forget_about(tmp);
@@ -5281,7 +5264,7 @@ void calc_disp_ea_020(int base, uae_u32 dp, int target, int tmp)
 	}
 	add_l_ri(target,outer);
     }
-    else { /* 68000 version */
+    else { /* brief extension word */
 	if ((dp & 0x800) == 0) { /* Sign extend */
 	    sign_extend_16_rr(target,reg);
 	    lea_l_brr_indexed(target,base,target,1<<regd_shift,(uae_s32)((uae_s8)dp));
@@ -5818,23 +5801,17 @@ void build_comp(void)
     struct comptbl* tbl=op_smalltbl_0_comp_ff;
     struct comptbl* nftbl=op_smalltbl_0_comp_nf;
     int count;
-	unsigned int cpu_level = 0;	// 68000 (default)
+	unsigned int cpu_level;
 	if (CPUType == 4)
 		cpu_level = 4;			// 68040 with FPU
-	else {
-		if (FPUType)
-			cpu_level = 3;		// 68020 with FPU
-		else if (CPUType >= 2)
-			cpu_level = 2;		// 68020
-		else if (CPUType == 1)
-			cpu_level = 1;
-	}
+	else if (FPUType)
+		cpu_level = 3;			// 68020/68030 with FPU
+	else
+		cpu_level = 2;			// 68020/68030
     struct cputbl *nfctbl = (
 				   cpu_level == 4 ? op_smalltbl_0_nf
 			     : cpu_level == 3 ? op_smalltbl_1_nf
-			     : cpu_level == 2 ? op_smalltbl_2_nf
-			     : cpu_level == 1 ? op_smalltbl_3_nf
-			     : op_smalltbl_4_nf);
+			     : op_smalltbl_2_nf);
 
     write_log ("<JIT compiler> : building compiler function tables\n");
 	
@@ -6561,7 +6538,7 @@ void execute_normal(void)
 	if (!check_for_cache_miss()) {
 		cpu_history pc_hist[MAXRUN];
 		int blocklen = 0;
-#if REAL_ADDRESSING || DIRECT_ADDRESSING
+#if DIRECT_ADDRESSING
 		start_pc_p = regs.pc_p;
 		start_pc = get_virtual_address(regs.pc_p);
 #else

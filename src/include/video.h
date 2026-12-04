@@ -266,7 +266,7 @@ extern int16 VideoDriverStatus(uint32 pb, uint32 dce);
 
 
 // System specific and internal functions/data
-extern bool VideoInit(bool classic);
+extern bool VideoInit(void);
 extern void VideoExit(void);
 
 extern void VideoQuitFullScreen(void);

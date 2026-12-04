@@ -196,23 +196,17 @@ static void build_cpufunctbl (void)
 {
 	int i;
 	unsigned long opcode;
-	unsigned int cpu_level = 0;		// 68000 (default)
+	unsigned int cpu_level;
 	if (CPUType == 4)
 		cpu_level = 4;		// 68040 with FPU
-	else {
-		if (FPUType)
-			cpu_level = 3;	// 68020 with FPU
-		else if (CPUType >= 2)
-			cpu_level = 2;	// 68020
-		else if (CPUType == 1)
-			cpu_level = 1;
-	}
+	else if (FPUType)
+		cpu_level = 3;		// 68020/68030 with FPU
+	else
+		cpu_level = 2;		// 68020/68030
 	struct cputbl *tbl = (
 				cpu_level == 4 ? op_smalltbl_0_ff
 				: cpu_level == 3 ? op_smalltbl_1_ff
-				: cpu_level == 2 ? op_smalltbl_2_ff
-				: cpu_level == 1 ? op_smalltbl_3_ff
-				: op_smalltbl_4_ff);
+				: op_smalltbl_2_ff);
 
 	for (opcode = 0; opcode < 65536; opcode++)
 		cpufunctbl[cft_map (opcode)] = op_illg_1;
@@ -285,7 +279,7 @@ struct regstruct regs, lastint_regs;
 static long int m68kpc_offset;
 int lastint_no;
 
-#if REAL_ADDRESSING || DIRECT_ADDRESSING
+#if DIRECT_ADDRESSING
 #define get_ibyte_1(o) get_byte(get_virtual_address(regs.pc_p) + (o) + 1)
 #define get_iword_1(o) get_word(get_virtual_address(regs.pc_p) + (o))
 #define get_ilong_1(o) get_long(get_virtual_address(regs.pc_p) + (o))
@@ -497,30 +491,6 @@ uae_u32 get_disp_ea_020 (uae_u32 base, uae_u32 dp)
 	}
 }
 
-uae_u32 get_disp_ea_000 (uae_u32 base, uae_u32 dp)
-{
-	int reg = (dp >> 12) & 15;
-	uae_s32 regd = regs.regs[reg];
-#if 1
-	if ((dp & 0x800) == 0)
-		regd = (uae_s32)(uae_s16)regd;
-	return base + (uae_s8)dp + regd;
-#else
-	/* Branch-free code... benchmark this again now that
-	 * things are no longer inline.  */
-	uae_s32 regd16;
-	uae_u32 mask;
-	mask = ((dp & 0x800) >> 11) - 1;
-	regd16 = (uae_s32)(uae_s16)regd;
-	regd16 &= mask;
-	mask = ~mask;
-	base += (uae_s8)dp;
-	regd &= mask;
-	regd |= regd16;
-	return base + regd;
-#endif
-}
-
 void MakeSR (void)
 {
 #if 0
@@ -559,36 +529,24 @@ static void MakeFromSR_x (int t0trace)
 	SET_ZFLG ((regs.sr >> 2) & 1);
 	SET_VFLG ((regs.sr >> 1) & 1);
 	SET_CFLG (regs.sr & 1);
-	if (CPUType >= 2) {
-		if (olds != regs.s) {
-			if (olds) {
-				if (oldm)
-					regs.msp = m68k_areg(regs, 7);
-				else
-					regs.isp = m68k_areg(regs, 7);
-				m68k_areg(regs, 7) = regs.usp;
-			} else {
-				regs.usp = m68k_areg(regs, 7);
-				m68k_areg(regs, 7) = regs.m ? regs.msp : regs.isp;
-			}
-		} else if (olds && oldm != regs.m) {
-			if (oldm) {
+	if (olds != regs.s) {
+		if (olds) {
+			if (oldm)
 				regs.msp = m68k_areg(regs, 7);
-				m68k_areg(regs, 7) = regs.isp;
-			} else {
+			else
 				regs.isp = m68k_areg(regs, 7);
-				m68k_areg(regs, 7) = regs.msp;
-			}
+			m68k_areg(regs, 7) = regs.usp;
+		} else {
+			regs.usp = m68k_areg(regs, 7);
+			m68k_areg(regs, 7) = regs.m ? regs.msp : regs.isp;
 		}
-	} else {
-		if (olds != regs.s) {
-			if (olds) {
-				regs.isp = m68k_areg(regs, 7);
-				m68k_areg(regs, 7) = regs.usp;
-			} else {
-				regs.usp = m68k_areg(regs, 7);
-				m68k_areg(regs, 7) = regs.isp;
-			}
+	} else if (olds && oldm != regs.m) {
+		if (oldm) {
+			regs.msp = m68k_areg(regs, 7);
+			m68k_areg(regs, 7) = regs.isp;
+		} else {
+			regs.isp = m68k_areg(regs, 7);
+			m68k_areg(regs, 7) = regs.msp;
 		}
 	}
 
@@ -600,7 +558,7 @@ static void MakeFromSR_x (int t0trace)
 	   SR-modifying instructions (including STOP).  */
 		SPCFLAGS_CLEAR( SPCFLAG_TRACE );
 	/* An SR write with T0 already set is traced, even if it clears T0 (as in fs-uae). */
-	if (t0trace && changed && oldt0 && CPUType >= 2 && !regs.stopped) {
+	if (t0trace && changed && oldt0 && !regs.stopped) {
 		SPCFLAGS_CLEAR( SPCFLAG_TRACE );
 		SPCFLAGS_SET( SPCFLAG_DOTRACE );
 	}
@@ -616,10 +574,10 @@ void MakeFromSR_T0 (void)
 	MakeFromSR_x(1);
 }
 
-/* Called by change-of-flow instructions: T0 (without T1) traces them (68020 and later). */
+/* Called by change-of-flow instructions: T0 (without T1) traces them. */
 void check_t0_trace (void)
 {
-	if (regs.t0 && !regs.t1 && CPUType >= 2) {
+	if (regs.t0 && !regs.t1) {
 		SPCFLAGS_CLEAR( SPCFLAG_TRACE );
 		SPCFLAGS_SET( SPCFLAG_DOTRACE );
 	}
@@ -633,78 +591,60 @@ void Exception(int nr, uaecptr oldpc)
 	uae_u16 stacked_sr;
 	if (!regs.s) {
 		regs.usp = m68k_areg(regs, 7);
-		if (CPUType >= 2)
-			m68k_areg(regs, 7) = regs.m ? regs.msp : regs.isp;
-		else
-			m68k_areg(regs, 7) = regs.isp;
+		m68k_areg(regs, 7) = regs.m ? regs.msp : regs.isp;
 		regs.s = 1;
 	}
-	if (CPUType > 0) {
-		if (nr == 3 && CPUType >= 4) {
-			/* 68040 odd PC address error: format 2 with the fault address (fs-uae) */
-			m68k_areg(regs, 7) -= 4;
-			put_long (m68k_areg(regs, 7), last_fault_for_exception_3);
+	if (nr == 3 && CPUType >= 4) {
+		/* 68040 odd PC address error: format 2 with the fault address (fs-uae) */
+		m68k_areg(regs, 7) -= 4;
+		put_long (m68k_areg(regs, 7), last_fault_for_exception_3);
+		m68k_areg(regs, 7) -= 2;
+		put_word (m68k_areg(regs, 7), 0x2000 + nr * 4);
+	} else if (nr == 3) {
+		/* 68020/030 odd PC address error: format B long bus cycle fault frame
+		 * (fs-uae). SSW: instruction fetch, read, word size. Internal state is 0. */
+		uae_u16 ssw = (sv ? 4 : 0) | 2 | 0x40 | 0x20;
+		m68k_areg(regs, 7) -= 84;
+		for (int i = 0; i < 84; i += 4)
+			put_long (m68k_areg(regs, 7) + i, 0);
+		put_word (m68k_areg(regs, 7) + 2, ssw);
+		put_long (m68k_areg(regs, 7) + 8, last_fault_for_exception_3);	/* data cycle fault address */
+		put_long (m68k_areg(regs, 7) + 0x24, last_fault_for_exception_3);	/* data input buffer */
+		m68k_areg(regs, 7) -= 2;
+		put_word (m68k_areg(regs, 7), 0xb000 + nr * 4);
+	} else if (nr == 2) {
+		int i;
+		/* @@@ this is probably wrong (?) */
+		for (i = 0 ; i < 12 ; i++) {
 			m68k_areg(regs, 7) -= 2;
-			put_word (m68k_areg(regs, 7), 0x2000 + nr * 4);
-		} else if (nr == 3 && CPUType >= 2) {
-			/* 68020/030 odd PC address error: format B long bus cycle fault frame
-			 * (fs-uae). SSW: instruction fetch, read, word size. Internal state is 0. */
-			uae_u16 ssw = (sv ? 4 : 0) | 2 | 0x40 | 0x20;
-			m68k_areg(regs, 7) -= 84;
-			for (int i = 0; i < 84; i += 4)
-				put_long (m68k_areg(regs, 7) + i, 0);
-			put_word (m68k_areg(regs, 7) + 2, ssw);
-			put_long (m68k_areg(regs, 7) + 8, last_fault_for_exception_3);	/* data cycle fault address */
-			put_long (m68k_areg(regs, 7) + 0x24, last_fault_for_exception_3);	/* data input buffer */
-			m68k_areg(regs, 7) -= 2;
-			put_word (m68k_areg(regs, 7), 0xb000 + nr * 4);
-		} else if (nr == 2 || nr == 3) {
-			int i;
-			/* @@@ this is probably wrong (?) */
-			for (i = 0 ; i < 12 ; i++) {
-				m68k_areg(regs, 7) -= 2;
-				put_word (m68k_areg(regs, 7), 0);
-			}
-			m68k_areg(regs, 7) -= 2;
-			put_word (m68k_areg(regs, 7), 0xa000 + nr * 4);
-		} else if (nr ==5 || nr == 6 || nr == 7 || nr == 9) {
-			m68k_areg(regs, 7) -= 4;
-			put_long (m68k_areg(regs, 7), oldpc);
-			m68k_areg(regs, 7) -= 2;
-			put_word (m68k_areg(regs, 7), 0x2000 + nr * 4);
-		} else if (regs.m && nr >= 24 && nr < 32) {
-			m68k_areg(regs, 7) -= 2;
-			put_word (m68k_areg(regs, 7), nr * 4);
-			m68k_areg(regs, 7) -= 4;
-			put_long (m68k_areg(regs, 7), currpc);
-			m68k_areg(regs, 7) -= 2;
-			put_word (m68k_areg(regs, 7), regs.sr);
-			regs.sr |= (1 << 13);
-			regs.msp = m68k_areg(regs, 7);
-			regs.m = 0;
-			m68k_areg(regs, 7) = regs.isp;
-			m68k_areg(regs, 7) -= 2;
-			put_word (m68k_areg(regs, 7), 0x1000 + nr * 4);
-		} else {
-			m68k_areg(regs, 7) -= 2;
-			put_word (m68k_areg(regs, 7), nr * 4);
+			put_word (m68k_areg(regs, 7), 0);
 		}
+		m68k_areg(regs, 7) -= 2;
+		put_word (m68k_areg(regs, 7), 0xa000 + nr * 4);
+	} else if (nr ==5 || nr == 6 || nr == 7 || nr == 9) {
+		m68k_areg(regs, 7) -= 4;
+		put_long (m68k_areg(regs, 7), oldpc);
+		m68k_areg(regs, 7) -= 2;
+		put_word (m68k_areg(regs, 7), 0x2000 + nr * 4);
+	} else if (regs.m && nr >= 24 && nr < 32) {
+		m68k_areg(regs, 7) -= 2;
+		put_word (m68k_areg(regs, 7), nr * 4);
+		m68k_areg(regs, 7) -= 4;
+		put_long (m68k_areg(regs, 7), currpc);
+		m68k_areg(regs, 7) -= 2;
+		put_word (m68k_areg(regs, 7), regs.sr);
+		regs.sr |= (1 << 13);
+		regs.msp = m68k_areg(regs, 7);
+		regs.m = 0;
+		m68k_areg(regs, 7) = regs.isp;
+		m68k_areg(regs, 7) -= 2;
+		put_word (m68k_areg(regs, 7), 0x1000 + nr * 4);
 	} else {
-		if (nr == 2 || nr == 3) {
-			m68k_areg(regs, 7) -= 12;
-			/* ??????? */
-			if (nr == 3) {
-				put_long (m68k_areg(regs, 7), last_fault_for_exception_3);
-				put_word (m68k_areg(regs, 7)+4, last_op_for_exception_3);
-				put_long (m68k_areg(regs, 7)+8, last_addr_for_exception_3);
-			}
-			write_log ("Exception!\n");
-			goto kludge_me_do;
-		}
+		m68k_areg(regs, 7) -= 2;
+		put_word (m68k_areg(regs, 7), nr * 4);
 	}
 	m68k_areg(regs, 7) -= 4;
 	put_long (m68k_areg(regs, 7), currpc);
-kludge_me_do:
 	stacked_sr = regs.sr;
 	/* 68040: after RTE or RTR the stacked SR is the one from before the instruction */
 	if (nr == 3 && CPUType >= 4 && exception3_68040bug)
@@ -714,12 +654,11 @@ kludge_me_do:
 	put_word (m68k_areg(regs, 7), stacked_sr);
 	m68k_setpc (get_long (regs.vbr + 4*nr));
 	SPCFLAGS_SET( SPCFLAG_JIT_END_COMPILE );
-	fill_prefetch_0 ();
 	/* M is only cleared above, for an interrupt taken on the master stack (as in fs-uae). */
 	SPCFLAGS_CLEAR( SPCFLAG_TRACE | SPCFLAG_DOTRACE );
 	/* Before the 68040, a T1 or T0 trace stays pending across divide by zero,
 	 * CHK, TRAPV/TRAPcc and TRAP #n (as in fs-uae). */
-	if ((regs.t1 || (regs.t0 && CPUType >= 2)) && CPUType < 4
+	if ((regs.t1 || regs.t0) && CPUType < 4
 			&& (nr == 5 || nr == 6 || nr == 7 || (nr >= 32 && nr <= 47)))
 		SPCFLAGS_SET( SPCFLAG_DOTRACE );
 	regs.t1 = regs.t0 = 0;
@@ -761,10 +700,6 @@ static uae_u16 fake_mmusr_030;
 static int movec_illg (int regno)
 {
 	switch (CPUType) {
-	case 1:
-		if ((regno & 0x7ff) <= 1)
-			return 0;
-		break;
 	case 2:
 	case 3:
 		if ((regno & 0x7ff) <= 2)
@@ -1147,7 +1082,6 @@ void m68k_reset (void)
 {
 	m68k_areg (regs, 7) = 0x2000;
 	m68k_setpc (ROMBaseMac + 0x2a);
-	fill_prefetch_0 ();
 	regs.s = 1;
 	regs.m = 0;
 	regs.stopped = 0;

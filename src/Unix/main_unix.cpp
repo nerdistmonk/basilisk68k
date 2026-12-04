@@ -35,7 +35,7 @@
 
 #include <pthread.h>
 
-#if REAL_ADDRESSING || DIRECT_ADDRESSING
+#if DIRECT_ADDRESSING
 # include <sys/mman.h>
 #endif
 
@@ -81,7 +81,6 @@ const int ROM_MAX_SIZE = 0x100000;
 int CPUType;
 bool CPUIs68060;
 int FPUType;
-bool TwentyFourBitAddressing;
 
 
 // Global variables
@@ -102,10 +101,6 @@ static pthread_attr_t tick_thread_attr;				// 60Hz thread attributes
 
 #if USE_SCRATCHMEM_SUBTERFUGE
 uint8 *ScratchMem = NULL;			// Scratch memory for Mac ROM writes
-#endif
-
-#if REAL_ADDRESSING
-static bool lm_area_mapped = false;	// Flag: Low Memory area mmap()ped
 #endif
 
 static rpc_connection_t *gui_connection = NULL;	// RPC connection to the GUI
@@ -144,13 +139,6 @@ void *vm_acquire_mac(size_t size)
 {
 	return vm_acquire(size, VM_MAP_DEFAULT | VM_MAP_32BIT);
 }
-
-#if REAL_ADDRESSING
-static int vm_acquire_mac_fixed(void *addr, size_t size)
-{
-	return vm_acquire_fixed(addr, size, VM_MAP_DEFAULT | VM_MAP_32BIT);
-}
-#endif
 
 /*
  *  SIGSEGV handler
@@ -440,28 +428,12 @@ int main(int argc, char **argv)
 	if (RAMSize > 1023*1024*1024)						// Cap to 1023MB (APD crashes at 1GB)
 		RAMSize = 1023*1024*1024;
 
-#if REAL_ADDRESSING || DIRECT_ADDRESSING
+#if DIRECT_ADDRESSING
 	RAMSize = RAMSize & -getpagesize();					// Round down to page boundary
 #endif
 	
 	// Initialize VM system
 	vm_init();
-
-#if REAL_ADDRESSING
-	// Create the Low Memory area (0x0000..0x2000)
-	if (vm_acquire_mac_fixed(0, 0x2000) == 0) {
-		D(bug("Could allocate the Low Memory globals\n"));
-		lm_area_mapped = true;
-	}
-	
-	// Exit on failure
-	else {
-		sprintf(str, GetString(STR_LOW_MEM_MMAP_ERR), strerror(errno));
-		ErrorAlert(str);
-		quit_status = 1;
-		QuitEmulator();
-	}
-#endif /* REAL_ADDRESSING */
 
 	// Create areas for Mac RAM and ROM
 	{
@@ -481,28 +453,15 @@ int main(int argc, char **argv)
 #endif
 		RAMBaseHost = ram_rom_area;
 		ROMBaseHost = RAMBaseHost + RAMSize;
+#if USE_SCRATCHMEM_SUBTERFUGE
 		ScratchMem = ROMBaseHost + ROM_MAX_SIZE + SCRATCH_MEM_SIZE / 2;
-	}
-
-#if REAL_ADDRESSING && USE_SCRATCHMEM_SUBTERFUGE
-	// Allocate scratch memory
-	ScratchMem = (uint8 *)vm_acquire_mac(SCRATCH_MEM_SIZE);
-	if (ScratchMem == VM_MAP_FAILED) {
-		ErrorAlert(STR_NO_MEM_ERR);
-		quit_status = 1;
-		QuitEmulator();
-	}
-	ScratchMem += SCRATCH_MEM_SIZE/2;	// ScratchMem points to middle of block
 #endif
+	}
 
 #if DIRECT_ADDRESSING
 	// RAMBaseMac shall always be zero
 	MEMBaseDiff = (uintptr)RAMBaseHost;
 	RAMBaseMac = 0;
-	ROMBaseMac = Host2MacAddr(ROMBaseHost);
-#endif
-#if REAL_ADDRESSING
-	RAMBaseMac = Host2MacAddr(RAMBaseHost);
 	ROMBaseMac = Host2MacAddr(ROMBaseHost);
 #endif
 
@@ -625,20 +584,6 @@ void QuitEmulator(void)
 		ROMBaseHost = NULL;
 	}
 
-#if REAL_ADDRESSING && USE_SCRATCHMEM_SUBTERFUGE
-	// Delete scratch memory area
-	if (ScratchMem != (uint8 *)VM_MAP_FAILED) {
-		vm_release((void *)(ScratchMem - SCRATCH_MEM_SIZE/2), SCRATCH_MEM_SIZE);
-		ScratchMem = NULL;
-	}
-#endif
-
-#if REAL_ADDRESSING
-	// Delete Low Memory area
-	if (lm_area_mapped)
-		vm_release(0, 0x2000);
-#endif
-	
 	// Exit VM wrappers
 	vm_exit();
 
@@ -826,10 +771,8 @@ static void one_tick(...)
 #endif
 
 	// Trigger 60Hz interrupt
-	if (ROMVersion != ROM_VERSION_CLASSIC || HasMacStarted()) {
-		SetInterruptFlag(INTFLAG_60HZ);
-		TriggerInterrupt();
-	}
+	SetInterruptFlag(INTFLAG_60HZ);
+	TriggerInterrupt();
 }
 
 bool tick_inhibit;

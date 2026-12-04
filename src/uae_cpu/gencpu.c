@@ -47,8 +47,6 @@
 static FILE *headerfile;
 static FILE *stblfile;
 
-static int using_prefetch;
-static int using_exception_3;
 static int cpu_level;
 
 /* For the current opcode, the next lower level that will have different code.
@@ -160,10 +158,7 @@ static const char *gen_nextilong (void)
 
     insn_n_cycles += 4;
 
-    if (using_prefetch)
-	sprintf (buffer, "get_ilong_prefetch(%d)", r);
-    else
-	sprintf (buffer, "get_ilong(%d)", r);
+    sprintf (buffer, "get_ilong(%d)", r);
     return buffer;
 }
 
@@ -175,10 +170,7 @@ static const char *gen_nextiword (void)
 
     insn_n_cycles += 2;
 
-    if (using_prefetch)
-	sprintf (buffer, "get_iword_prefetch(%d)", r);
-    else
-	sprintf (buffer, "get_iword(%d)", r);
+    sprintf (buffer, "get_iword(%d)", r);
     return buffer;
 }
 
@@ -190,23 +182,8 @@ static const char *gen_nextibyte (void)
 
     insn_n_cycles += 2;
 
-    if (using_prefetch)
-	sprintf (buffer, "get_ibyte_prefetch(%d)", r);
-    else
-	sprintf (buffer, "get_ibyte(%d)", r);
+    sprintf (buffer, "get_ibyte(%d)", r);
     return buffer;
-}
-
-static void fill_prefetch_0 (void)
-{
-    if (using_prefetch)
-	printf ("fill_prefetch_0 ();\n");
-}
-
-static void fill_prefetch_2 (void)
-{
-    if (using_prefetch)
-	printf ("fill_prefetch_2 ();\n");
 }
 
 static void swap_opcode (void)
@@ -221,21 +198,10 @@ static void sync_m68k_pc (void)
     if (m68k_pc_offset == 0)
 	return;
     printf ("m68k_incpc(%d);\n", m68k_pc_offset);
-    switch (m68k_pc_offset) {
-     case 0:
-	/*fprintf (stderr, "refilling prefetch at 0\n"); */
-	break;
-     case 2:
-	fill_prefetch_2 ();
-	break;
-     default:
-	fill_prefetch_0 ();
-	break;
-    }
     m68k_pc_offset = 0;
 }
 
-/* getv == 1: fetch data; getv != 0: check for odd address. If movem != 0,
+/* getv == 1: fetch data. If movem != 0,
  * the calling routine handles Apdi and Aipi modes.
  * gb-- movem == 2 means the same thing but for a MOVE16 instruction */
 static void genamode (amodes mode, char *reg, wordsizes size, char *name, int getv, int movem)
@@ -303,33 +269,19 @@ static void genamode (amodes mode, char *reg, wordsizes size, char *name, int ge
 	printf ("\tuaecptr %sa = m68k_areg(regs, %s) + (uae_s32)(uae_s16)%s;\n", name, reg, gen_nextiword ());
 	break;
      case Ad8r:
-	if (cpu_level > 1) {
-	    if (next_cpu_level < 1)
-		next_cpu_level = 1;
-	    sync_m68k_pc ();
-	    start_brace ();
-	    printf ("\tuaecptr %sa = get_disp_ea_020(m68k_areg(regs, %s), next_iword());\n", name, reg);
-	} else
-	    printf ("\tuaecptr %sa = get_disp_ea_000(m68k_areg(regs, %s), %s);\n", name, reg, gen_nextiword ());
-
+	sync_m68k_pc ();
+	start_brace ();
+	printf ("\tuaecptr %sa = get_disp_ea_020(m68k_areg(regs, %s), next_iword());\n", name, reg);
 	break;
      case PC16:
 	printf ("\tuaecptr %sa = m68k_getpc () + %d;\n", name, m68k_pc_offset);
 	printf ("\t%sa += (uae_s32)(uae_s16)%s;\n", name, gen_nextiword ());
 	break;
      case PC8r:
-	if (cpu_level > 1) {
-	    if (next_cpu_level < 1)
-		next_cpu_level = 1;
-	    sync_m68k_pc ();
-	    start_brace ();
-	    printf ("\tuaecptr tmppc = m68k_getpc();\n");
-	    printf ("\tuaecptr %sa = get_disp_ea_020(tmppc, next_iword());\n", name);
-	} else {
-	    printf ("\tuaecptr tmppc = m68k_getpc() + %d;\n", m68k_pc_offset);
-	    printf ("\tuaecptr %sa = get_disp_ea_000(tmppc, %s);\n", name, gen_nextiword ());
-	}
-
+	sync_m68k_pc ();
+	start_brace ();
+	printf ("\tuaecptr tmppc = m68k_getpc();\n");
+	printf ("\tuaecptr %sa = get_disp_ea_020(tmppc, next_iword());\n", name);
 	break;
      case absw:
 	printf ("\tuaecptr %sa = (uae_s32)(uae_s16)%s;\n", name, gen_nextiword ());
@@ -380,18 +332,6 @@ static void genamode (amodes mode, char *reg, wordsizes size, char *name, int ge
 
     /* We get here for all non-reg non-immediate addressing modes to
      * actually fetch the value. */
-
-    if (using_exception_3 && getv != 0 && size != sz_byte) {	    
-	printf ("\tif ((%sa & 1) != 0) {\n", name);
-	printf ("\t\tlast_fault_for_exception_3 = %sa;\n", name);
-	printf ("\t\tlast_op_for_exception_3 = opcode;\n");
-	printf ("\t\tlast_addr_for_exception_3 = m68k_getpc() + %d;\n", m68k_pc_offset);
-	printf ("\t\tException(3, 0);\n");
-	printf ("\t\tgoto %s;\n", endlabelstr);
-	printf ("\t}\n");
-	need_endlabel = 1;
-	start_brace ();
-    }
 
     if (getv == 1) {
 	switch (size) {
@@ -476,8 +416,6 @@ static void genastore (char *from, amodes mode, char *reg, wordsizes size, char 
      case absl:
      case PC16:
      case PC8r:
-	if (using_prefetch)
-	    sync_m68k_pc ();
 	switch (size) {
 	 case sz_byte:
 	    insn_n_cycles += 2;
@@ -485,14 +423,10 @@ static void genastore (char *from, amodes mode, char *reg, wordsizes size, char 
 	    break;
 	 case sz_word:
 	    insn_n_cycles += 2;
-	    if (cpu_level < 2 && (mode == PC16 || mode == PC8r))
-		abort ();
 	    printf ("\tput_word(%sa,%s);\n", to, from);
 	    break;
 	 case sz_long:
 	    insn_n_cycles += 4;
-	    if (cpu_level < 2 && (mode == PC16 || mode == PC8r))
-		abort ();
 	    printf ("\tput_long(%sa,%s);\n", to, from);
 	    break;
 	 default:
@@ -547,21 +481,13 @@ static void genmovemle (uae_u16 opcode)
 
     printf ("\tuae_u16 mask = %s;\n", gen_nextiword ());
     genamode (table68k[opcode].dmode, "dstreg", table68k[opcode].size, "src", 2, 1);
-    if (using_prefetch)
-	sync_m68k_pc ();
 
     start_brace ();
     if (table68k[opcode].dmode == Apdi) {
 	printf ("\tuae_u16 amask = mask & 0xff, dmask = (mask >> 8) & 0xff;\n");
-	if (cpu_level > 1) {
-	    /* 68020 and later store An minus the operand size when An is in the list. */
-	    if (next_cpu_level < 1)
-		next_cpu_level = 1;
-	    printf ("\twhile (amask) { srca -= %d; %s m68k_areg(regs, movem_index2[amask]) - (movem_index2[amask] == (int)dstreg ? %d : 0)); amask = movem_next[amask]; }\n",
-		    size, putcode, size);
-	} else
-	    printf ("\twhile (amask) { srca -= %d; %s m68k_areg(regs, movem_index2[amask])); amask = movem_next[amask]; }\n",
-		    size, putcode);
+	/* 68020 and later store An minus the operand size when An is in the list. */
+	printf ("\twhile (amask) { srca -= %d; %s m68k_areg(regs, movem_index2[amask]) - (movem_index2[amask] == (int)dstreg ? %d : 0)); amask = movem_next[amask]; }\n",
+		size, putcode, size);
 	printf ("\twhile (dmask) { srca -= %d; %s m68k_dreg(regs, movem_index2[dmask])); dmask = movem_next[dmask]; }\n",
 		size, putcode);
 	printf ("\tm68k_areg(regs, dstreg) = srca;\n");
@@ -843,11 +769,7 @@ static int source_is_imm1_8 (struct instr *i)
 /* T0 trace (as in fs-uae): change-of-flow instructions on the 68020 and later. */
 static void check_trace (void)
 {
-    if (cpu_level >= 2) {
-	printf ("\tif (regs.t0) check_t0_trace();\n");
-	if (next_cpu_level < 1)
-	    next_cpu_level = 1;
-    }
+    printf ("\tif (regs.t0) check_t0_trace();\n");
 }
 
 /* Odd jump target checks (fs-uae): 68020 and later only. The 68040 differs
@@ -891,13 +813,7 @@ static void gen_opcode (unsigned long int opcode)
     switch (curi->plev) {
      case 0: /* not privileged */
 	break;
-     case 1: /* unprivileged only on 68000 */
-	if (cpu_level == 0)
-	    break;
-	if (next_cpu_level < 0)
-	    next_cpu_level = 0;
-
-	/* fall through */
+     case 1: /* unprivileged only on 68000, so privileged here */
      case 2: /* privileged */
 	printf ("if (!regs.s) { Exception(8,0); goto %s; }\n", endlabelstr);
 	need_endlabel = 1;
@@ -1267,23 +1183,11 @@ static void gen_opcode (unsigned long int opcode)
 	printf ("\tm68k_setstopped(1);\n");
 	break;
      case i_RTE:
-	if (cpu_level == 0) {
-	    genamode (Aipi, "7", sz_word, "sr", 1, 0);
-	    genamode (Aipi, "7", sz_long, "pc", 1, 0);
-	    printf ("\tregs.sr = sr; m68k_setpc_rte(pc);\n");
-	    fill_prefetch_0 ();
-	    printf ("\tMakeFromSR();\n");
-	} else {
+	{
 	    int old_brace_level = n_braces;
-	    /* The accepted frame formats differ for 68040, 68020/030 and 68010. */
-	    if (cpu_level == 4) {
-		if (next_cpu_level < 3)
-		    next_cpu_level = 3;
-	    } else if (cpu_level >= 2) {
-		if (next_cpu_level < 1)
-		    next_cpu_level = 1;
-	    } else if (next_cpu_level < 0)
-		next_cpu_level = 0;
+	    /* The accepted frame formats differ for 68040 and 68020/030. */
+	    if (cpu_level == 4 && next_cpu_level < 3)
+		next_cpu_level = 3;
 	    if (cpu_level == 4)
 		printf ("\tMakeSR(); uae_u16 oldsr = regs.sr;\n");
 	    printf ("\tuae_u16 newsr; uae_u32 newpc; for (;;) {\n");
@@ -1294,12 +1198,6 @@ static void gen_opcode (unsigned long int opcode)
 	    printf ("\tif ((format & 0xF000) == 0x0000) { break; }\n");
 	    printf ("\telse if ((format & 0xF000) == 0x1000) { ; }\n");
 	    printf ("\telse if ((format & 0xF000) == 0x2000) { m68k_areg(regs, 7) += 4; break; }\n");
-	    if (cpu_level == 1) {
-		/* gb-- the next two lines are deleted in Bernie's gencpu.c */
-		printf ("\telse if ((format & 0xF000) == 0x3000) { m68k_areg(regs, 7) += 4; break; }\n");
-		printf ("\telse if ((format & 0xF000) == 0x7000) { m68k_areg(regs, 7) += 52; break; }\n");
-		printf ("\telse if ((format & 0xF000) == 0x8000) { m68k_areg(regs, 7) += 50; break; }\n");
-	    }
 	    /* Formats 3, 4 and 7 are 68040 only; 9, A and B are 68020/68030 only (fs-uae). */
 	    if (cpu_level == 4) {
 		printf ("\telse if ((format & 0xF000) == 0x3000) { m68k_areg(regs, 7) += 4; break; }\n");
@@ -1314,38 +1212,32 @@ static void gen_opcode (unsigned long int opcode)
 	    printf ("\tregs.sr = newsr; %sMakeFromSR_T0();\n}\n", cpu_level == 4 ? "oldsr = newsr; " : "");
 	    pop_braces (old_brace_level);
 	    printf ("\tregs.sr = newsr; MakeFromSR_T0();\n");
-	    if (cpu_level >= 2) {
-		printf ("\tif (newpc & 1) {\n");
-		if (cpu_level == 4)
-		    printf ("\t\tMakeFromSR(); exception3_read_prefetch_68040bug(opcode, newpc, oldsr);\n");
-		else
-		    printf ("\t\texception3_read_prefetch(opcode, newpc);\n");
-		printf ("\t\tgoto %s;\n\t}\n", endlabelstr);
-	    }
+	    printf ("\tif (newpc & 1) {\n");
+	    if (cpu_level == 4)
+		printf ("\t\tMakeFromSR(); exception3_read_prefetch_68040bug(opcode, newpc, oldsr);\n");
+	    else
+		printf ("\t\texception3_read_prefetch(opcode, newpc);\n");
+	    printf ("\t\tgoto %s;\n\t}\n", endlabelstr);
 	    printf ("\tm68k_setpc_rte(newpc);\n");
-	    fill_prefetch_0 ();
 	    need_endlabel = 1;
 	}
-	/* PC is set and prefetch filled. */
+	/* PC is set. */
 	m68k_pc_offset = 0;
 	break;
      case i_RTD:
 	genamode (Aipi, "7", sz_long, "pc", 1, 0);
 	genamode (curi->smode, "srcreg", curi->size, "offs", 1, 0);
 	printf ("\tm68k_areg(regs, 7) += offs;\n");
-	if (cpu_level >= 2) {
-	    odd_target_040_variant ();
-	    printf ("\tif (pc & 1) {\n");
-	    if (cpu_level == 4)
-		printf ("\t\tm68k_areg(regs, 7) -= 4 + offs;\n");
-	    printf ("\t\texception3_read_prefetch(opcode, pc);\n");
-	    printf ("\t\tgoto %s;\n\t}\n", endlabelstr);
-	    need_endlabel = 1;
-	}
+	odd_target_040_variant ();
+	printf ("\tif (pc & 1) {\n");
+	if (cpu_level == 4)
+	    printf ("\t\tm68k_areg(regs, 7) -= 4 + offs;\n");
+	printf ("\t\texception3_read_prefetch(opcode, pc);\n");
+	printf ("\t\tgoto %s;\n\t}\n", endlabelstr);
+	need_endlabel = 1;
 	printf ("\tm68k_setpc_rte(pc);\n");
-	fill_prefetch_0 ();
 	check_trace ();
-	/* PC is set and prefetch filled. */
+	/* PC is set. */
 	m68k_pc_offset = 0;
 	break;
      case i_LINK:
@@ -1363,21 +1255,17 @@ static void gen_opcode (unsigned long int opcode)
 	genastore ("old", curi->smode, "srcreg", curi->size, "src");
 	break;
      case i_RTS:
-	if (cpu_level >= 2) {
-	    odd_target_040_variant ();
-	    printf ("\tuaecptr oldpc = m68k_getpc();\n");
-	    printf ("\tm68k_do_rts();\n");
-	    printf ("\tif (m68k_getpc() & 1) {\n");
-	    printf ("\t\tuaecptr faultpc = m68k_getpc();\n");
-	    printf ("\t\tm68k_setpc(oldpc);\n");
-	    if (cpu_level == 4)
-		printf ("\t\tm68k_areg(regs, 7) -= 4;\n");
-	    printf ("\t\texception3_read_prefetch(opcode, faultpc);\n");
-	    printf ("\t\tgoto %s;\n\t}\n", endlabelstr);
-	    need_endlabel = 1;
-	} else
-	    printf ("\tm68k_do_rts();\n");
-	fill_prefetch_0 ();
+	odd_target_040_variant ();
+	printf ("\tuaecptr oldpc = m68k_getpc();\n");
+	printf ("\tm68k_do_rts();\n");
+	printf ("\tif (m68k_getpc() & 1) {\n");
+	printf ("\t\tuaecptr faultpc = m68k_getpc();\n");
+	printf ("\t\tm68k_setpc(oldpc);\n");
+	if (cpu_level == 4)
+	    printf ("\t\tm68k_areg(regs, 7) -= 4;\n");
+	printf ("\t\texception3_read_prefetch(opcode, faultpc);\n");
+	printf ("\t\tgoto %s;\n\t}\n", endlabelstr);
+	need_endlabel = 1;
 	check_trace ();
 	m68k_pc_offset = 0;
 	break;
@@ -1391,114 +1279,69 @@ static void gen_opcode (unsigned long int opcode)
 	printf ("\tMakeSR();\n");
 	genamode (Aipi, "7", sz_word, "sr", 1, 0);
 	genamode (Aipi, "7", sz_long, "pc", 1, 0);
-	if (cpu_level >= 2) {
-	    odd_target_040_variant ();
-	    printf ("\tif (pc & 1) {\n");
-	    if (cpu_level == 4) {
-		printf ("\t\tm68k_areg(regs, 7) -= 6;\n");
-		printf ("\t\tuae_u16 oldsr = regs.sr;\n");
-	    }
-	    printf ("\t\tregs.sr &= 0xFF00; sr &= 0xFF;\n");
-	    printf ("\t\tregs.sr |= sr;\n");
-	    printf ("\t\tMakeFromSR();\n");
-	    if (cpu_level == 4)
-		printf ("\t\texception3_read_prefetch_68040bug(opcode, pc, oldsr);\n");
-	    else {
-		printf ("\t\tm68k_incpc(2);\n");
-		printf ("\t\texception3_read_prefetch(opcode, pc);\n");
-	    }
-	    printf ("\t\tgoto %s;\n\t}\n", endlabelstr);
-	    need_endlabel = 1;
+	odd_target_040_variant ();
+	printf ("\tif (pc & 1) {\n");
+	if (cpu_level == 4) {
+	    printf ("\t\tm68k_areg(regs, 7) -= 6;\n");
+	    printf ("\t\tuae_u16 oldsr = regs.sr;\n");
 	}
+	printf ("\t\tregs.sr &= 0xFF00; sr &= 0xFF;\n");
+	printf ("\t\tregs.sr |= sr;\n");
+	printf ("\t\tMakeFromSR();\n");
+	if (cpu_level == 4)
+	    printf ("\t\texception3_read_prefetch_68040bug(opcode, pc, oldsr);\n");
+	else {
+	    printf ("\t\tm68k_incpc(2);\n");
+	    printf ("\t\texception3_read_prefetch(opcode, pc);\n");
+	}
+	printf ("\t\tgoto %s;\n\t}\n", endlabelstr);
+	need_endlabel = 1;
 	printf ("\tregs.sr &= 0xFF00; sr &= 0xFF;\n");
 	printf ("\tregs.sr |= sr; m68k_setpc(pc);\n");
-	fill_prefetch_0 ();
 	printf ("\tMakeFromSR();\n");
 	check_trace ();
 	m68k_pc_offset = 0;
 	break;
      case i_JSR:
 	genamode (curi->smode, "srcreg", curi->size, "src", 0, 0);
-	if (cpu_level >= 2) {
-	    odd_target_040_variant ();
-	    printf ("\tif (srca & 1) {\n");
-	    printf ("\t\tm68k_setpc(srca);\n");
-	    if (cpu_level < 4)
-		printf ("\t\tm68k_areg(regs, 7) -= 4;\n");
-	    printf ("\t\texception3_read_prefetch(opcode, srca);\n");
-	    printf ("\t\tgoto %s;\n\t}\n", endlabelstr);
-	    need_endlabel = 1;
-	}
+	odd_target_040_variant ();
+	printf ("\tif (srca & 1) {\n");
+	printf ("\t\tm68k_setpc(srca);\n");
+	if (cpu_level < 4)
+	    printf ("\t\tm68k_areg(regs, 7) -= 4;\n");
+	printf ("\t\texception3_read_prefetch(opcode, srca);\n");
+	printf ("\t\tgoto %s;\n\t}\n", endlabelstr);
+	need_endlabel = 1;
 	printf ("\tm68k_do_jsr(m68k_getpc() + %d, srca);\n", m68k_pc_offset);
-	fill_prefetch_0 ();
 	check_trace ();
 	m68k_pc_offset = 0;
 	break;
      case i_JMP:
 	genamode (curi->smode, "srcreg", curi->size, "src", 0, 0);
-	if (cpu_level >= 2) {
-	    printf ("\tif (srca & 1) {\n");
-	    printf ("\t\tm68k_incpc(2);\n");
-	    printf ("\t\texception3_read_prefetch(opcode, srca);\n");
-	    printf ("\t\tgoto %s;\n\t}\n", endlabelstr);
-	    need_endlabel = 1;
-	}
+	printf ("\tif (srca & 1) {\n");
+	printf ("\t\tm68k_incpc(2);\n");
+	printf ("\t\texception3_read_prefetch(opcode, srca);\n");
+	printf ("\t\tgoto %s;\n\t}\n", endlabelstr);
+	need_endlabel = 1;
 	printf ("\tm68k_setpc(srca);\n");
-	fill_prefetch_0 ();
 	check_trace ();
 	m68k_pc_offset = 0;
 	break;
      case i_BSR:
 	genamode (curi->smode, "srcreg", curi->size, "src", 1, 0);
 	printf ("\tuae_s32 s = (uae_s32)src + 2;\n");
-	if (cpu_level >= 2) {
-	    odd_target_040_variant ();
-	    printf ("\tif (s & 1) {\n");
-	    if (cpu_level < 4)
-		printf ("\t\tm68k_areg(regs, 7) -= 4;\n");
-	    printf ("\t\texception3_read_prefetch(opcode, m68k_getpc() + s);\n");
-	    printf ("\t\tgoto %s;\n\t}\n", endlabelstr);
-	    need_endlabel = 1;
-	}
-	if (using_exception_3) {
-	    printf ("\tif (src & 1) {\n");
-	    printf ("\tlast_addr_for_exception_3 = m68k_getpc() + 2;\n");
-	    printf ("\t\tlast_fault_for_exception_3 = m68k_getpc() + s;\n");
-	    printf ("\t\tlast_op_for_exception_3 = opcode; Exception(3,0); goto %s;\n", endlabelstr);
-	    printf ("\t}\n");
-	    need_endlabel = 1;
-	}
+	odd_target_040_variant ();
+	printf ("\tif (s & 1) {\n");
+	if (cpu_level < 4)
+	    printf ("\t\tm68k_areg(regs, 7) -= 4;\n");
+	printf ("\t\texception3_read_prefetch(opcode, m68k_getpc() + s);\n");
+	printf ("\t\tgoto %s;\n\t}\n", endlabelstr);
+	need_endlabel = 1;
 	printf ("\tm68k_do_bsr(m68k_getpc() + %d, s);\n", m68k_pc_offset);
-	fill_prefetch_0 ();
 	check_trace ();
 	m68k_pc_offset = 0;
 	break;
      case i_Bcc:
-	if (0 && !using_prefetch && !using_exception_3 && (cpu_level >= 2)) {
-	/* gb-- variant probably more favorable to compiler optimizations
-		    also assumes no prefetch buffer is used
-	Hmm, that would make sense with processors capable of conditional moves */
-	if (curi->size == sz_long && next_cpu_level < 1)
-		next_cpu_level = 1;
-	genamode (curi->smode, "srcreg", curi->size, "src", 1, 0);
-	printf ("\tm68k_incpc (cctrue(%d) ? ((uae_s32)src + 2) : %d);\n", curi->cc, m68k_pc_offset);
-	m68k_pc_offset = 0;
-	}
-	else {
-	/* original code for branch instructions */
-	if (curi->size == sz_long) {
-	    if (cpu_level < 2) {
-		printf ("\tm68k_incpc(2);\n");
-		printf ("\tif (!cctrue(%d)) goto %s;\n", curi->cc, endlabelstr);
-		printf ("\t\tlast_addr_for_exception_3 = m68k_getpc() + 2;\n");
-		printf ("\t\tlast_fault_for_exception_3 = m68k_getpc() + 1;\n");
-		printf ("\t\tlast_op_for_exception_3 = opcode; Exception(3,0); goto %s;\n", endlabelstr);
-		need_endlabel = 1;
-	    } else {
-		if (next_cpu_level < 1)
-		    next_cpu_level = 1;
-	    }
-	}
 	genamode (curi->smode, "srcreg", curi->size, "src", 1, 0);
 	/* The 68040 checks the target before the condition (fs-uae). */
 	if (cpu_level == 4) {
@@ -1509,26 +1352,16 @@ static void gen_opcode (unsigned long int opcode)
 	    need_endlabel = 1;
 	}
 	printf ("\tif (!cctrue(%d)) goto didnt_jump;\n", curi->cc);
-	if (cpu_level >= 2 && cpu_level < 4) {
+	if (cpu_level < 4) {
 	    printf ("\tif (src & 1) {\n");
 	    printf ("\t\texception3_read_prefetch(opcode, m68k_getpc() + 2 + (uae_s32)src);\n");
 	    printf ("\t\tgoto %s;\n\t}\n", endlabelstr);
 	    need_endlabel = 1;
 	}
-	if (using_exception_3) {
-	    printf ("\tif (src & 1) {\n");
-	    printf ("\t\tlast_addr_for_exception_3 = m68k_getpc() + 2;\n");
-	    printf ("\t\tlast_fault_for_exception_3 = m68k_getpc() + 2 + (uae_s32)src;\n");
-	    printf ("\t\tlast_op_for_exception_3 = opcode; Exception(3,0); goto %s;\n", endlabelstr);
-	    printf ("\t}\n");
-	    need_endlabel = 1;
-	}
 	printf ("\tm68k_incpc ((uae_s32)src + 2);\n");
-	fill_prefetch_0 ();
 	check_trace ();
 	printf ("return;\n");
 	printf ("didnt_jump:;\n");
-	}
 	break;
      case i_LEA:
 	genamode (curi->smode, "srcreg", curi->size, "src", 0, 0);
@@ -1555,7 +1388,7 @@ static void gen_opcode (unsigned long int opcode)
 
 	printf ("\tif (!cctrue(%d)) {\n", curi->cc);
 	genastore ("(src-1)", curi->smode, "srcreg", curi->size, "src");
-	if (cpu_level >= 2 && cpu_level < 4) {
+	if (cpu_level < 4) {
 	    printf ("\t\tif (offs & 1) {\n");
 	    printf ("\t\t\tm68k_incpc((uae_s32)offs + 2);\n");
 	    printf ("\t\t\texception3_read_prefetch(opcode, m68k_getpc());\n");
@@ -1564,16 +1397,7 @@ static void gen_opcode (unsigned long int opcode)
 	}
 
 	printf ("\t\tif (src) {\n");
-	if (using_exception_3) {
-	    printf ("\t\t\tif (offs & 1) {\n");
-	    printf ("\t\t\tlast_addr_for_exception_3 = m68k_getpc() + 2;\n");
-	    printf ("\t\t\tlast_fault_for_exception_3 = m68k_getpc() + 2 + (uae_s32)offs + 2;\n");
-	    printf ("\t\t\tlast_op_for_exception_3 = opcode; Exception(3,0); goto %s;\n", endlabelstr);
-	    printf ("\t\t}\n");
-	    need_endlabel = 1;
-	}
 	printf ("\t\t\tm68k_incpc((uae_s32)offs + 2);\n");
-	fill_prefetch_0 ();
 	check_trace ();
 	printf ("return;\n");
 	printf ("\t\t}\n");
@@ -2680,23 +2504,9 @@ static void generate_func (void)
 {
     int i, j, rp;
 
-    using_prefetch = 0;
-    using_exception_3 = 0;
-#if !USE_PREFETCH_BUFFER
-	/* gb-- No need for a prefetch buffer, nor exception 3 handling */
-	/* Anyway, Basilisk68k does not use the op_smalltbl_5 table... */
-    for (i = 0; i <= 4; i++) {
-#else
-    for (i = 0; i < 6; i++) {
-#endif
+    /* Tables 0, 1 and 2: 68040, 68020/030 with FPU, 68020/030 without FPU. */
+    for (i = 0; i <= 2; i++) {
 	cpu_level = 4 - i;
-	if (i == 5) {
-	    cpu_level = 0;
-	    using_prefetch = 1;
-	    using_exception_3 = 1;
-	    for (rp = 0; rp < nr_cpuop_funcs; rp++)
-		opcode_next_clev[rp] = 0;
-	}
 	postfix = i;
 	fprintf (stblfile, "struct cputbl CPUFUNC(op_smalltbl_%d)[] = {\n", postfix);
 

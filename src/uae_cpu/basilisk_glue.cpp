@@ -23,6 +23,7 @@
 #include "cpu_emulation.h"
 #include "main.h"
 #include "prefs.h"
+#include "rom_patches.h"
 #include "emul_op.h"
 #include "gdb_stub.h"
 
@@ -42,12 +43,10 @@ uint32 ROMBaseMac;			// ROM base (Mac address space)
 uint8 *ROMBaseHost;			// ROM base (host address space)
 uint32 ROMSize;				// Size of ROM
 
-#if !REAL_ADDRESSING
 // Mac frame buffer
 uint8 *MacFrameBaseHost;	// Frame buffer base (host address space)
 uint32 MacFrameSize;		// Size of frame buffer
 int MacFrameLayout;			// Frame buffer layout
-#endif
 
 #if DIRECT_ADDRESSING
 uintptr MEMBaseDiff;		// Global offset between a Mac address and its Host equivalent
@@ -67,11 +66,7 @@ extern bool quit_program;
 
 bool Init680x0(void)
 {
-#if REAL_ADDRESSING
-	// Mac address space = host address space
-	RAMBaseMac = (uintptr)RAMBaseHost;
-	ROMBaseMac = (uintptr)ROMBaseHost;
-#elif DIRECT_ADDRESSING
+#if DIRECT_ADDRESSING
 	// Mac address space = host address space minus constant offset (MEMBaseDiff)
 	// NOTE: MEMBaseDiff is set up in main_unix.cpp/main()
 	RAMBaseMac = 0;
@@ -79,21 +74,9 @@ bool Init680x0(void)
 #else
 	// Initialize UAE memory banks
 	RAMBaseMac = 0;
-	switch (ROMVersion) {
-		case ROM_VERSION_64K:
-		case ROM_VERSION_PLUS:
-		case ROM_VERSION_CLASSIC:
-			ROMBaseMac = 0x00400000;
-			break;
-		case ROM_VERSION_II:
-			ROMBaseMac = 0x00a00000;
-			break;
-		case ROM_VERSION_32:
-			ROMBaseMac = 0x40800000;
-			break;
-		default:
-			return false;
-	}
+	if (ROMVersion != ROM_VERSION_32)
+		return false;
+	ROMBaseMac = 0x40800000;
 	memory_init();
 #endif
 
@@ -128,7 +111,7 @@ void Exit680x0(void)
 
 void InitFrameBufferMapping(void)
 {
-#if !REAL_ADDRESSING && !DIRECT_ADDRESSING
+#if !DIRECT_ADDRESSING
 	memory_init();
 #endif
 }
@@ -202,7 +185,6 @@ void Execute68kTrap(uint16 trap, struct M68kRegisters *r)
 
 	// Execute trap
 	m68k_setpc(m68k_areg(regs, 7));
-	fill_prefetch_0();
 	quit_program = false;
 	m68k_execute();
 
@@ -211,7 +193,6 @@ void Execute68kTrap(uint16 trap, struct M68kRegisters *r)
 
 	// Restore old PC
 	m68k_setpc(oldpc);
-	fill_prefetch_0();
 
 	// Get registers
 	for (i=0; i<8; i++)
@@ -249,7 +230,6 @@ void Execute68k(uint32 addr, struct M68kRegisters *r)
 
 	// Execute routine
 	m68k_setpc(addr);
-	fill_prefetch_0();
 	quit_program = false;
 	m68k_execute();
 
@@ -258,7 +238,6 @@ void Execute68k(uint32 addr, struct M68kRegisters *r)
 
 	// Restore old PC
 	m68k_setpc(oldpc);
-	fill_prefetch_0();
 
 	// Get registers
 	for (i=0; i<8; i++)

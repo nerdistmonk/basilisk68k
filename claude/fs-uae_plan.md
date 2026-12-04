@@ -1,6 +1,6 @@
 # Replacing vendored uae_cpu with fs-uae's CPU core
 
-Status: full replacement declined by the user (2026-12-03). The core is improved in place instead; see `plan.md`, Planned work. The phases below are kept for reference only. The "Cheaper alternative" section still applies to the MMU. The SoftFloat FPU was declined too (2026-12-03): the FPU keeps host long double arithmetic, with bugs fixed one at a time. Only fs-uae's packed decimal conversion was ported (`9a80759b`). The Open questions at the end are moot.
+Status: full replacement declined by the user (2026-12-03). The core is improved in place instead; see `plan.md`, Planned work. The phases below are kept for reference only. The "Cheaper alternative" section still applies to the MMU. The SoftFloat FPU was declined too (2026-12-03): the FPU keeps host long double arithmetic, with bugs fixed one at a time. Only fs-uae's packed decimal conversion was ported (`9a80759b`). The Open questions at the end are moot. Since the 68000/68010 removal (see `completed.md`), our core has no 68000, 68010, Classic ROM, 24-bit addressing or real addressing support, so the 68000, SE/Plus and 24-bit items below no longer apply.
 
 ## Why
 

@@ -249,7 +249,6 @@ bool write_regs(const std::string &s)
 	regs.sr = (uae_u16)v[16];
 	MakeFromSR();
 	m68k_setpc(v[17]);
-	fill_prefetch_0();
 	return true;
 }
 
@@ -357,7 +356,6 @@ bool resume_cmd(const std::string &p, bool step)
 			return false;
 		}
 		m68k_setpc(addr);
-		fill_prefetch_0();
 	}
 	step_pending = step;
 	return true;

@@ -113,7 +113,6 @@ static SDL_Keycode speed_hotkey = SDLK_UNKNOWN;		// Function key of the CPU spee
 static bool speed_hotkey_esc = false;				// Flag: hotkey modifier is Esc rather than Ctrl
 static bool speed_hotkey_latched = false;			// Flag: hotkey key-down was swallowed, so swallow its key-up too
 
-static bool classic_mode = false;					// Flag: Classic Mac video mode
 
 static bool use_keycodes = false;					// Flag: Use keycodes rather than keysyms
 static int keycode_table[256];						// SDL scancode -> Mac keycode translation table
@@ -387,7 +386,7 @@ static void add_mode(int type, int width, int height, int resolution_id, int byt
 // Set Mac frame layout and base address (uses the_buffer/MacFrameBaseMac)
 static void set_mac_frame_buffer(SDL_monitor_desc &monitor, [[maybe_unused]] int depth, [[maybe_unused]] bool native_byte_order)
 {
-#if !REAL_ADDRESSING && !DIRECT_ADDRESSING
+#if !DIRECT_ADDRESSING
 	int layout = FLAYOUT_DIRECT;
 	if (depth == VIDEO_DEPTH_16BIT)
 		layout = (screen_depth == 15) ? FLAYOUT_HOST_555 : FLAYOUT_HOST_565;
@@ -1080,10 +1079,8 @@ bool SDL_monitor_desc::video_open(void)
 	return true;
 }
 
-bool VideoInit(bool classic)
+bool VideoInit(void)
 {
-	classic_mode = classic;
-
 #ifdef ENABLE_VOSF
 	// Zero the mainBuffer structure
 	mainBuffer.dirtyPages = NULL;
@@ -1126,22 +1123,10 @@ bool VideoInit(bool classic)
 	}
 
 	// Get screen mode from preferences
-	const char *mode_str = NULL;
-	if (classic_mode)
-		mode_str = "win/512/342";
-	else
-		mode_str = PrefsFindString("screen");
+	const char *mode_str = PrefsFindString("screen");
 
 	// Determine display type and default dimensions
-	int default_width, default_height;
-	if (classic) {
-		default_width = 512;
-		default_height = 384;
-	}
-	else {
-		default_width = 640;
-		default_height = 480;
-	}
+	int default_width = 640, default_height = 480;
 	display_type = DISPLAY_WINDOW;
 	if (mode_str) {
 		if (sscanf(mode_str, "win/%d/%d", &default_width, &default_height) == 2)
@@ -1209,17 +1194,13 @@ bool VideoInit(bool classic)
 
 	// Construct list of supported modes
 	if (display_type == DISPLAY_WINDOW) {
-		if (classic)
-			add_mode(display_type, 512, 342, 0x80, 64, VIDEO_DEPTH_1BIT);
-		else {
-			for (int i = 0; video_modes[i].w != 0; i++) {
-				const int w = video_modes[i].w;
-				const int h = video_modes[i].h;
-				if (i > 0 && (w >= default_width || h >= default_height))
-					continue;
-				for (int d = VIDEO_DEPTH_1BIT; d <= default_depth; d++)
-					add_mode(display_type, w, h, video_modes[i].resolution_id, TrivialBytesPerRow(w, (video_depth)d), d);
-			}
+		for (int i = 0; video_modes[i].w != 0; i++) {
+			const int w = video_modes[i].w;
+			const int h = video_modes[i].h;
+			if (i > 0 && (w >= default_width || h >= default_height))
+				continue;
+			for (int d = VIDEO_DEPTH_1BIT; d <= default_depth; d++)
+				add_mode(display_type, w, h, video_modes[i].resolution_id, TrivialBytesPerRow(w, (video_depth)d), d);
 		}
 	} else if (display_type == DISPLAY_SCREEN || display_type == DISPLAY_CHROMAKEY) {
 		for (int i = 0; video_modes[i].w != 0; i++) {
@@ -2180,7 +2161,7 @@ static void video_refresh_dga(void)
 }
 
 #ifdef ENABLE_VOSF
-#if REAL_ADDRESSING || DIRECT_ADDRESSING
+#if DIRECT_ADDRESSING
 static void video_refresh_dga_vosf(void)
 {
 	// Quit full-screen mode if requested
@@ -2265,7 +2246,7 @@ static void VideoRefreshInit(void)
 {
 	// TODO: set up specialised 8bpp VideoRefresh handlers ?
 	if (display_type == DISPLAY_SCREEN) {
-#if ENABLE_VOSF && (REAL_ADDRESSING || DIRECT_ADDRESSING)
+#if ENABLE_VOSF && (DIRECT_ADDRESSING)
 		if (use_vosf)
 			video_refresh = video_refresh_dga_vosf;
 		else

@@ -43,11 +43,7 @@ extern int open_default_rom(void);	// from prefs_unix.cpp
 #define LABEL_WIDTH 240.0f
 #define HELP_URL "https://github.com/kanjitalk755/macemu"
 
-#if REAL_ADDRESSING
-#define ABOUT_MODE "Addressing mode: Real"
-#else
 #define ABOUT_MODE "Addressing mode: Direct"
-#endif
 #define ABOUT_COPYRIGHT "© 1997-2008 Christian Bauer et al."
 static const char *sysinfo = ABOUT_MODE "\nBuilt with SDL 3 video and audio";
 

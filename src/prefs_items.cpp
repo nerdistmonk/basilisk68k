@@ -58,7 +58,7 @@ prefs_desc common_prefs_items[] = {
 	{"ramsize", TYPE_INT32, false,    "size of Mac RAM in bytes"},
 	{"frameskip", TYPE_INT32, false,  "number of frames to skip in refreshed video modes"},
 	{"modelid", TYPE_INT32, false,    "Mac Model ID (Gestalt Model ID minus 6)"},
-	{"cpu", TYPE_INT32, false,        "CPU type (0 = 68000, 1 = 68010 etc.), ignored when modelid is 5 or 14"},
+	{"cpu", TYPE_INT32, false,        "CPU type (2 = 68020, 3 = 68030, 4 = 68040), ignored when modelid is 5 or 14"},
 	{"fpu", TYPE_BOOLEAN, false,      "enable FPU emulation, ignored when modelid is 5 or 14"},
 	{"nocdrom", TYPE_BOOLEAN, false,  "don't install CD-ROM driver"},
 	{"nosound", TYPE_BOOLEAN, false,  "don't enable sound output"},

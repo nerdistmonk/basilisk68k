@@ -34,7 +34,7 @@
 #include "readcpu.h"
 #include "newcpu.h"
 
-#if !REAL_ADDRESSING && !DIRECT_ADDRESSING
+#if !DIRECT_ADDRESSING
 
 static bool illegal_mem = false;
 
@@ -110,17 +110,17 @@ uae_u32 REGPARAM2 dummy_bget (uaecptr addr)
     return 0;
 }
 
-void REGPARAM2 dummy_lput (uaecptr addr, uae_u32 l)
+void REGPARAM2 dummy_lput (uaecptr addr, uae_u32)
 {
     if (illegal_mem)
 	write_log ("Illegal lput at %08x\n", addr);
 }
-void REGPARAM2 dummy_wput (uaecptr addr, uae_u32 w)
+void REGPARAM2 dummy_wput (uaecptr addr, uae_u32)
 {
     if (illegal_mem)
 	write_log ("Illegal wput at %08x\n", addr);
 }
-void REGPARAM2 dummy_bput (uaecptr addr, uae_u32 b)
+void REGPARAM2 dummy_bput (uaecptr addr, uae_u32)
 {
     if (illegal_mem)
 	write_log ("Illegal bput at %08x\n", addr);
@@ -181,59 +181,6 @@ uae_u8 *REGPARAM2 ram_xlate(uaecptr addr)
     return (uae_u8 *)(RAMBaseDiff + addr);
 }
 
-/* Mac RAM (24 bit addressing) */
-
-static uae_u32 REGPARAM2 ram24_lget(uaecptr) REGPARAM;
-static uae_u32 REGPARAM2 ram24_wget(uaecptr) REGPARAM;
-static uae_u32 REGPARAM2 ram24_bget(uaecptr) REGPARAM;
-static void REGPARAM2 ram24_lput(uaecptr, uae_u32) REGPARAM;
-static void REGPARAM2 ram24_wput(uaecptr, uae_u32) REGPARAM;
-static void REGPARAM2 ram24_bput(uaecptr, uae_u32) REGPARAM;
-static uae_u8 *REGPARAM2 ram24_xlate(uaecptr addr) REGPARAM;
-
-uae_u32 REGPARAM2 ram24_lget(uaecptr addr)
-{
-    uae_u32 *m;
-    m = (uae_u32 *)(RAMBaseDiff + (addr & 0xffffff));
-    return do_get_mem_long(m);
-}
-
-uae_u32 REGPARAM2 ram24_wget(uaecptr addr)
-{
-    uae_u16 *m;
-    m = (uae_u16 *)(RAMBaseDiff + (addr & 0xffffff));
-    return do_get_mem_word(m);
-}
-
-uae_u32 REGPARAM2 ram24_bget(uaecptr addr)
-{
-    return (uae_u32)*(uae_u8 *)(RAMBaseDiff + (addr & 0xffffff));
-}
-
-void REGPARAM2 ram24_lput(uaecptr addr, uae_u32 l)
-{
-    uae_u32 *m;
-    m = (uae_u32 *)(RAMBaseDiff + (addr & 0xffffff));
-    do_put_mem_long(m, l);
-}
-
-void REGPARAM2 ram24_wput(uaecptr addr, uae_u32 w)
-{
-    uae_u16 *m;
-    m = (uae_u16 *)(RAMBaseDiff + (addr & 0xffffff));
-    do_put_mem_word(m, w);
-}
-
-void REGPARAM2 ram24_bput(uaecptr addr, uae_u32 b)
-{
-	*(uae_u8 *)(RAMBaseDiff + (addr & 0xffffff)) = b;
-}
-
-uae_u8 *REGPARAM2 ram24_xlate(uaecptr addr)
-{
-    return (uae_u8 *)(RAMBaseDiff + (addr & 0xffffff));
-}
-
 /* Mac ROM (32 bit addressing) */
 
 static uae_u32 REGPARAM2 rom_lget(uaecptr) REGPARAM;
@@ -265,19 +212,19 @@ uae_u32 REGPARAM2 rom_bget(uaecptr addr)
     return (uae_u32)*(uae_u8 *)(ROMBaseDiff + addr);
 }
 
-void REGPARAM2 rom_lput(uaecptr addr, uae_u32 b)
+void REGPARAM2 rom_lput(uaecptr addr, uae_u32)
 {
     if (illegal_mem)
 	write_log ("Illegal ROM lput at %08x\n", addr);
 }
 
-void REGPARAM2 rom_wput(uaecptr addr, uae_u32 b)
+void REGPARAM2 rom_wput(uaecptr addr, uae_u32)
 {
     if (illegal_mem)
 	write_log ("Illegal ROM wput at %08x\n", addr);
 }
 
-void REGPARAM2 rom_bput(uaecptr addr, uae_u32 b)
+void REGPARAM2 rom_bput(uaecptr addr, uae_u32)
 {
     if (illegal_mem)
 	write_log ("Illegal ROM bput at %08x\n", addr);
@@ -286,37 +233,6 @@ void REGPARAM2 rom_bput(uaecptr addr, uae_u32 b)
 uae_u8 *REGPARAM2 rom_xlate(uaecptr addr)
 {
     return (uae_u8 *)(ROMBaseDiff + addr);
-}
-
-/* Mac ROM (24 bit addressing) */
-
-static uae_u32 REGPARAM2 rom24_lget(uaecptr) REGPARAM;
-static uae_u32 REGPARAM2 rom24_wget(uaecptr) REGPARAM;
-static uae_u32 REGPARAM2 rom24_bget(uaecptr) REGPARAM;
-static uae_u8 *REGPARAM2 rom24_xlate(uaecptr addr) REGPARAM;
-
-uae_u32 REGPARAM2 rom24_lget(uaecptr addr)
-{
-    uae_u32 *m;
-    m = (uae_u32 *)(ROMBaseDiff + (addr & 0xffffff));
-    return do_get_mem_long(m);
-}
-
-uae_u32 REGPARAM2 rom24_wget(uaecptr addr)
-{
-    uae_u16 *m;
-    m = (uae_u16 *)(ROMBaseDiff + (addr & 0xffffff));
-    return do_get_mem_word(m);
-}
-
-uae_u32 REGPARAM2 rom24_bget(uaecptr addr)
-{
-    return (uae_u32)*(uae_u8 *)(ROMBaseDiff + (addr & 0xffffff));
-}
-
-uae_u8 *REGPARAM2 rom24_xlate(uaecptr addr)
-{
-    return (uae_u8 *)(ROMBaseDiff + (addr & 0xffffff));
 }
 
 /* Frame buffer */
@@ -446,7 +362,7 @@ void REGPARAM2 frame_host_565_wput(uaecptr addr, uae_u32 w)
 
 uae_u32 REGPARAM2 frame_host_888_lget(uaecptr addr)
 {
-    uae_u32 *m, l;
+    uae_u32 *m;
     m = (uae_u32 *)(FrameBaseDiff + addr);
     return *m;
 }
@@ -463,57 +379,9 @@ uae_u8 *REGPARAM2 frame_xlate(uaecptr addr)
     return (uae_u8 *)(FrameBaseDiff + addr);
 }
 
-/* Mac framebuffer RAM (24 bit addressing)
- *
- * This works by duplicating appropriate writes to the 32-bit
- * address-space framebuffer.
- */
-
-static void REGPARAM2 fram24_lput(uaecptr, uae_u32) REGPARAM;
-static void REGPARAM2 fram24_wput(uaecptr, uae_u32) REGPARAM;
-static void REGPARAM2 fram24_bput(uaecptr, uae_u32) REGPARAM;
-
-void REGPARAM2 fram24_lput(uaecptr addr, uae_u32 l)
-{
-    uaecptr page_off = addr & 0xffff;
-    if (0xa700 <= page_off && page_off < 0xfc80) {
-	uae_u32 *fm;
-	fm = (uae_u32 *)(MacFrameBaseHost + page_off - 0xa700);
-	do_put_mem_long(fm, l);
-    }
-
-    uae_u32 *m;
-    m = (uae_u32 *)(RAMBaseDiff + (addr & 0xffffff));
-    do_put_mem_long(m, l);
-}
-
-void REGPARAM2 fram24_wput(uaecptr addr, uae_u32 w)
-{
-    uaecptr page_off = addr & 0xffff;
-    if (0xa700 <= page_off && page_off < 0xfc80) {
-	uae_u16 *fm;
-	fm = (uae_u16 *)(MacFrameBaseHost + page_off - 0xa700);
-	do_put_mem_word(fm, w);
-    }
-
-    uae_u16 *m;
-    m = (uae_u16 *)(RAMBaseDiff + (addr & 0xffffff));
-    do_put_mem_word(m, w);
-}
-
-void REGPARAM2 fram24_bput(uaecptr addr, uae_u32 b)
-{
-    uaecptr page_off = addr & 0xffff;
-    if (0xa700 <= page_off && page_off < 0xfc80) {
-        *(uae_u8 *)(MacFrameBaseHost + page_off - 0xa700) = b;
-    }
-
-    *(uae_u8 *)(RAMBaseDiff + (addr & 0xffffff)) = b;
-}
-
 /* Default memory access functions */
 
-uae_u8 *REGPARAM2 default_xlate (uaecptr a)
+uae_u8 *REGPARAM2 default_xlate (uaecptr)
 {
     write_log("Your Mac program just did something terribly stupid\n");
     return NULL;
@@ -533,22 +401,10 @@ addrbank ram_bank = {
     ram_xlate
 };
 
-addrbank ram24_bank = {
-    ram24_lget, ram24_wget, ram24_bget,
-    ram24_lput, ram24_wput, ram24_bput,
-    ram24_xlate
-};
-
 addrbank rom_bank = {
     rom_lget, rom_wget, rom_bget,
     rom_lput, rom_wput, rom_bput,
     rom_xlate
-};
-
-addrbank rom24_bank = {
-    rom24_lget, rom24_wget, rom24_bget,
-    rom_lput, rom_wput, rom_bput,
-    rom24_xlate
 };
 
 addrbank frame_direct_bank = {
@@ -575,12 +431,6 @@ addrbank frame_host_888_bank = {
     frame_xlate
 };
 
-addrbank fram24_bank = {
-    ram24_lget, ram24_wget, ram24_bget,
-    fram24_lput, fram24_wput, fram24_bput,
-    ram24_xlate
-};
-
 void memory_init(void)
 {
 	for(long i=0; i<65536; i++)
@@ -594,49 +444,31 @@ void memory_init(void)
 	FrameBaseDiff = (uintptr)MacFrameBaseHost - (uintptr)MacFrameBaseMac;
 
 	// Map RAM, ROM and display
-	if (TwentyFourBitAddressing) {
-		map_banks(&ram24_bank, RAMBaseMac >> 16, ram_size >> 16);
-		map_banks(&rom24_bank, ROMBaseMac >> 16, ROMSize >> 16);
+	map_banks(&ram_bank, RAMBaseMac >> 16, ram_size >> 16);
+	map_banks(&rom_bank, ROMBaseMac >> 16, ROMSize >> 16);
 
-		// Map frame buffer at end of RAM.
-		map_banks(&fram24_bank, ((RAMBaseMac + ram_size) >> 16) - 1, 1);
-	} else {
-		map_banks(&ram_bank, RAMBaseMac >> 16, ram_size >> 16);
-		map_banks(&rom_bank, ROMBaseMac >> 16, ROMSize >> 16);
-
-                // Map frame buffer
-		switch (MacFrameLayout) {
-			case FLAYOUT_DIRECT:
-				map_banks(&frame_direct_bank, MacFrameBaseMac >> 16, (MacFrameSize >> 16) + 1);
-				break;
-			case FLAYOUT_HOST_555:
-				map_banks(&frame_host_555_bank, MacFrameBaseMac >> 16, (MacFrameSize >> 16) + 1);
-				break;
-			case FLAYOUT_HOST_565:
-				map_banks(&frame_host_565_bank, MacFrameBaseMac >> 16, (MacFrameSize >> 16) + 1);
-				break;
-			case FLAYOUT_HOST_888:
-				map_banks(&frame_host_888_bank, MacFrameBaseMac >> 16, (MacFrameSize >> 16) + 1);
-				break;
-		}
+	// Map frame buffer
+	switch (MacFrameLayout) {
+		case FLAYOUT_DIRECT:
+			map_banks(&frame_direct_bank, MacFrameBaseMac >> 16, (MacFrameSize >> 16) + 1);
+			break;
+		case FLAYOUT_HOST_555:
+			map_banks(&frame_host_555_bank, MacFrameBaseMac >> 16, (MacFrameSize >> 16) + 1);
+			break;
+		case FLAYOUT_HOST_565:
+			map_banks(&frame_host_565_bank, MacFrameBaseMac >> 16, (MacFrameSize >> 16) + 1);
+			break;
+		case FLAYOUT_HOST_888:
+			map_banks(&frame_host_888_bank, MacFrameBaseMac >> 16, (MacFrameSize >> 16) + 1);
+			break;
 	}
 }
 
 void map_banks(addrbank *bank, int start, int size)
 {
-    int bnr;
-    unsigned long int hioffs = 0, endhioffs = 0x100;
-
-    if (start >= 0x100) {
-	for (bnr = start; bnr < start + size; bnr++)
-	    put_mem_bank (bnr << 16, bank);
-	return;
-    }
-    if (TwentyFourBitAddressing) endhioffs = 0x10000;
-    for (hioffs = 0; hioffs < endhioffs; hioffs += 0x100)
-	for (bnr = start; bnr < start+size; bnr++)
-	    put_mem_bank((bnr + hioffs) << 16, bank);
+    for (int bnr = start; bnr < start + size; bnr++)
+	put_mem_bank (bnr << 16, bank);
 }
 
-#endif /* !REAL_ADDRESSING && !DIRECT_ADDRESSING */
+#endif /* !DIRECT_ADDRESSING */
 

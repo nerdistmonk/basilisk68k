@@ -27,6 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
+- PENDING: 68000/68010 support, Classic ROM support, 24-bit addressing and real addressing are removed; the generated 68020/030/040 code is unchanged, and the banks build compiles and boots again.
 - `e7454cb1`: the Quadra 650 menu entry reads "(System 7.5+)" and the start-up line reads "by R.Shaklfrd-Claude".
 - `42ea3ff9`: an odd JMP, JSR, RTS, RTD, RTR, RTE, BSR, Bcc or DBcc target raises an address error with a format B (68020/030) or format 2 (68040) frame, as in fs-uae; the JIT hands odd targets to the interpreter instead of crashing the host. `cputest3` has 70 checks.
 - `be351028`: T0 traces change-of-flow instructions as in fs-uae (no more opcode guessing); the JIT interprets while T0 or T1 is set.
@@ -868,6 +869,30 @@ A second comparison of our CPU core with fs-uae (`nerdistmonk/fs-uae`), covering
 
 - **Change** (user request, 2026-12-04): the model menu (`src/Unix/prefs_editor_imgui.cpp`) and `STR_MODELID_14_LAB` (`src/user_strings.cpp`) read "Quadra 650 (System 7.5+)" instead of "(System 7.1+)". `STR_ABOUT_TEXT2`, printed only by the start-up line in `main_unix.cpp`, reads "by R.Shaklfrd-Claude" instead of "by Christian Bauer et al.". The About dialog's "© 1997-2008 Christian Bauer et al." copyright notice is unchanged.
 - **Verified:** the release build prints "Basilisk68k V2.0 by R.Shaklfrd-Claude"; the release binary and `basilisk68kGUI` contain the new label. 0 warnings in the release and the three warning builds.
+
+### 68000/68010 and real addressing removed (PENDING)
+
+- **Decision** (user, 2026-12-04): drop the 68000/68010 and real addressing, keep banks addressing (the future MMU needs per-access translation, and fs-uae does not allow the JIT with the MMU). The user warned that this code has fooled earlier sessions into calling live code dead, so every removal below was traced first.
+- **Why each part was dead or unwanted:**
+  - Real addressing could never start: it maps Mac low memory at host address 0, and Linux refuses that for a normal user (`mmap_min_addr` 4096). Confirmed at runtime: `mmap(0, 0x2000, MAP_FIXED)` returned EPERM and the emulator crashed on the way out (`vm_release` in `QuitEmulator`).
+  - CPUType 0 (68000) was set only for a Classic or Plus ROM, which `CheckROM()` accepted only in banks builds. CPUType 1 (68010) was never set. The Mac II (non-32-bit-clean) ROM case was already rejected by `CheckROM()`.
+  - With the Classic ROM gone, `TwentyFourBitAddressing` was always false, so the 24-bit memory banks, the classic 512x342 video mode and the Classic 60 Hz start-up guard went too.
+  - `USE_PREFETCH_BUFFER` was always 0; it only made `gencpu` emit an unused 68000 table.
+- **Removed:**
+  - `gencpu.c`: the 68000/68010 tables (`_3`, `_4`) and the prefetch table (`_5`), `using_prefetch`, `using_exception_3` and the `cpu_level` 0/1 branches. `gencomp.c`: the matching statics. table68k is unchanged: its level 0/1 annotations say when an instruction appeared, so base instructions, MOVEC and RTD keep them.
+  - `newcpu.cpp`: table selection now picks 68040, 68020/030 with FPU, or 68020/030 without; `get_disp_ea_000`; the 68000 exception frame (`kludge_me_do`); the 68000 SR stack switch; the `CPUType >= 2` trace checks; MOVEC's 68010 case. `newcpu.h`: the prefetch buffer helpers and `fill_prefetch_*` (also their calls in `basilisk_glue.cpp` and `gdb_stub.cpp`).
+  - `compemu_support.cpp`: the `_3`/`_4`/`_5` externs, the `CPUType < 2` JIT check, the 68000 table choice and real addressing's `get_n_addr` branch. The brief extension word code that was labelled "68000 version" is kept; every 68020+ uses it.
+  - `rom_patches.cpp`: `patch_rom_classic`, the Classic case in `CheckROM()` and `PatchROM()`, and the two real addressing ROM patches. `rom_patches.h`: the 64K, Plus, Classic and II ROM version constants. The Gestalt model names and the `rsrc_patches.cpp` "Classic ROM, 6.0.x" patches are kept: one is data, the other is matched by byte pattern.
+  - `main.cpp`: the per-ROM CPU switch; `VideoInit()` takes no argument. `memory.cpp`: `ram24`, `rom24` and `fram24` banks; `map_banks` no longer mirrors 24-bit addresses. `video_sdl3.cpp`: classic mode.
+  - Real addressing everywhere: the CMake `real` option, the low-memory mapping and scratch memory in `main_unix.cpp`, `STR_LOW_MEM_MMAP_ERR`, the 32-bit `EthernetPacket` variant, and `REAL_ADDRESSING` from every `#if`.
+  - `cpu_speed.h`: the 68000 speed entry. `prefs_items.cpp`: the `cpu` description reads "2 = 68020, 3 = 68030, 4 = 68040". In the settings window, an unlisted model with an old `cpu 0` or `cpu 1` now shows "68020", which is what already ran.
+- **Banks build fixed:** it had not compiled since before the flatten (`ScratchMem` used without `USE_SCRATCHMEM_SUBTERFUGE`, a missing `rom_patches.h` include in `basilisk_glue.cpp`, and unused-parameter warnings in `memory.cpp`).
+- **Size:** 29 source files, 266 lines added and 1136 removed. The generated `cpuemu.cpp` drops from 45662 to 39120 lines (250 functions).
+- **Verified:**
+  - Generated code against a snapshot taken before the change: `compemu.cpp`, `compstbl.cpp`, `comptbl.h`, `cpudefs.cpp`, `cpuemu_nf.cpp` and `cpustbl_nf.cpp` are byte-identical; in `cpuemu.cpp`, `cpustbl.cpp` and `cputbl.h` only lines were removed, tables 0-2 are identical, and every removed function ends in `_3` or `_4`.
+  - `cputest` (50 checks), `cputest2` (16/17), `cputest3` (64/67), `fputest2` (78) and `fputest3` (38): 0 bad on the IIci and the Quadra 650 with the JIT off and on. `fputest4`-`6` on the Quadra 650 with the JIT: 30, 27 and 3 bad, unchanged. All guests shut down cleanly.
+  - Banks build (`-DADDRESSING=banks`, JIT off): boots System 7, `cputest` 0 bad on the IIci and `cputest3` 0 bad on the Quadra 650.
+  - 0 warnings in the release, the three warning builds and the banks build.
 
 ## Verification log (completed work)
 

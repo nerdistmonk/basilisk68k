@@ -89,15 +89,6 @@ struct regstruct {
     flagtype	m;
     flagtype	x;
     flagtype	stopped;
-
-#if USE_PREFETCH_BUFFER
-    /* Fellow sources say this is 4 longwords. That's impossible. It needs
-     * to be at least a longword. The HRM has some cryptic comment about two
-     * instructions being on the same longword boundary.
-     * The way this is implemented now seems like a good compromise.
-     */
-    uae_u32 prefetch;
-#endif
 };
 
 extern regstruct regs, lastint_regs;
@@ -115,60 +106,9 @@ extern regstruct regs, lastint_regs;
 #define GET_OPCODE (get_iword (0))
 #endif
 
-#if USE_PREFETCH_BUFFER
-static __inline__ uae_u32 get_ibyte_prefetch (uae_s32 o)
-{
-    if (o > 3 || o < 0)
-	return do_get_mem_byte((uae_u8 *)(regs.pc_p + o + 1));
-
-    return do_get_mem_byte((uae_u8 *)(((uae_u8 *)&regs.prefetch) + o + 1));
-}
-static __inline__ uae_u32 get_iword_prefetch (uae_s32 o)
-{
-    if (o > 3 || o < 0)
-	return do_get_mem_word((uae_u16 *)(regs.pc_p + o));
-
-    return do_get_mem_word((uae_u16 *)(((uae_u8 *)&regs.prefetch) + o));
-}
-static __inline__ uae_u32 get_ilong_prefetch (uae_s32 o)
-{
-    if (o > 3 || o < 0)
-	return do_get_mem_long((uae_u32 *)(regs.pc_p + o));
-    if (o == 0)
-	return do_get_mem_long(&regs.prefetch);
-    return (do_get_mem_word (((uae_u16 *)&regs.prefetch) + 1) << 16) | do_get_mem_word ((uae_u16 *)(regs.pc_p + 4));
-}
-#endif
-
-static __inline__ void fill_prefetch_0 (void)
-{
-#if USE_PREFETCH_BUFFER
-    uae_u32 r;
-#ifdef UNALIGNED_PROFITABLE
-    r = *(uae_u32 *)regs.pc_p;
-    regs.prefetch = r;
-#else
-    r = do_get_mem_long ((uae_u32 *)regs.pc_p);
-    do_put_mem_long (&regs.prefetch, r);
-#endif
-#endif
-}
-
-#if 0
-static __inline__ void fill_prefetch_2 (void)
-{
-    uae_u32 r = do_get_mem_long (&regs.prefetch) << 16;
-    uae_u32 r2 = do_get_mem_word (((uae_u16 *)regs.pc_p) + 1);
-    r |= r2;
-    do_put_mem_long (&regs.prefetch, r);
-}
-#else
-#define fill_prefetch_2 fill_prefetch_0
-#endif
-
 static __inline__ uaecptr m68k_getpc (void)
 {
-#if REAL_ADDRESSING || DIRECT_ADDRESSING
+#if DIRECT_ADDRESSING
 	return get_virtual_address(regs.pc_p);
 #else
 	return regs.pc + ((char *)regs.pc_p - (char *)regs.pc_oldp);
@@ -177,7 +117,7 @@ static __inline__ uaecptr m68k_getpc (void)
 
 static __inline__ void m68k_setpc (uaecptr newpc)
 {
-#if REAL_ADDRESSING || DIRECT_ADDRESSING
+#if DIRECT_ADDRESSING
 	regs.pc_p = get_real_address(newpc);
 #else
 	regs.pc_p = regs.pc_oldp = get_real_address(newpc);
@@ -247,7 +187,6 @@ static __inline__ void m68k_setstopped (int stop)
 }
 
 extern uae_u32 get_disp_ea_020 (uae_u32 base, uae_u32 dp);
-extern uae_u32 get_disp_ea_000 (uae_u32 base, uae_u32 dp);
 
 extern uae_s32 ShowEA (int reg, amodes mode, wordsizes size, char *buf);
 
@@ -285,16 +224,12 @@ extern void exception3_read_prefetch_68040bug (uae_u32 opcode, uaecptr addr, uae
 
 #define CPU_OP_NAME(a) op ## a
 
-/* 68020 + 68881 */
+/* 68040 */
 extern struct cputbl op_smalltbl_0_ff[];
-/* 68020 */
+/* 68020/68030 with FPU */
 extern struct cputbl op_smalltbl_1_ff[];
-/* 68010 */
+/* 68020/68030 without FPU */
 extern struct cputbl op_smalltbl_2_ff[];
-/* 68000 */
-extern struct cputbl op_smalltbl_3_ff[];
-/* 68000 slow but compatible.  */
-extern struct cputbl op_smalltbl_4_ff[];
 
 #if FLIGHT_RECORDER
 extern void m68k_record_step(uaecptr) REGPARAM;
