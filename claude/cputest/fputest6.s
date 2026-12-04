@@ -1,7 +1,8 @@
 | FPU condition codes: the N bit for NaN results with the sign bit set, and
 | reading back the condition code byte after writing the FPSR. Then exception
 | flags: an SNaN stored by FMOVE.X/.P, INEX1 from packed decimal operands, and
-| UNFL from exact tiny FSxxx/FDxxx results.
+| UNFL from exact tiny FSxxx/FDxxx results. Those last records run only when
+| CPUFlag ($12F) is 4; otherwise each holds 'SKIP'.
 | Results live at A5-2048 (a4); build with a 2048-byte A5 world:
 |   0 'B68KFPU6'  8 status  12 handler continue address
 |  16 stacked PC  20 frame format word  24 frame address field
@@ -87,6 +88,8 @@
 	clr.l	(%a1)+
 .endm
 
+N040	=	3			| records in the 68040 section
+
 start:
 	lea	-2048(%a5),%a4
 	move.l	#0x42363848,%d0		| 'B68K' built at run time
@@ -146,9 +149,19 @@ loop:	lea	32(%a4),%a1
 	TP	fmove.p, k_p01, 0x10	| round to zero
 
 | ---- Exact tiny results of the 68040 single/double ops: UNFL alone
-	TF	fsmul.x, k_m70, k_m70
+	cmp.b	#4,0x12f			| CPUFlag: 68040?
+	beq	1f
+	moveq	#N040-1,%d0
+0:	move.l	#0x534b4950,(%a1)+		| 'SKIP'
+	clr.l	(%a1)+
+	clr.l	(%a1)+
+	clr.l	(%a1)+
+	dbf	%d0,0b
+	bra	2f
+1:	TF	fsmul.x, k_m70, k_m70
 	TF	fddiv.x, k_m1000, k_p60
 	TF	fsmove.x, k_one, k_m140
+2:
 
 	move.l	%a1,%d0				| record count, for the reader
 	sub.l	%a4,%d0

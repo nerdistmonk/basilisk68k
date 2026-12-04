@@ -27,6 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
+- PENDING: `fputest6` skips its three 68040 checks on a 68030 (it crashed on the IIci); the `plan.md` test baseline is corrected, and the banks build is checked against it.
 - `548f5d7a`: 68000/68010 support, Classic ROM support, 24-bit addressing and real addressing are removed; the generated 68020/030/040 code is unchanged, and the banks build compiles and boots again.
 - `e7454cb1`: the Quadra 650 menu entry reads "(System 7.5+)" and the start-up line reads "by R.Shaklfrd-Claude".
 - `42ea3ff9`: an odd JMP, JSR, RTS, RTD, RTR, RTE, BSR, Bcc or DBcc target raises an address error with a format B (68020/030) or format 2 (68040) frame, as in fs-uae; the JIT hands odd targets to the interpreter instead of crashing the host. `cputest3` has 70 checks.
@@ -893,6 +894,13 @@ A second comparison of our CPU core with fs-uae (`nerdistmonk/fs-uae`), covering
   - `cputest` (50 checks), `cputest2` (16/17), `cputest3` (64/67), `fputest2` (78) and `fputest3` (38): 0 bad on the IIci and the Quadra 650 with the JIT off and on. `fputest4`-`6` on the Quadra 650 with the JIT: 30, 27 and 3 bad, unchanged. All guests shut down cleanly.
   - Banks build (`-DADDRESSING=banks`, JIT off): boots System 7, `cputest` 0 bad on the IIci and `cputest3` 0 bad on the Quadra 650.
   - 0 warnings in the release, the three warning builds and the banks build.
+
+### `fputest6` on the 68030, and the banks build checked (PENDING)
+
+- **Test app bug, confirmed in the guest:** `fputest6` crashed on the IIci (error type 3) with both the direct and the banks build. Its last three checks (FSMUL, FDDIV, FSMOVE) are 68040-only. On the 68882 they raise an F-line exception, as in fs-uae; the app's handler then returned to its continue address, which `fputest6` never sets, so it jumped to 0. The checks have run only on the Quadra 650 since `fputest6` grew to 29 checks (`9a80759b`). Like `fputest5`, they now run only when CPUFlag ($12F) is 4, and record 'SKIP' otherwise; `fputest6.py` reports them as skipped.
+- **Baseline corrected:** the `plan.md` line said every app gives `bad 0` with the JIT off, but `fputest5` gives 1 on the IIci and 2 on the Quadra 650 (the 2^-140 storage form, see Closed by decision). With the JIT on, the IIci gives 30, 26 and 3 for `fputest4`, `5` and `6`, measured now for the first time; the values are right apart from check 37, and the rest are flags the JIT does not track.
+- **Banks build:** with VOSF, the settings window and BINCUE on, it builds with 0 warnings. Every app, run one at a time, gives the same result as the direct build with the JIT off, on the IIci and the Quadra 650. Speed, sound, network and CD-ROM were not checked.
+- Verified: `fputest6` IIci 0 bad (3 skipped) with the direct and banks builds; Quadra 650 JIT off 0, JIT on 3, none skipped. All guests shut down from the menu.
 
 ## Verification log (completed work)
 

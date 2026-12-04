@@ -59,6 +59,7 @@ E = [
     ('FDDIV 2^-1000/2^60 exact tiny', UNFL, Z3),
     ('FSMOVE 2^-140 exact tiny', UNFL, Z3),
 ]
+N040 = 3
 
 n = struct.unpack('>I', blk[28:32])[0]
 bad = 0
@@ -66,6 +67,8 @@ if n != len(E):
     print(f'BAD record count {n} want {len(E)}'); bad += 1
 for k, (name, fpsr, res) in enumerate(E):
     r = struct.unpack('>4I', blk[32 + 16 * k:48 + 16 * k])
+    if k >= len(E) - N040 and r[0] == 0x534b4950:
+        print(f'--  {k:2d} {name:30s} skipped (not a 68040)'); continue
     got = f'{r[0]:08x} ' + ' '.join(f'{v:08x}' for v in r[1:])
     want = f'{fpsr:08x} ' + ' '.join(f'{v:08x}' for v in res)
     ok = got == want; bad += not ok
