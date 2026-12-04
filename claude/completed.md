@@ -27,7 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
-- `PENDING`: CPU control registers, MMU instructions and RTE frame formats match fs-uae: 68030 PMOVE/PTEST/PFLUSH/PLOAD run on placeholder registers, CACR keeps the 68030 bits, CAAR keeps all bits, the 68040 PTEST fills MMUSR and its MMU instructions are privileged, and RTE accepts only each CPU's own formats; `cputest2` added (16 checks on the 68030, 17 on the 68040).
+- `ab201fb7`: CPU control registers, MMU instructions and RTE frame formats match fs-uae: 68030 PMOVE/PTEST/PFLUSH/PLOAD run on placeholder registers, CACR keeps the 68030 bits, CAAR keeps all bits, the 68040 PTEST fills MMUSR and its MMU instructions are privileged, and RTE accepts only each CPU's own formats; `cputest2` added (16 checks on the 68030, 17 on the 68040).
 - `9a80759b`: FPU: FMOVE.X and FMOVE.P store an SNaN quiet (interpreter and JIT), and a packed decimal operand that is not exact sets INEX1; packed decimal conversion both ways is ported from fs-uae (`fpu/decimal.cpp`); `fputest6` has 29 checks.
 - `5e07ba43`: FPU condition codes: N is set for NaN results with the sign bit set, and writing the FPSR keeps N with NaN and the I bit; `fputest6` added (19 checks).
 - `e0c05946`: the JIT rounds FADD, FSUB, FMUL, FDIV and FSQRT once at FPCR single or double precision, so denormal results match fs-uae; `fputest5` has 62 checks.
@@ -781,7 +781,7 @@ The user approved the batch of small FPU items: quieting an SNaN stored by FMOVE
   - With the exponent fix: JIT off and on, `fputest2` 0, `fputest3` 0; `fputest6` 0 off, 3 on (the same flags).
   - 0 warnings with Release (JIT on), JIT off, and VOSF + standalone GUI + BIN/CUE (no build type and Release).
 
-### CPU control registers, MMU instructions and RTE frames (`PENDING`)
+### CPU control registers, MMU instructions and RTE frames (`ab201fb7`)
 
 A second comparison of our CPU core with fs-uae (`nerdistmonk/fs-uae`), covering exception frames, MOVEC, MOVES, MOVE16, CINV, CPUSH and the MMU instructions. Exception frames, trace, MOVE16, CINV and CPUSH already matched. The user approved fixing all seven differences found ("yes fix all 7").
 
