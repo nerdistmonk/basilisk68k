@@ -27,6 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
+- `PENDING`: an unknown 68040 MMU opcode (e.g. `F520`) stacks the instruction's address in its line F frame, not the address 2 bytes past it.
 - `ab201fb7`: CPU control registers, MMU instructions and RTE frame formats match fs-uae: 68030 PMOVE/PTEST/PFLUSH/PLOAD run on placeholder registers, CACR keeps the 68030 bits, CAAR keeps all bits, the 68040 PTEST fills MMUSR and its MMU instructions are privileged, and RTE accepts only each CPU's own formats; `cputest2` added (16 checks on the 68030, 17 on the 68040).
 - `9a80759b`: FPU: FMOVE.X and FMOVE.P store an SNaN quiet (interpreter and JIT), and a packed decimal operand that is not exact sets INEX1; packed decimal conversion both ways is ported from fs-uae (`fpu/decimal.cpp`); `fputest6` has 29 checks.
 - `5e07ba43`: FPU condition codes: N is set for NaN results with the sign bit set, and writing the FPSR keeps N with NaN and the I bit; `fputest6` added (19 checks).
@@ -791,7 +792,12 @@ A second comparison of our CPU core with fs-uae (`nerdistmonk/fs-uae`), covering
 - **RTE** accepted every frame format on every CPU. The 68020/030 now accept formats 0, 1, 2, 9, A and B and the 68040 formats 0, 1, 2, 3, 4 and 7; any other gives a format error. The 68040 gained format 4. RTE is now generated separately for the 68040 and the 68020/030 (`next_cpu_level`). The 68010 handler is unchanged.
 - **68040 PTEST** left MMUSR at 0. It now sets the page address of the tested address, plus T and R when a transparent translation register matches (fs-uae's `fake_mmu_match_ttr`).
 - **68040 MMU instructions** (PFLUSH, PTEST, `F500`-`F5FF`) ran in user mode; they are now privileged in `table68k`.
-- **Confirmed and verified** with a new guest test app, `claude/cputest/cputest2.s` and `.py` (16 checks on the 68030, 17 on the 68040, built by `build.sh`). The baseline failed 5 checks on the IIci (`modelid 5`, 68030, JIT off) and 4 on the Quadra 650 (`modelid 14`, 68040) with the JIT on and off. With the fixes, all pass except one older bug found by the new checks: an unknown 68040 MMU opcode such as `F520` stacks its PC 2 bytes too far. `cputest` (50) passes on the IIci and on the Quadra 650 with the JIT on and off, and `fputest2` (78) passes on the Quadra 650 with the JIT on. 0 warnings in the release and the three warning builds.
+- **Confirmed and verified** with a new guest test app, `claude/cputest/cputest2.s` and `.py` (16 checks on the 68030, 17 on the 68040, built by `build.sh`). The baseline failed 5 checks on the IIci (`modelid 5`, 68030, JIT off) and 4 on the Quadra 650 (`modelid 14`, 68040) with the JIT on and off. With the fixes, all pass except one older bug found by the new checks: an unknown 68040 MMU opcode such as `F520` stacks its PC 2 bytes too far (fixed in the next entry). `cputest` (50) passes on the IIci and on the Quadra 650 with the JIT on and off, and `fputest2` (78) passes on the Quadra 650 with the JIT on. 0 warnings in the release and the three warning builds.
+
+### Line F frame PC for unknown 68040 MMU opcodes (`PENDING`)
+
+- **Bug:** found by `cputest2`. `mmu_op` (`newcpu.cpp`) handles every `F5xx` opcode and runs after the PC has moved past the opcode word. For an opcode that is not PFLUSH or PTEST it called `op_illg`, so the line F frame held the address 2 bytes past the instruction, and a handler that returns would skip it. It now steps the PC back 2 bytes first, as fs-uae's `mmu_op` does.
+- **Verified:** `cputest2` passes in full on the Quadra 650 with the JIT on and off (17 checks) and on the IIci (16). `cputest` passes on the Quadra 650 with the JIT on. 0 warnings in the release and the three warning builds.
 
 ## Verification log (completed work)
 

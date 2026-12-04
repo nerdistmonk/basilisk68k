@@ -1188,8 +1188,11 @@ void mmu_op(uae_u32 opcode, [[maybe_unused]] uae_u16 extra)
 		if (fake_mmu_match_ttr(addr, super, data) != TTR_NO_MATCH)
 			mmusr = 0x2 | 0x1;	/* T and R */
 		mmusr |= addr & 0xfffff000;
-	} else
+	} else {
+		/* The PC is past the opcode; the frame needs the instruction's address. */
+		m68k_setpc (m68k_getpc () - 2);
 		op_illg (opcode);
+	}
 }
 
 static bool mmu_op30_invea(uae_u32 opcode)
