@@ -7,7 +7,7 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 ## Status
 
 - Version 2.0 is released: tag `v2.0` at `7fcf9488`, the Latest GitHub release (2026-12-03).
-- The last code change is `9a80759b` (FPU: SNaN stores, INEX1 and packed decimal, see `completed.md`). The FPU bug-hunt commits since `v2.0` are not in a release yet.
+- The last code change is `471211ae` (CPU: MOVEM to -(An) with An in the list, see `completed.md`). The FPU and CPU commits since `v2.0` are not in a release yet.
 - Supported machines: the IIci ROM as `modelid 5` (68030 with FPU) and the Quadra 650 ROM as `modelid 14` (68040). The settings window calls them "Mac IICI (System 7.0+)" and "Quadra 650 (System 7.1+)". `modelid 14` is the Quadra 900's ID, so Mac OS identifies it as a Quadra 900 (Gestalt machine type 20).
 - The Quadra 900 ROM is dropped by the user's choice (see `completed.md`, Closed by decision). Do not spend time on it.
 
@@ -43,6 +43,11 @@ Features:
 The CPU core work is under way; the rest is not started. The FPU bug hunt is finished: see `completed.md`, from "FPU wrong-answer fixes from the bug hunt" on, and `unimplemented.md` for the limits left. The original steps 1–8 are finished, moot or dropped (see `completed.md`). Known limits left by the user's choice are in `unimplemented.md`.
 
 - Improve the vendored UAE CPU core in place, in small verified pieces (as with the FPU, `ROL.L`, JIT checksum and fs-uae CPU fixes). `readme.md` lists this as in progress under "Yet to be implemented features". Replacing the core with fs-uae's is off the table, by the user's choice (2026-12-03). The FPU keeps host long double arithmetic and its bugs are fixed one at a time; SoftFloat is declined (2026-12-03). fs-uae's MMU may still be ported into our core; see the "Cheaper alternative" in `fs-uae_plan.md`.
+- CPU differences from fs-uae still open, from the third comparison. Each is confirmed by `claude/cputest/cputest3` (7 bad on the IIci, 6 on the Quadra 650). Fix one at a time and ask before each. The MMU comes after all of these.
+  - **M bit:** `Exception()` in `src/uae_cpu/newcpu.cpp` clears M on every exception, and the interrupt stack pointer gets corrupted (slots 1 and 4). fs-uae clears M only for interrupts taken with M set, saving MSP and loading ISP.
+  - **Trace across TRAP (68030):** with T1 set, a trace exception should stay pending across TRAP, TRAPcc, CHK/CHK2 and divide by zero (exceptions 5-7 and 32-47), as in fs-uae (slot 7). The 68040 is already right.
+  - **T0 trace:** T0 should trace only change-of-flow instructions. We trace SUBQ (slot 9) and miss ANDI to SR (slot 10). `do_trace` pre-decodes the next opcode; fs-uae activates the trace from `MakeFromSR_T0` and the exception code instead.
+  - **Odd jump targets:** JMP, JSR, RTS, RTE, RTD, RTR, Bcc, BSR and DBcc to an odd address should raise an address error with a format B frame (68020/030) or format 2 (68040). Ours runs on (slots 11-12), because `using_exception_3` is 0 in `gencpu.c`, and the 2/3 frames from `Exception()` on the 020 and later are a bogus format A. Under the JIT an odd target crashes the host, because the `cache_tags` lookup assumes an even PC. The largest of the four.
 - A/UX MMU support. It would need an MMU ported into our core, for example fs-uae's `cpummu30.cpp` (`readme.md`, "Yet to be implemented features").
 - Multiple monitors: a second window with its own resolution. Planning only: `multimon_plan.md`. Its open questions are not answered yet.
 
