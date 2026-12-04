@@ -112,7 +112,7 @@ PRIVATE inline void FFPU extract_double(fpu_register const & src,
 );
 
 PRIVATE inline fpu_register FFPU make_packed(
-	uae_u32 wrd1, uae_u32 wrd2, uae_u32 wrd3
+	uae_u32 wrd1, uae_u32 wrd2, uae_u32 wrd3, bool & inexact
 );
 
 PRIVATE inline void FFPU extract_packed(
@@ -120,7 +120,7 @@ PRIVATE inline void FFPU extract_packed(
 );
 
 PRIVATE inline int FFPU get_fp_value(
-	uae_u32 opcode, uae_u16 extra, fpu_register & src, bool & snan
+	uae_u32 opcode, uae_u16 extra, fpu_register & src, bool & snan, bool & inex1
 );
 
 PRIVATE inline int FFPU put_fp_value(

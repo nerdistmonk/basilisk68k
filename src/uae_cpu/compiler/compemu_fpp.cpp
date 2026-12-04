@@ -130,6 +130,27 @@ STATIC_INLINE void fix_ext_store_bits (void)
     mov_l_mr((uintptr)temp_fp+4,S5);
 }
 
+/* After fix_ext_store_bits, for FMOVE.X to memory: a signalling NaN is
+   stored quiet, as by fs-uae. With the exponent 0x7fff, the mantissa is now
+   non-zero only for a NaN. */
+STATIC_INLINE void quiet_ext_store_nan (void)
+{
+    mov_l_rm(S2,(uintptr)temp_fp+8);
+    and_l_ri(S2,0x7fff);
+    sub_l_ri(S2,0x7fff);
+    mov_l_rm(S3,(uintptr)temp_fp+4);
+    mov_l_rm(S4,(uintptr)temp_fp);
+    or_l(S4,S3);
+    mov_l_ri(S5,0);
+    test_l_rr(S2,S2);
+    cmov_l_rr(S4,S5,5); /* not equal: not an infinity or NaN */
+    mov_l_rr(S5,S3);
+    or_l_ri(S5,0x40000000);
+    test_l_rr(S4,S4);
+    cmov_l_rr(S3,S5,5); /* not equal: a NaN, set the quiet bit */
+    mov_l_mr((uintptr)temp_fp+4,S3);
+}
+
 /* return register number, or -1 for failure */
 STATIC_INLINE int get_fp_value (uae_u32 opcode, uae_u16 extra)
 {
@@ -503,6 +524,7 @@ STATIC_INLINE int put_fp_value (int val, uae_u32 opcode, uae_u16 extra)
 	fmov_ext_mr((uintptr)temp_fp,val);
 	delay;
 	fix_ext_store_bits();
+	quiet_ext_store_nan();
 	mov_l_rm(S2,(uintptr)temp_fp+8);
 	shll_l_ri(S2,16); /* the 16 bits after the exponent are written as zero */
 	writelong_clobber(ad,S2,S3);

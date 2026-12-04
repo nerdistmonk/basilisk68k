@@ -219,6 +219,18 @@ c2:	move.w	#33*4,%d6
 	fmove.l	%fp0,%d0
 	move.l	%d0,32+73*4(%a4)
 
+| ---- slots 74-79: one digit out; bindec.S A3 rounds ILOG down, A13 fixes it if too low
+	fmove.s	k_s_0p6(%pc),%fp0
+	bsr	clr3
+	fmove.p	%fp0,(%a2){#1}
+	move.w	#74*4,%d6
+	bsr	cp3
+	fmove.s	k_s_6e5(%pc),%fp0
+	bsr	clr3
+	fmove.p	%fp0,(%a2){#1}
+	move.w	#77*4,%d6
+	bsr	cp3
+
 	fmove.l	#0,%fpsr
 	move.l	(%sp)+,0x2c(%a3)
 	move.l	(%sp)+,0x1c(%a3)
@@ -288,6 +300,8 @@ k_s_inf:	.long	0x7f800000
 k_s_m2m10:	.long	0xba800000
 k_s_99975:	.long	0x4479f000
 k_s_2p60:	.long	0x5d800000
+k_s_0p6:	.long	0x3f19999a		| 0.6 (single, slightly above)
+k_s_6e5:	.long	0x49127c00		| 600000
 p_17dig:	.long	0x00000001,0x23456789,0x01234567	| 1.2345678901234567E0
 p_inf:		.long	0x7fff0000,0,0
 p_ninf:		.long	0xffff0000,0,0

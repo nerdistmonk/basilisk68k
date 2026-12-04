@@ -27,6 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
+- `PENDING`: FPU: FMOVE.X and FMOVE.P store an SNaN quiet (interpreter and JIT), and a packed decimal operand that is not exact sets INEX1; packed decimal conversion both ways is ported from fs-uae (`fpu/decimal.cpp`); `fputest6` has 29 checks.
 - `5e07ba43`: FPU condition codes: N is set for NaN results with the sign bit set, and writing the FPSR keeps N with NaN and the I bit; `fputest6` added (19 checks).
 - `e0c05946`: the JIT rounds FADD, FSUB, FMUL, FDIV and FSQRT once at FPCR single or double precision, so denormal results match fs-uae; `fputest5` has 62 checks.
 - `b5dd867a`: the FPU honours the FPCR rounding precision and mode in every op (interpreter and JIT); the JIT leaves the 68040 FSxxx/FDxxx ops to the interpreter.
@@ -710,7 +711,7 @@ The user approved fixing the 43 `fputest4` failures left after the wrong numbers
   - `fputest4`: 0 failures with the JIT off (IIci). With the JIT on (Quadra 650), 30: checks 0-9, 13, 15, 17, 39-43, 76-78, 82, 83, 85, 88-91, 95 and 96, all ops the JIT compiles, which do not track flags.
   - `cputest` 50 of 50, the packed decimal app 72 of 72, and `fputest3` 0 failures, on both configurations.
   - 0 warnings with Release (JIT on), JIT off, and VOSF + standalone GUI + BIN/CUE (no build type and Release). The non-SSE i386 form of the flag helpers compiles warning-free with `-m32 -mno-sse`.
-- **Not changed:** the JIT's flags (a question for the user); FPU exception traps (`get_fpcr`/`set_fpcr` drop the enable byte); FMOVE.S/.D to memory ignore the FPCR mode; FMOVE.X to memory does not quiet an SNaN; INEX1; FSGLMUL/FSGLDIV round to nearest; exact tiny results of the 68040 FSxxx/FDxxx ops do not set UNFL; the 68k denormal's extra low bit is lost on the host.
+- **Not changed:** the JIT's flags (a question for the user); FPU exception traps (`get_fpcr`/`set_fpcr` drop the enable byte); FMOVE.S/.D to memory ignore the FPCR mode; FMOVE.X to memory does not quiet an SNaN and INEX1 (both fixed later, see "FPU: SNaN stores and INEX1"); FSGLMUL/FSGLDIV round to nearest; exact tiny results of the 68040 FSxxx/FDxxx ops do not set UNFL (right since `b5dd867a`); the 68k denormal's extra low bit is lost on the host.
 
 ### FPU rounding precision and mode (`b5dd867a`)
 
@@ -755,6 +756,27 @@ fs-uae sets N from the sign of every result, NaNs included, and keeps the condit
 - **Verified:**
   - `fputest6` with the N fix: IIci and Quadra 650 with the JIT off, only the 2 I checks failed. With the I fix too (Quadra 650, JIT on, which leaves FPSR moves to the interpreter): 1 failure, check 2 (FMOVE of an SNaN: the SNaN and IOP flags, which the JIT does not track; flags only).
   - Quadra 650, JIT off and on, with the N fix: `cputest`, `fputest2`, `fputest3` 0; `fputest4` 0 off, 30 flag-only on; `fputest5` 2 off, 27 on (the 2^-140 storage form plus 25 flag-only), all as before.
+  - 0 warnings with Release (JIT on), JIT off, and VOSF + standalone GUI + BIN/CUE (no build type and Release).
+
+### FPU: SNaN stores, INEX1 and packed decimal (`PENDING`)
+
+The user approved the batch of small FPU items: quieting an SNaN stored by FMOVE.X, UNFL for exact tiny FSxxx/FDxxx results, and INEX1. fs-uae stores a NaN quiet with FMOVE.X and FMOVE.P (`floatx80_to_floatx80`, `floatx80_to_floatdecimal`) and sets INEX1 when a packed decimal operand is not exact in extended precision (`floatdecimal_to_floatx80`); the packed conversion sets INEX1 alone, not INEX2.
+
+- **Bugs, confirmed in the guest:** 10 new `fputest6` checks (29 in all; expected values from the fs-uae SoftFloat oracle, with `softfloat_decimal.cpp` added). On the unchanged build (Quadra 650, JIT off), 6 failed: FMOVE.X of two SNaNs and FMOVE.P of an SNaN stored them unquieted (3); FMOVE.P 0.1, FADD.P 0.1 and FMOVE.P 0.1 rounding toward zero did not set INEX1 (3).
+- **Already right:** FSMUL, FDDIV and FSMOVE with an exact tiny result set UNFL alone, as fs-uae does; this came with the rounding work (`b5dd867a`). The checks compare the FPSR only, since fs-uae holds such a result in its unnormalized storage form (see `unimplemented.md`, Quirks).
+- **Fix** (`fpu/fpu_ieee.cpp`, `fpu/fpu_ieee.h`): FMOVE.X and FMOVE.P to memory set the quiet bit of a NaN they store. `make_packed` clears the host's flags before `strtold` and reports whether it was inexact; `get_fp_value` passes that on, and the operation starts its exception byte with INEX1, so the accrued INEX follows. JIT (`compiler/compemu_fpp.cpp`): new `quiet_ext_store_nan`, after `fix_ext_store_bits` in the FMOVE.X store only (FMOVEM keeps NaNs as they are). The JIT already hands packed operands to the interpreter.
+- **Packed rounding** (found on the way, fixed with the user's approval): the packed conversion rounded to nearest whatever the FPCR mode; fs-uae rounds in the FPCR mode. Check 25 (FMOVE.P 0.1 rounding toward zero) failed by its last bit. `make_packed` now sets the host's rounding to the FPCR mode around `strtold`.
+- **Found:** fs-uae's packed conversion is not correctly rounded; it multiplies or divides by a rounded power of ten. A host comparison of 20000 random packed values in each mode, `strtold` against fs-uae's `floatdecimal_to_floatx80`: rounding to nearest, they differ in about 8% of the values with a decimal exponent up to 27 and 40% of the larger ones. In 400 sampled differences, `strtold` was the correctly rounded one every time. The real 68040 converts in Motorola's FPSP (`decbin.S`, `bindec.S`), also with rounded power-of-ten tables.
+- **Port** (the user chose to match fs-uae): new `fpu/decimal.cpp`, included by `fpu_ieee.cpp`, ports fs-uae's `softfloat_decimal.cpp` (from the Previous emulator) with the SoftFloat 2a helpers it needs; it keeps SoftFloat's notice. `make_packed` and `extract_packed` call it in place of `strtold` and `snprintf`, in the FPCR rounding mode. Packed output now also sets INEX2 when inexact, as fs-uae does. Inf, NaN and zero are handled as before.
+- **Port checked on the host** against fs-uae's own code: 9 million random packed inputs and 9 million random outputs (denormals and every k-factor included), all four rounding modes: 0 differences in the result, INEX1, INEX2 or OPERR.
+- **`fputest2` expectations changed to fs-uae's:** FMOVE.P 0.125,{#0} is 0E0 (k <= 0 below the k-th place: `bindec.S` A7 sets ILOG to k), and 1.5E-123 in is 1 ulp below the exact value.
+- **Departure from fs-uae (user approved):** fs-uae's output estimates the decimal exponent rounding to nearest (`getDecimalExponent`), and an estimate one too high is not caught when only one digit is wanted, so `FMOVE.P 0.6,{#1}` gave 1E0 instead of 6E-1 (and 6E5 gave 1E6). Of 200000 random values and k-factors, 2245 with k > 0 were wrong this way. Now as in `bindec.S`: A3 rounds the estimate down (`LOG2`, `LOG2UP1` for negatives, toward minus), A13 divides a result equal to 10^k by 10 and adds 1 to the exponent, and A8 clears INEX2 before each try. Host check, 3 x 3 million random values, k-factors and modes against an exact rational model: packed input matches fs-uae exactly; every output value that differs from fs-uae (about 10400 per 3 million, k = 1 to 3) is exactly rounded here and wrong in fs-uae. About 1100 more differ only in INEX2: fs-uae keeps it from a discarded try when the final result is exact.
+- **`fputest2` slots 74-79:** `FMOVE.P 0.6,{#1}` is 6E-1 and 6E5 is 6E5. Before the fix the guest gave 1E0 and 1E6 (2 failures).
+- **Verified** (Quadra 650):
+  - Before the packed rounding fix: `fputest6` JIT off 1 failure (check 25); JIT on 4, check 25 and the SNAN flag of checks 2, 19 and 20 (the JIT does not track flags); the values of 19 and 20 are right, so the JIT store is quiet. JIT off and on: `cputest`, `fputest2`, `fputest3` 0; `fputest4` 0 off, 30 flag-only on; `fputest5` 2 off, 27 on. The failing checks are the same, line for line, as in the previous regression.
+  - With the packed rounding fix: `fputest6` JIT off 0 failures, JIT on 3 (the flags of checks 2, 19 and 20); `fputest2` (packed decimal) JIT off 0. The other apps were not rerun for this one change to packed input.
+  - With the port: JIT off and on, `fputest2` 0, `fputest3` 0; `fputest6` 0 off, 3 on (the flags of checks 2, 19 and 20, as before). These are the apps with packed operands; the others were not rerun for this change.
+  - With the exponent fix: JIT off and on, `fputest2` 0, `fputest3` 0; `fputest6` 0 off, 3 on (the same flags).
   - 0 warnings with Release (JIT on), JIT off, and VOSF + standalone GUI + BIN/CUE (no build type and Release).
 
 ## Verification log (completed work)

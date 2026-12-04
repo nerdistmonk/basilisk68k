@@ -1,11 +1,14 @@
 | FPU condition codes: the N bit for NaN results with the sign bit set, and
-| reading back the condition code byte after writing the FPSR.
+| reading back the condition code byte after writing the FPSR. Then exception
+| flags: an SNaN stored by FMOVE.X/.P, INEX1 from packed decimal operands, and
+| UNFL from exact tiny FSxxx/FDxxx results.
 | Results live at A5-2048 (a4); build with a 2048-byte A5 world:
 |   0 'B68KFPU6'  8 status  12 handler continue address
 |  16 stacked PC  20 frame format word  24 frame address field
 |  28 record count
 |  32+16*n record n: FPSR after the operation, then 12 bytes of result
-|        (fp0 stored with FMOVEM.X, or zeros). fputest6.py lists the records
+|        (fp0 stored with FMOVEM.X, the memory FMOVE wrote, or zeros).
+|        fputest6.py lists the records
 |        in the same order.
 	.text
 	.globl	start
@@ -42,6 +45,42 @@
 | Writes \val to the FPSR and records what reads back
 .macro	TW val
 	fmove.l	#\val,%fpsr
+	fmove.l	%fpsr,(%a1)+
+	clr.l	(%a1)+
+	clr.l	(%a1)+
+	clr.l	(%a1)+
+.endm
+
+| Stores src(fp1) to the record with \op; the FPSR goes first
+.macro	TO op, src, kf=
+	lea	\src(%pc),%a0
+	fmovem.x (%a0),%fp1
+	fmove.l	#0,%fpsr
+	\op	%fp1,4(%a1)\kf
+	fmove.l	%fpsr,(%a1)
+	lea	16(%a1),%a1
+.endm
+
+| Packed decimal operand: \op src,fp0 with fp0 = 1, in FPCR mode \cr
+.macro	TP op, src, cr=0
+	lea	k_one(%pc),%a0
+	fmovem.x (%a0),%fp0
+	lea	\src(%pc),%a0
+	fmove.l	#\cr,%fpcr
+	fmove.l	#0,%fpsr
+	\op	(%a0),%fp0
+	fmove.l	#0,%fpcr
+	bsr	rec_fp
+.endm
+
+| \op src(fp1),dest(fp0); the FPSR alone is recorded
+.macro	TF op, dst, src
+	lea	\dst(%pc),%a0
+	fmovem.x (%a0),%fp0
+	lea	\src(%pc),%a0
+	fmovem.x (%a0),%fp1
+	fmove.l	#0,%fpsr
+	\op	%fp1,%fp0
 	fmove.l	%fpsr,(%a1)+
 	clr.l	(%a1)+
 	clr.l	(%a1)+
@@ -95,6 +134,22 @@ loop:	lea	32(%a4),%a1
 	TW	0x00000000
 	TW	0x09fffff8		| N NaN, quotient, exception and accrued bytes
 
+| ---- An SNaN stored to memory is made quiet
+	TO	fmove.x, k_msnan
+	TO	fmove.x, k_snan1
+	TO	fmove.p, k_msnan, {#17}
+
+| ---- Packed decimal operands: INEX1 if not exact
+	TP	fmove.p, k_p01
+	TP	fmove.p, k_p15
+	TP	fadd.p, k_p01
+	TP	fmove.p, k_p01, 0x10	| round to zero
+
+| ---- Exact tiny results of the 68040 single/double ops: UNFL alone
+	TF	fsmul.x, k_m70, k_m70
+	TF	fddiv.x, k_m1000, k_p60
+	TF	fsmove.x, k_one, k_m140
+
 	move.l	%a1,%d0				| record count, for the reader
 	sub.l	%a4,%d0
 	sub.l	#32,%d0
@@ -137,3 +192,10 @@ k_one:		.long	0x3fff0000,0x80000000,0x00000000
 k_qnan:		.long	0x7fff0000,0xc0000000,0x00000000
 k_mqnan:	.long	0xffff0000,0xc0000000,0x00000000
 k_msnan:	.long	0xffff0000,0xa0000000,0x00000000
+k_snan1:	.long	0x7fff0000,0x80000000,0x00000001
+k_p01:		.long	0x40010001,0x00000000,0x00000000	| packed 1E-1
+k_p15:		.long	0x00000001,0x50000000,0x00000000	| packed 1.5E0
+k_m70:		.long	0x3fb90000,0x80000000,0x00000000	| 2^-70
+k_m140:		.long	0x3f730000,0x80000000,0x00000000	| 2^-140
+k_m1000:	.long	0x3c170000,0x80000000,0x00000000	| 2^-1000
+k_p60:		.long	0x403b0000,0x80000000,0x00000000	| 2^60

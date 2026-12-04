@@ -131,6 +131,7 @@ fpu_t fpu;
 #include "fpu/mathlib.cpp"
 #include "fpu/exceptions.cpp"
 #include "fpu/rounding.cpp"
+#include "fpu/decimal.cpp"
 
 /* -------------------------------------------------------------------------- */
 /* --- Debugging                                                          --- */
@@ -542,10 +543,12 @@ PRIVATE inline void FFPU extract_double(fpu_register const & src,
 	fpu_debug(("extract_double (%.04f) = %X,%X\n",(double)src,*wrd1,*wrd2));
 }
 
-// to_pack: decimal string -> extended, as in the Motorola FPSP (get_op.S, decbin.S)
-PRIVATE inline fpu_register FFPU make_packed(uae_u32 wrd1, uae_u32 wrd2, uae_u32 wrd3)
+// to_pack: packed decimal -> extended, ported from fs-uae (fpu/decimal.cpp).
+// inexact is set if the decimal value is not exact in extended precision (INEX1).
+PRIVATE inline fpu_register FFPU make_packed(uae_u32 wrd1, uae_u32 wrd2, uae_u32 wrd3, bool & inexact)
 {
 	fpu_register result;
+	inexact = false;
 
 	// SE, YY and the three exponent digits all ones: an extended Inf or NaN
 	if ((wrd1 & 0x7fff0000) == 0x7fff0000) {
@@ -562,104 +565,93 @@ PRIVATE inline fpu_register FFPU make_packed(uae_u32 wrd1, uae_u32 wrd2, uae_u32
 		return result;
 	}
 
-	char str[32];
-	char *cp = str;
-	if (wrd1 & 0x80000000)
-		*cp++ = '-';
-	*cp++ = (char)((wrd1 & 0xf) + '0');
-	*cp++ = '.';
-	for (int i = 28; i >= 0; i -= 4)
-		*cp++ = (char)(((wrd2 >> i) & 0xf) + '0');
-	for (int i = 28; i >= 0; i -= 4)
-		*cp++ = (char)(((wrd3 >> i) & 0xf) + '0');
-	*cp++ = 'E';
-	if (wrd1 & 0x40000000)
-		*cp++ = '-';
 	// only three exponent digits are used on input; the fourth (bits 15-12) is ignored
-	*cp++ = (char)(((wrd1 >> 24) & 0xf) + '0');
-	*cp++ = (char)(((wrd1 >> 20) & 0xf) + '0');
-	*cp++ = (char)(((wrd1 >> 16) & 0xf) + '0');
-	*cp = 0;
-	result = (fpu_register)strtold(str, NULL);
+	int32_t exp = 0;
+	for (int i = 24; i >= 16; i -= 4)
+		exp = exp * 10 + ((wrd1 >> i) & 0xf);
+	if (wrd1 & 0x40000000)
+		exp = -exp;
+	// the 17 digits as an integer
+	exp -= 16;
+	uint64_t mant = wrd1 & 0xf;
+	uint64_t frac = ((uint64_t)wrd2 << 32) | wrd3;
+	for (int i = 60; i >= 0; i -= 4)
+		mant = mant * 10 + ((frac >> i) & 0xf);
 
-	fpu_debug(("make_packed(%X,%X,%X) = %s = %.04f\n",wrd1,wrd2,wrd3,str,(double)result));
+	int32_t zExp;
+	uint64_t zSig;
+	decimal::to_extended(wrd1 >> 31, exp < 0, exp < 0 ? -exp : exp, mant,
+		(int)((get_rounding_mode() >> 4) & 3), &zExp, &zSig, inexact);
+	result = make_extended((wrd1 & 0x80000000) | ((uae_u32)zExp << 16), (uae_u32)(zSig >> 32), (uae_u32)zSig);
+
+	fpu_debug(("make_packed(%X,%X,%X) = %.04f\n",wrd1,wrd2,wrd3,(double)result));
 	return result;
 }
 
-// from_pack: extended -> decimal string, as in the Motorola FPSP (bindec.S).
+// from_pack: extended -> packed decimal, ported from fs-uae (fpu/decimal.cpp).
 // k is the k-factor: k > 0 gives k significant digits, k <= 0 gives -k digits
 // after the decimal point; either way 1 to 17 digits.
 PRIVATE inline void FFPU extract_packed(fpu_register const & src, int k, uae_u32 * wrd1, uae_u32 * wrd2, uae_u32 * wrd3)
 {
-	long double x = (long double)src;
-	bool operr = false;
-
 	*wrd1 = isneg(src) ? 0x80000000 : 0;
 	*wrd2 = *wrd3 = 0;
 	if (isnan(src) || isinf(src)) {
 		uae_u32 w1;
 		extract_extended(src, &w1, wrd2, wrd3);
 		*wrd1 |= 0x7fff0000;
+		if (isnan(src))
+			*wrd2 |= 0x40000000;	// a signalling NaN is stored quiet
 		return;
 	}
-	if (x == 0)
+	if (src == 0)
 		return;
-	x = fabsl(x);
 
-	int len = k;
-	if (k > 17) {
-		len = 17;
-		operr = true;
-	} else if (k <= 0) {
-		// floor(log10(x)) is the exponent printf gives when rounding toward zero
-		char e[32];
-		fenv_t env;
-		fegetenv(&env);
-		fesetround(FE_TOWARDZERO);
-		snprintf(e, sizeof(e), "%.0Le", x);
-		fesetenv(&env);
-		len = atoi(strchr(e, 'e') + 1) + 1 - k;
-		if (len < 1)
-			len = 1;
-		else if (len > 17)
-			len = 17;
+	uae_u32 w1, w2, w3;
+	extract_extended(src, &w1, &w2, &w3);
+	int32_t aExp = (w1 >> 16) & 0x7fff;
+	uint64_t aSig = ((uint64_t)w2 << 32) | w3;
+	if (aExp == 0) {
+		// a 68k denormal: normalize
+		int shift = __builtin_clzll(aSig);
+		aSig <<= shift;
+		aExp = -shift;
 	}
 
-	// round to nearest; a carry to 10^len moves to the next exponent, as in bindec
-	char str[48];
-	snprintf(str, sizeof(str), "%.*Le", len - 1, x);
-	fpu_debug(("extract_packed(%.04f,k=%d) = %s\n",(double)src,k,str));
+	bool operr = false, inexact = false;
+	uint64_t digits;
+	int32_t ilog;
+	decimal::from_extended(w1 >> 31, aExp, aSig, &k, (int)((get_rounding_mode() >> 4) & 3),
+		&digits, &ilog, operr, inexact);
 
-	const char *cp = str;
-	*wrd1 |= (uae_u32)(*cp++ - '0');
-	if (*cp == '.')
-		cp++;
-	for (int i = 0; i < 16; i++) {
-		uae_u32 d = 0;
-		if (*cp >= '0' && *cp <= '9')
-			d = (uae_u32)(*cp++ - '0');
-		if (i < 8)
-			*wrd2 = (*wrd2 << 4) | d;
+	// k is now the number of digits; the first is the integer digit
+	uint64_t pack_frac = 0;
+	for (int len = k; len > 0; ) {
+		len--;
+		uae_u32 digit = (uae_u32)(digits % 10);
+		digits /= 10;
+		if (len == 0)
+			*wrd1 |= digit;
 		else
-			*wrd3 = (*wrd3 << 4) | d;
+			pack_frac |= (uint64_t)digit << (64 - len * 4);
 	}
-	if (*cp == 'e')
-		cp++;
-	if (*cp == '-')
+	*wrd2 = (uae_u32)(pack_frac >> 32);
+	*wrd3 = (uae_u32)pack_frac;
+
+	if (ilog < 0)
 		*wrd1 |= 0x40000000;
-	int exp = abs(atoi(cp));
-	if (exp > 999) {
-		// the fourth exponent digit goes in bits 15-12 and signals OPERR
-		*wrd1 |= (uae_u32)(exp / 1000) << 12;
-		exp %= 1000;
-		operr = true;
-	}
-	*wrd1 |= (uae_u32)(((exp / 100) << 8) | ((exp / 10 % 10) << 4) | (exp % 10)) << 16;
+	uae_u32 exp = (uae_u32)(ilog < 0 ? -ilog : ilog);
+	// the fourth exponent digit goes in bits 15-12 (OPERR is set for it)
+	*wrd1 |= (exp / 1000 % 10) << 12;
+	*wrd1 |= (((exp / 100 % 10) << 8) | ((exp / 10 % 10) << 4) | (exp % 10)) << 16;
 
 #if defined(FPU_USE_GENERIC_EXCEPTIONS) && defined(FPU_USE_GENERIC_ACCRUED_EXCEPTIONS)
 	if (operr) {
 		FPU fpsr.exception_status |= FPSR_EXCEPTION_OPERR;
 		FPU fpsr.accrued_exception |= FPSR_ACCR_IOP;
+	}
+	if (inexact) {
+		FPU fpsr.exception_status |= FPSR_EXCEPTION_INEX2;
+		FPU fpsr.accrued_exception |= FPSR_ACCR_INEX;
 	}
 #endif
 	fpu_debug(("extract_packed(%.04f) = %X,%X,%X\n",(double)src,*wrd1,*wrd2,*wrd3));
@@ -800,8 +792,9 @@ PRIVATE inline bool FFPU is_snan(fpu_register const & r)
 	return is_snan_extended(wrd1, wrd2, wrd3);
 }
 
-// snan is set if the source is a signalling NaN; loading one quiets it
-PRIVATE inline int FFPU get_fp_value (uae_u32 opcode, uae_u16 extra, fpu_register & src, bool & snan)
+// snan is set if the source is a signalling NaN; loading one quiets it.
+// inex1 is set if a packed decimal source is not exact in extended precision.
+PRIVATE inline int FFPU get_fp_value (uae_u32 opcode, uae_u16 extra, fpu_register & src, bool & snan, bool & inex1)
 {
 	uaecptr tmppc;
 	uae_u16 tmp;
@@ -816,6 +809,7 @@ PRIVATE inline int FFPU get_fp_value (uae_u32 opcode, uae_u16 extra, fpu_registe
 	// dump_first_bytes( regs.pc_p-4, 16 );
 
 	snan = false;
+	inex1 = false;
 	if ((extra & 0x4000) == 0) {
 		src = FPU registers[(extra >> 10) & 7];
 		snan = is_snan(src);
@@ -930,7 +924,7 @@ PRIVATE inline int FFPU get_fp_value (uae_u32 opcode, uae_u16 extra, fpu_registe
 		wrd2 = get_long (ad);
 		ad += 4;
 		wrd3 = get_long (ad);
-		src = make_packed(wrd1, wrd2, wrd3);
+		src = make_packed(wrd1, wrd2, wrd3, inex1);
 		snan = is_snan_extended(wrd1, wrd2, wrd3);
 		break;
 	}
@@ -1364,8 +1358,10 @@ PRIVATE inline int FFPU put_fp_value (uae_u32 opcode, uae_u16 extra, fpu_registe
 	case 2: {
 		uae_u32 wrd1, wrd2, wrd3;
 		extract_extended(value, &wrd1, &wrd2, &wrd3);
-		if (is_snan_extended(wrd1, wrd2, wrd3))
+		if (is_snan_extended(wrd1, wrd2, wrd3)) {
 			raise_exceptions(FPSR_EXCEPTION_SNAN);
+			wrd2 |= 0x40000000;	// stored quiet
+		}
 		put_long (ad, wrd1);
 		ad += 4;
 		put_long (ad, wrd2);
@@ -2315,8 +2311,8 @@ void FFPU fpuop_arithmetic(uae_u32 opcode, uae_u32 extra)
 			return;
 		}
 		
-		bool snan;
-		if (get_fp_value (opcode, extra, src, snan) == 0) {
+		bool snan, inex1;
+		if (get_fp_value (opcode, extra, src, snan, inex1) == 0) {
 			m68k_setpc (m68k_getpc () - 4);
 			op_illg (opcode);
 			dump_registers( "END  ");
@@ -2326,7 +2322,7 @@ void FFPU fpuop_arithmetic(uae_u32 opcode, uae_u32 extra)
 
 		// each operation sets the exceptions afresh; an illegal one leaves them
 		uae_u32 exception_status = FPU fpsr.exception_status;
-		FPU fpsr.exception_status = 0;
+		FPU fpsr.exception_status = inex1 ? FPSR_EXCEPTION_INEX1 : 0;
 
 		// A NaN operand is the result, made quiet: the destination's if both
 		// are NaNs. Every opmode passes it through unchanged otherwise. Only
