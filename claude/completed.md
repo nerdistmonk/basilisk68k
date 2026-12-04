@@ -27,7 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
-- PENDING: an odd JMP, JSR, RTS, RTD, RTR, RTE, BSR, Bcc or DBcc target raises an address error with a format B (68020/030) or format 2 (68040) frame, as in fs-uae; the JIT hands odd targets to the interpreter instead of crashing the host. `cputest3` has 70 checks.
+- `42ea3ff9`: an odd JMP, JSR, RTS, RTD, RTR, RTE, BSR, Bcc or DBcc target raises an address error with a format B (68020/030) or format 2 (68040) frame, as in fs-uae; the JIT hands odd targets to the interpreter instead of crashing the host. `cputest3` has 70 checks.
 - `be351028`: T0 traces change-of-flow instructions as in fs-uae (no more opcode guessing); the JIT interprets while T0 or T1 is set.
 - `b650fdc8`: a T1 trace stays pending across exceptions 5-7 and 32-47 before the 68040, as in fs-uae.
 - `909d3874`: exceptions keep the M bit; only an interrupt taken on the master stack clears it, as in fs-uae. Fixes the corrupted interrupt stack pointer after RTE.
@@ -852,7 +852,7 @@ A second comparison of our CPU core with fs-uae (`nerdistmonk/fs-uae`), covering
   - `m68k_do_compile_execute` (`compemu_support.cpp`) runs the interpreter while T0 or T1 is set. fs-uae also does this while M is set; we don't, since that is not part of this fix.
 - **Verified:** slots 9, 10, 25 and 26 pass on the IIci and the Quadra 650 with the JIT off and on (JIT on: copy without the odd JMP). `cputest3` is now at 2 bad on both, both from the odd jump item. `cputest`, `cputest2`, `fputest2` and `fputest3` still pass on the IIci (JIT off) and the Quadra 650 (JIT on), and the Quadra 650 JIT counts for `fputest4`-`6` are unchanged (30, 27, 3). The generated handlers were checked: ORI to CCR has the check in the 68020/030 handler only. 0 warnings in the release and the three warning builds.
 
-### Odd jump targets raise an address error (PENDING)
+### Odd jump targets raise an address error (`42ea3ff9`)
 
 - **Bug** (third CPU comparison, confirmed by `cputest3` slots 11 and 12): a jump to an odd address ran on, because `gencpu.c` never checked the target, and the address error frames `Exception()` built on the 68020 and later were a bogus format A. Under the JIT an odd target crashed the host, because the `cache_tags` lookup assumes an even PC.
 - **Fix**, following fs-uae (68020 and later; the 68000 tables are not changed):
