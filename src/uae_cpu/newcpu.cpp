@@ -49,6 +49,8 @@ uae_u16 last_op_for_exception_3;
 uaecptr last_addr_for_exception_3;
 /* Address that generated the exception */
 uaecptr last_fault_for_exception_3;
+/* 68020/030 SSW function code: 2 = program (odd PC), 1 = data (odd vector) */
+static int last_fc_for_exception_3 = 2;
 /* 68040 RTE and RTR: SR to stack instead of the current one */
 static bool exception3_68040bug;
 static uae_u16 last_sr_for_exception3;
@@ -601,9 +603,10 @@ void Exception(int nr, uaecptr oldpc)
 		m68k_areg(regs, 7) -= 2;
 		put_word (m68k_areg(regs, 7), 0x2000 + nr * 4);
 	} else if (nr == 3) {
-		/* 68020/030 odd PC address error: format B long bus cycle fault frame
-		 * (fs-uae). SSW: instruction fetch, read, word size. Internal state is 0. */
-		uae_u16 ssw = (sv ? 4 : 0) | 2 | 0x40 | 0x20;
+		/* 68020/030 odd PC or odd vector address error: format B long bus cycle
+		 * fault frame (fs-uae). SSW: function code, read, word size. Internal
+		 * state is 0. */
+		uae_u16 ssw = (sv ? 4 : 0) | last_fc_for_exception_3 | 0x40 | 0x20;
 		m68k_areg(regs, 7) -= 84;
 		for (int i = 0; i < 84; i += 4)
 			put_long (m68k_areg(regs, 7) + i, 0);
@@ -652,7 +655,29 @@ void Exception(int nr, uaecptr oldpc)
 	exception3_68040bug = false;
 	m68k_areg(regs, 7) -= 2;
 	put_word (m68k_areg(regs, 7), stacked_sr);
-	m68k_setpc (get_long (regs.vbr + 4*nr));
+	uaecptr newpc = get_long (regs.vbr + 4*nr);
+	/* An odd bus or address error vector is a double fault: the CPU halts
+	 * (fs-uae), so the emulator reports it and quits. */
+	if ((newpc & 1) && (nr == 2 || nr == 3)) {
+		printf ("FATAL: CPU halted (double fault): the %s vector holds the odd address %08x\n",
+				nr == 2 ? "bus error" : "address error", newpc);
+		m68k_dumpstate (NULL);
+		QuitEmulator ();
+	}
+	/* An odd vector raises an address error on top of this exception, with
+	 * the trace bits cleared and an interrupt's new mask already set (fs-uae). */
+	if (newpc & 1) {
+		if (nr >= 24 && nr < 32)
+			regs.intmask = nr - 24;
+		regs.t1 = regs.t0 = 0;
+		last_addr_for_exception_3 = currpc;
+		last_fault_for_exception_3 = CPUType >= 4 ? newpc & ~1 : newpc;
+		last_fc_for_exception_3 = 1;
+		Exception(3, 0);
+		last_fc_for_exception_3 = 2;
+		return;
+	}
+	m68k_setpc (newpc);
 	SPCFLAGS_SET( SPCFLAG_JIT_END_COMPILE );
 	/* M is only cleared above, for an interrupt taken on the master stack (as in fs-uae). */
 	SPCFLAGS_CLEAR( SPCFLAG_TRACE | SPCFLAG_DOTRACE );

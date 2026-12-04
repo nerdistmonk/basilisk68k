@@ -27,6 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
+- PENDING: an exception whose vector holds an odd address raises an address error, as in fs-uae, instead of running at the odd address; an odd bus or address error vector (double fault) prints FATAL and quits; `cputest4` added (18 checks on the 68030, 16 on the 68040).
 - `b58b0104`: the settings window's RAM size list stops at 512 MB; the "1024 MB" choice is gone.
 - `ce5fb268`: `fputest6` skips its three 68040 checks on a 68030 (it crashed on the IIci); the `plan.md` test baseline is corrected, and the banks build is checked against it.
 - `548f5d7a`: 68000/68010 support, Classic ROM support, 24-bit addressing and real addressing are removed; the generated 68020/030/040 code is unchanged, and the banks build compiles and boots again.
@@ -895,6 +896,15 @@ A second comparison of our CPU core with fs-uae (`nerdistmonk/fs-uae`), covering
   - `cputest` (50 checks), `cputest2` (16/17), `cputest3` (64/67), `fputest2` (78) and `fputest3` (38): 0 bad on the IIci and the Quadra 650 with the JIT off and on. `fputest4`-`6` on the Quadra 650 with the JIT: 30, 27 and 3 bad, unchanged. All guests shut down cleanly.
   - Banks build (`-DADDRESSING=banks`, JIT off): boots System 7, `cputest` 0 bad on the IIci and `cputest3` 0 bad on the Quadra 650.
   - 0 warnings in the release, the three warning builds and the banks build.
+
+### Odd exception vectors raise an address error (PENDING)
+
+- **Bug, confirmed in the guest:** `Exception()` (`src/uae_cpu/newcpu.cpp`) jumped to whatever address the vector held. With the TRAP #9 and divide-by-zero vectors pointing at an odd address, the code there ran, on the IIci and the Quadra 650. A first try of the test looked like an address error, but that came from the odd-offset branch the test had put at the odd address, which the odd-jump check from `42ea3ff9` caught. The landing was changed to a JMP with an even target, and then the odd address plainly ran. fs-uae (`Exception_normal`, 68020 and later) raises an address error instead.
+- **Fix, as in fs-uae:** after the frame is built, an odd vector clears T1 and T0, sets an interrupt's new mask, and raises an address error on top of the first frame. The stacked PC is the same as the first frame's. The fault address is the vector's value, with bit 0 cleared on the 68040. On the 68020/030 the format B SSW gives function code 1 (data) instead of 2 (program), so it is 0x65 in supervisor mode; the odd-jump frames keep 2. Every exception reads its vector in this one place, the JIT included.
+- **Double fault:** when the exception is itself a bus or address error (vector 2 or 3), fs-uae halts the CPU (`cpu_halt(CPU_HALT_DOUBLE_FAULT)`). A real 68k stops until reset. The user's choice (2026-12-04): print an error to the terminal and quit. The emulator prints `FATAL: CPU halted (double fault): the … vector holds the odd address …` and the register dump (`m68k_dumpstate`), then calls `QuitEmulator()`, like the other FATAL paths (exit status 0).
+- **New test:** `claude/cputest/cputest4` (built by `build.sh`, read by `cputest4.py`) points the TRAP #9 and divide-by-zero vectors at an odd address. It checks the address error frame format, stacked PC, A7 change, fault address, stacked SR and (68030) SSW, and the format and PC of the frame underneath. The interrupt case is not tested.
+- **Verified:** `cputest4` went from 18 bad (IIci) and 16 (Quadra 650) to 0 bad, with the JIT off and on, in the banks build (JIT off) and in the release build (Quadra 650, JIT on). `cputest3` 0 bad on both machines with the JIT off and on. `cputest` and `cputest2` 0 bad on both machines (JIT off), and `fputest6` 0 bad on the IIci (3 skipped). 0 warnings in the release, the banks build and the three warning builds. All guests shut down from the menu.
+- **Double fault verified** with two throwaway apps, not kept in the repo because the emulator quits: an odd JMP with an odd address error vector, and an odd TRAP #9 vector with an odd address error vector. Each printed the FATAL line and the registers, and the emulator quit by itself, on the IIci (JIT off and on) and the Quadra 650 (JIT off and on). After this change, `cputest4` is still 0 bad on the IIci and the Quadra 650 (JIT on), `cputest3` 0 bad on the IIci, and the release and three warning builds give 0 warnings. `run.sh` cannot run these apps: it expects the emulator to keep running and waits out its timeouts.
 
 ### RAM size list stops at 512 MB (`b58b0104`)
 
