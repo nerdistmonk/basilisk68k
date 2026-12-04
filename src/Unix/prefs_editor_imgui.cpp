@@ -780,7 +780,7 @@ static void draw_ports_pane(void)
 static void draw_system_pane(void)
 {
 	std::vector<preset_t> ram_presets;
-	int ram_sizes[] = { 16, 32, 64, 128, 256, 512, 1024 };
+	int ram_sizes[] = { 16, 32, 64, 128, 256, 512 };
 	for (int size : ram_sizes) {
 		preset_t p;
 		p.value = std::to_string(size) + " MB";

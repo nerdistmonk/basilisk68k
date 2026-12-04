@@ -27,6 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
+- PENDING: the settings window's RAM size list stops at 512 MB; the "1024 MB" choice is gone.
 - `ce5fb268`: `fputest6` skips its three 68040 checks on a 68030 (it crashed on the IIci); the `plan.md` test baseline is corrected, and the banks build is checked against it.
 - `548f5d7a`: 68000/68010 support, Classic ROM support, 24-bit addressing and real addressing are removed; the generated 68020/030/040 code is unchanged, and the banks build compiles and boots again.
 - `e7454cb1`: the Quadra 650 menu entry reads "(System 7.5+)" and the start-up line reads "by R.Shaklfrd-Claude".
@@ -895,6 +896,12 @@ A second comparison of our CPU core with fs-uae (`nerdistmonk/fs-uae`), covering
   - Banks build (`-DADDRESSING=banks`, JIT off): boots System 7, `cputest` 0 bad on the IIci and `cputest3` 0 bad on the Quadra 650.
   - 0 warnings in the release, the three warning builds and the banks build.
 
+### RAM size list stops at 512 MB (PENDING)
+
+- The "Mac OS RAM size" list in the settings window (`draw_system_pane`, `src/Unix/prefs_editor_imgui.cpp`) now offers 16 to 512 MB. The user's choice (2026-12-04): 512 MB is already far more than any 1994 Mac had. The "1024 MB" choice also gave only 1023 MB, because of the cap in `main_unix.cpp`.
+- Typing a size into the box still works as before (4 to 1024 MB), and so does `ramsize` in the prefs file. A larger size is the user's own choice.
+- Verified: the three warning-check builds give 0 warnings. Under Xvfb, the settings window's list shows 16, 32, 64, 128, 256 and 512 MB.
+
 ### `fputest6` on the 68030, and the banks build checked (`ce5fb268`)
 
 - **Test app bug, confirmed in the guest:** `fputest6` crashed on the IIci (error type 3) with both the direct and the banks build. Its last three checks (FSMUL, FDDIV, FSMOVE) are 68040-only. On the 68882 they raise an F-line exception, as in fs-uae; the app's handler then returned to its continue address, which `fputest6` never sets, so it jumped to 0. The checks have run only on the Quadra 650 since `fputest6` grew to 29 checks (`9a80759b`). Like `fputest5`, they now run only when CPUFlag ($12F) is 4, and record 'SKIP' otherwise; `fputest6.py` reports them as skipped.
@@ -914,7 +921,7 @@ A second comparison of our CPU core with fs-uae (`nerdistmonk/fs-uae`), covering
 - Click-to-grab, middle-click release and Ctrl-Return fullscreen (`02bc9299`), on the user's machine: "Mouse grab and ctrl-return both work." Then, "it works too," which I took to mean middle-click release.
 - Pointer confinement (`6c460448`), on sway on the user's machine: "it works, well done".
 - GTK3 parity (step 5), accepted by the user. A key diff against `d1ded420:BasiliskII/src/Unix/prefs_editor_gtk.cpp` shows only `dsp`, `mixer` (audio, `c06869d8`) and `fbdevicefile` (fbdev, `9e0d344a`) missing, both removed on purpose. The GTK2 editor had seven panes; the GTK3 UI (`src/Unix/ui/prefs-editor.ui`) has six. The SCSI IDs (`scsi0`–`scsi6`) moved from their own tab into the Ports pane, under a "SCSI Ports" frame, which the user kept.
-- Heavy-load test (2026-12-04, build commit not recorded), on the user's machine: Quadra 650, 68040, 64 MB, speed limit off. For about 10 minutes the Mac ran a Bryce render, an Infini-D render, three QuickTime movies and an MP3, all at the same time. That is far more work than a real 68040 could do. The user could not make it crash, and the terminal showed only the usual disk/control driver warnings (see `unimplemented.md`). The only oddity was QuickTime leaving blocks from earlier frames after a menu was held open, which is normal QuickTime behaviour (see Quirks in `unimplemented.md`).
+- Heavy-load test (2026-12-04, built from `a28cb66b`, the latest commit then; emulator code as of `548f5d7a`), on the user's machine: Quadra 650, 68040, 64 MB, speed limit off. For about 10 minutes the Mac ran a Bryce render, an Infini-D render, three QuickTime movies and an MP3, all at the same time. That is far more work than a real 68040 could do. The user could not make it crash, and the terminal showed only the usual disk/control driver warnings (see `unimplemented.md`). The only oddity was QuickTime leaving blocks from earlier frames after a menu was held open, which is normal QuickTime behaviour (see Quirks in `unimplemented.md`).
 
 ### Build
 
