@@ -6,7 +6,7 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 
 ## Status
 
-- Version 2.2 is released: tag `v2.2` at `5f30c44e`, the Latest GitHub release (2026-12-04). It carries the CPU and FPU work since `v2.0` (`7fcf9488`, 2026-12-03).
+- Version 2.2 is released: tag `v2.2` at `5f30c44e`, the Latest GitHub release (2026-12-04). It carries the CPU and FPU work since `v2.0` (`7fcf9488`, 2026-12-03). The source is now version 2.4 (`src/core/version.h`, `src/Unix/CMakeLists.txt`), not released yet.
 - The last code change is `0b59b0be` (host clipboard sharing restored through SDL3, text in both directions on X11 and Wayland, see `completed.md`).
 - Supported machines: the IIci ROM as `modelid 5` (68030 with FPU) and the Quadra 650 ROM as `modelid 14` (68040). The settings window calls them "Mac IICI (System 7.0+)" and "Quadra 650 (System 7.5+)". `modelid 14` is the Quadra 900's ID, so Mac OS identifies it as a Quadra 900 (Gestalt machine type 20).
 - The Quadra 900 ROM is dropped by the user's choice (see `completed.md`, Closed by decision). Do not spend time on it.

@@ -1089,6 +1089,12 @@ The final release binary is byte-identical to the one built from `4804f787` and 
 - **Verified:** 0 warnings in all four builds, and the two files also compile with `DEBUG 1`. Runtime on the IIci (System 7.6.1, floppy image attached) with a test app that sends `Status` 43 and 44 and `Control` 100 and 99 to the floppy driver (-5), and `Control` 100 and 99 to the disk driver (-63): the old build printed all six warnings; the new build printed only the 44 and 99 ones. Both returned the same `ioResult` values (-18 for the status calls, -17 for the control calls). Both guests shut down cleanly with Special > Shut Down. A plain boot, even with a floppy and a second disk, sends none of these codes here.
 - **Debug-build warnings fixed (user's choice):** `DEBUG 1` in these two files showed three older `-Wformat` warnings in debug-only prints. `DrvSts at` (`sony.cpp`, `disk.cpp`) now uses `%08x` for the `uint32` address. `HFS partition found at` (`disk.cpp`) now uses `%lld` with a `long long` cast for the `loff_t` offset and `%u` for the block count. Verified: both files compile with `DEBUG 1` and 0 warnings. A debug boot with a floppy and a partitioned 8 MB disk (partition at block 64) printed three `DrvSts` addresses and `HFS partition found at 32768, 16384 blocks`. Both volumes mounted, and the guest shut down cleanly. All four normal builds give 0 warnings.
 
+### Version 2.4
+
+- The version is now 2.4 by the user's request (2026-12-04). `VERSION_MINOR` is 4 and `VERSION_STRING` reads "Basilisk68k V2.4 SDL3" (`src/core/version.h`). `project(basilisk68k VERSION 2.4)` is in `src/Unix/CMakeLists.txt`. Not tagged or released.
+- The banner, the About dialog and the slot ROM board revision ("V2.4", the same length as before) take the version from `VERSION_MAJOR` and `VERSION_MINOR`.
+- Verified: `./build_release` and the three warning-check builds give 0 warnings; `--help` prints "Basilisk68k V2.4" in all four, and CMake reports project version 2.4.
+
 ## Verification log (completed work)
 
 "Runtime" means run under Xvfb as `macemutest`. "Build" means compile-only.
