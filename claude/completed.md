@@ -1125,6 +1125,13 @@ The final release binary is byte-identical to the one built from `4804f787` and 
   - `Unix/rpc_unix.cpp`: in `rpc_message_send_int32` the trace now comes after the buffer-full check. The warning was a false alarm: `message` escapes later, so GCC assumes the `printf` may change `offset` and cannot rule out flushing a fresh, empty buffer. Moving the trace in the scratch copy removed it, confirming this.
 - **Verified:** the `DEBUG 1` scratch copy builds with JIT on and off with 0 warnings and 0 errors. Release, wb-1, wb-2 and wb-3 binaries (GUI included) are byte-identical to before; `build_debug` gives 0 warnings.
 
+### Extra warning flags trialled; SIGCHLD message crash fixed
+
+- **Trial (2026-12-05):** `-Wformat=2 -Wnull-dereference -Wduplicated-cond -Wduplicated-branches -Wlogical-op -Wold-style-cast -Wuseless-cast` on top of the usual flags, with JIT on, JIT off and `ADDRESSING=banks`, each with GUI and BINCUE. Our code, including `uae_cpu` and its generated sources: 7,136 `-Wold-style-cast`, 233 `-Wuseless-cast`, 17 `-Wformat-nonliteral` (messages from `GetString`, which GCC cannot check), 1 `-Wduplicated-branches` (`serial_unix.cpp:393`, the 57600 branch and the final `else` are the same; harmless), and nothing else. ImGui: casts, 13 `-Wnull-dereference`, 3 nonliteral. libslirp: 2 `-Wlogical-op` (`EAGAIN || EWOULDBLOCK`, equal on Linux). The banks build only adds 46 cast warnings in `memory.cpp`/`newcpu`. No flags were adopted; the user asked only for the bug below to be fixed.
+- **Bug:** checking the 17 nonliteral calls by hand against `user_strings*.cpp` found one mismatch. `SDL/prefs_editor_imgui.cpp` passed the number `SIGCHLD` to "Cannot install %s handler (%s)." The other 16 match.
+- **Confirmed at runtime:** under gdb, with `PrefsEditor` forced to return true and `sigaction` forced to fail, the GUI crashed with SIGSEGV in `strlen` inside `snprintf` at that line.
+- **Fix:** pass `"SIGCHLD"`, as `main_unix.cpp` does for `"SIGSEGV"`. The same gdb test now reaches `ErrorAlert` with "Cannot install SIGCHLD handler (Operation not permitted)." Release and wb-2 build with 0 warnings.
+
 ## Verification log (completed work)
 
 "Runtime" means run under Xvfb as `macemutest`. "Build" means compile-only.

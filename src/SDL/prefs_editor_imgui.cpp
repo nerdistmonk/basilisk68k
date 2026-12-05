@@ -1424,7 +1424,7 @@ int main(int argc, char *argv[])
 		sigchld_sa.sa_flags = SA_NOCLDSTOP | SA_SIGINFO;
 		if (sigaction(SIGCHLD, &sigchld_sa, &old_sigchld_sa) < 0) {
 			char str[512];
-			snprintf(str, sizeof str, GetString(STR_SIG_INSTALL_ERR), SIGCHLD, strerror(errno));
+			snprintf(str, sizeof str, GetString(STR_SIG_INSTALL_ERR), "SIGCHLD", strerror(errno));
 			ErrorAlert(str);
 			return 1;
 		}
