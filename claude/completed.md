@@ -27,6 +27,24 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
+- `779b6ed8`: the settings window no longer crashes when the SIGCHLD handler cannot be installed; its error message passed a number where text was expected.
+- `4a4a4184`: `-Wshadow` is added to the warning flags, and every file builds without warnings with its `DEBUG` switch set to 1.
+- `a658b183`: sparse bundle disk images and the vendored tinyxml2 are removed.
+- `223b5ca1`: the version is now 2.4.
+- `f5f4f94e`: the harmless Sony and Disk driver code 100 warnings are printed in debug builds only.
+- `7a6af05e`: the CPU generators run in their own CMake targets, fixing a parallel build race.
+- `2c989654`: source folders rearranged into `src/core`, `src/SDL` and `src/Unix`.
+- `034b5bf1`: always-true `__linux__` and glibc checks, the type-size choices, the float-format probe, `HAVE_GET_WORD_UNSWAPPED`, the old x87 math copy and unread `config.h` lines are removed.
+- `4804f787`: unused timer fallbacks and spinlock helpers are removed.
+- `723a5909`: x86-64 is required; the unused FPU register formats and the checks for other processors are removed.
+- `ea5c8c91`: VOSF (video on SEGV signals) is removed.
+- `9377a721`: code behind preprocessor switches that no build defines is removed.
+- `36942753`: prefs mismatches are fixed, and VSync and mouse grab options are added to the settings window.
+- `66c6db2b`: old build checks and big-endian host support are removed.
+- `f623c78d`: the one `strlcpy` call is now `snprintf`, and the `strlcpy` fallback is removed.
+- `e49bbdf7`: source files that no build compiles are removed.
+- `4c0abb31`: the old POSIX semaphore fallback is removed.
+- `85e9096d`: Kahan's Paranoia floating-point test is added (`claude/cputest/paranoia/`, see `plan.md`): one expected flaw at extended precision and IEEE conformant at double, on the IIci and Quadra 650, JIT off and on.
 - `0b59b0be`: host clipboard sharing works again, for text in both directions, on X11 and Wayland through SDL3 (`src/SDL/clip_sdl3.cpp`); `cliptest` and `cliprun.sh` added.
 - `20b9019f`: the version is now 2.2 (`version.h`, `src/Unix/CMakeLists.txt`).
 - `ce47217f`: the FPU oracle tools and `tree2hfs.py` are added to `claude/tools/`.
@@ -946,103 +964,103 @@ A second comparison of our CPU core with fs-uae (`nerdistmonk/fs-uae`), covering
   - `noclipconversion` maps characters 0x80-0xff as Latin-1 instead of Mac Roman, which matches the old X11 behaviour.
 - **Verified:** `cliptest` 0 bad and the Linux clipboard check 0 bad on the IIci (JIT off) and the Quadra 650 (JIT on), each on Xvfb and headless sway. The release build and the three warning builds give 0 warnings. All guests shut down from the menu. Copy and paste by hand in real applications was not tested.
 
-### Old semaphore fallback removed
+### Old semaphore fallback removed (`4c0abb31`)
 
 - **Problem, confirmed with the real compile commands (`-H`):** `src/Unix/semaphore.h`, BasiliskII's fallback for systems without POSIX semaphores, sat on the include path ahead of glibc's, so `ether_unix.cpp` and `serial_unix.cpp` compiled against its 48-byte `sem_t` (a mutex and two counters) while calling glibc's `sem_init`, `sem_wait` and `sem_post`, which use a 32-byte `sem_t`. Its own code, `posix_sem.cpp`, was only built when `sem_init` was missing, which glibc never is. It worked only because 48 > 32 and nothing read the fields. No failure was seen; this was a latent fault. `timer_unix.cpp` was not affected (it idles on a condition variable).
-- **Fix:** deleted `src/Unix/semaphore.h` and `src/Unix/posix_sem.cpp`, and the `BII_SEM_SOURCES` fallback in `src/Unix/CMakeLists.txt`. The `HAVE_SEM_INIT` and `posix4` checks are unchanged (see the Open items in `plan.md`).
+- **Fix:** deleted `src/Unix/semaphore.h` and `src/Unix/posix_sem.cpp`, and the `BII_SEM_SOURCES` fallback in `src/Unix/CMakeLists.txt`. The `HAVE_SEM_INIT` and `posix4` checks were left for later; both are removed since (see "Old build checks removed" and "Unused timer fallbacks removed").
 - **Verified:** both files now include `/usr/include/semaphore.h` (`-H`). The release build and the three warning builds give 0 warnings. IIci with `ether slirp`, under gdb with `dprintf` on glibc's semaphore calls: `sem_init` runs on `int_ack` (the Ethernet thread's semaphore) and succeeds, the Mac boots to the Finder and shuts down from the menu, and the process exits normally. `cputest` gives `bad 0`. Ethernet traffic (the `int_ack` post and wait) and the serial port's semaphores were not exercised: the serial ones are created only when a Mac program opens a port.
 
-### Unbuilt source files removed
+### Unbuilt source files removed (`e49bbdf7`)
 
 - **Deleted:** `src/dummy/` (`clip_dummy.cpp`, `prefs_dummy.cpp`, `scsi_dummy.cpp`, `user_strings_dummy.cpp`, `xpram_dummy.cpp`), `src/SDL/xpram_sdl.cpp`, `src/SDL/prefs_sdl.cpp`, `src/pict.c`, `src/include/pict.h` and `src/uae_cpu/cpuopti.c`, about 1,150 lines. They were leftovers from BasiliskII's other platforms. Every function in the dummy files is also in a built file (`clip_sdl3.cpp`, `prefs_unix.cpp`, `scsi_linux.cpp`, `xpram_unix.cpp`, `user_strings_unix.cpp`). `clip_dummy.cpp` was the last one built, until `0b59b0be`. The comments in `gencpu.c`, `gencomp.c` and `codegen_x86.cpp` that name `cpuopti` are unchanged.
 - **Verified before deleting:** `compile_commands.json` from six configurations (Release, Debug, JIT off, standalone GUI with VOSF and BIN/CUE, banks addressing with the standalone GUI, direct addressing) lists none of them, and no file, script or CMake list names or includes them.
 - **Verified after deleting:** the release build, the three warning builds and a banks build give 0 warnings, and the release binary is byte-identical to the one built before the deletion (`cmp`).
 
-### `strlcpy` fallback removed
+### `strlcpy` fallback removed (`f623c78d`)
 
 - **Change:** the one `strlcpy` call in the project (`src/Unix/sshpty.c`, copying the serial pty's device name in `pty_allocate`) is now `snprintf(namebuf, namebuflen, "%s", name)`, which every glibc has. Deleted `src/Unix/strlcpy.c` and `strlcpy.h`, the `strlcpy` function check in `src/Unix/CMakeLists.txt` and `HAVE_STRLCPY` in `config.h.cmake`. Deleting the fallback alone would have broken the build on glibc older than 2.38 (Debian 12, Ubuntu 22.04). The user's glibc is 2.44 (2026-12-04). libslirp's own `g_strlcpy` is separate and unchanged.
 - **Verified:** the release build and the three warning builds give 0 warnings. A test program linked with the real `sshpty.c` (ASan and UBSan, 0 errors) calls `pty_allocate` with a 128-byte buffer, which gives the full name and matches `ttyname`, and with a 6-byte buffer, which gives `/dev/`, the same as `strlcpy`. The emulator's pty serial path (`seriala |command`) was not run: it opens only when a Mac program opens the serial port.
 
-### Old build checks removed
+### Old build checks removed (`66c6db2b`)
 
 - **Removed from `src/Unix/CMakeLists.txt` and `config.h.cmake`:** the `posix4` library check (Solaris), the `/dev/ptc` check (AIX; `HAVE_DEV_PTS_AND_PTC` was never read), the `socklen_t` check (glibc always has it), `HAVE_GCC30` (now `HAVE_X86_64 AND HAVE_GAS` for the JIT and the x86-64 defines), and the `SIGNAL_NEED_REINSTALL` and `SIGACTION_NEED_REINSTALL` probes with their test program `cmake/tests/signal_probe.cpp`. The reinstall call in `sigsegv.cpp`'s `sigsegv_handler` is gone: the handler is installed with `sigaction` and `SA_SIGINFO` only, and Linux resets a handler only with `SA_RESETHAND`. CMake already refuses non-Linux systems.
 - **Kept after checking:** `loff_t` and `caddr_t` (used widely; `sysdeps.h` supplies them when the C library hides them). The big-endian checks were removed separately (see "Big-endian host support removed").
 - **Verified:** before the change, the binaries and `config.h` of the release build and the three warning builds were saved. After it, all four builds give 0 warnings, and every binary (release; wb-1; wb-2 and its `basilisk68kGUI`; wb-3 and its GUI, compared after `strip`) is byte-identical to the saved one. `config.h` lost only lines that were `#undef`.
 
-### Big-endian host support removed
+### Big-endian host support removed (`66c6db2b`)
 
 - **Why:** CMake refused non-Linux systems but not big-endian Linux hosts (s390x, ppc64), so that code was reachable in theory but never built or tested. The readme already requires x86-64.
 - **Code:** the `WORDS_BIGENDIAN` and `HOST_FLOAT_WORDS_BIG_ENDIAN` branches were removed with `unifdef -UWORDS_BIGENDIAN -UHOST_FLOAT_WORDS_BIG_ENDIAN`, which keeps exactly the branch the compiler already used, in `uae_cpu/fpu/mathlib.h` (IEEE bitfield layouts), `uae_cpu/fpu/fpu_ieee.cpp` (`extract_extended`, `make_double`, `extract_double`), `uae_cpu/memory.cpp` (`swap_words`), `Unix/sysdeps.h` (big-endian `do_get_mem_*`/`do_put_mem_*`) and `CrossPlatform/video_blit.cpp` (big-endian blitter variants and table entries). `unifdef` also removed the unrelated `#if 0 && defined(HAVE_ISNANL)`/`HAVE_ISINFL` blocks in `mathlib.h`; those were put back unchanged. The leftover `[BE]`/`[LE]` comments in `video_blit.cpp` were rewritten for a little-endian host.
 - **CMake:** `test_big_endian` now only guards: configure stops with "Big-endian hosts are not supported." The float format probe must exit 0 (little-endian IEEE 754), otherwise configure stops; `FLOAT_BIG_ENDIAN` and `HOST_FLOAT_WORDS_BIG_ENDIAN` are gone, and so are both lines in `config.h.cmake`.
 - **Verified:** all four builds give 0 warnings, and every binary (release; wb-1; wb-2 and its GUI; wb-3 and its GUI, compared after `strip`) is byte-identical to the one saved before the old-build-checks step, so the compiled program is unchanged. `config.h` lost only `#undef` lines. Configuring with an s390x cross compiler (temporarily installed, then removed) stops at the new guard; the x86-64 configure of the same tree succeeds. No source file mentions `WORDS_BIGENDIAN`, `HOST_FLOAT_WORDS_BIG_ENDIAN` or `FLOAT_BIG_ENDIAN` any more.
 
-### Prefs mismatches fixed
+### Prefs mismatches fixed (`36942753`)
 
 - **Removed from `prefs_items.cpp`:** `gammaramp`, `name_encoding` and `xpram`. Nothing read them (the old X11/SDL1 video, the macOS shared-folder code and the deleted `xpram_sdl.cpp` did). A prefs file that still has these lines prints "WARNING: Unknown preferences keyword" for each when loaded, and works otherwise; the lines are gone once the prefs are saved again. `name_encoding` is an integer, so every saved prefs file has it.
 - **Added:** `hardcursor` (common list, after `init_grab`: never grab the mouse, overriding `init_grab` and click to grab) and `sdl_vsync` (platform list, after `sdlrender`: sets `SDL_HINT_RENDER_VSYNC` before the renderer is created). `video_sdl3.cpp` already read both, but they were not on any list, so a prefs line was rejected and they were always false. Both default to false, so behaviour is unchanged unless they are set. The prefs editor has a "VSync" checkbox on the Renderer row of the Audio/Video tab (it shares that row's "(next launch)" note, since the hint is read when the renderer is created) and "Never grab the mouse" at the top of the Mouse section of the Input tab.
 - **Verified:** all four builds give 0 warnings. Runtime (System 7.6.1, IIci) with `init_grab true`, `hardcursor true`, `sdl_vsync true` and the three removed names: only the three removed names gave the unknown warning, gdb showed `SDL_SetHint(SDL_RENDER_VSYNC, 1)`, the window title had no "mouse grabbed" at start-up or after a left click in the window, and the click reached the Finder. Control run with `hardcursor false`: the title showed "mouse grabbed, middle-click to release" at start-up and middle-click released it. Both runs reached the Finder and shut down cleanly with Special > Shut Down. GUI (Xvfb): both checkboxes are shown where described; ticking them and choosing File > Save Settings wrote `sdl_vsync true` and `hardcursor true`, and dropped the old `name_encoding` line.
 
-### Never-defined switches removed
+### Never-defined switches removed (`9377a721`)
 
 - **Removed:** code behind switches that no build defines, checked with the compiler's own macro list (`-E -dM`) for every source file of the release build and the three warning builds. `USE_CPU_EMUL_SERVICES` (`main_unix.cpp`, `sysdeps.h`, `video_sdl3.cpp`, `cpu_speed.cpp`): the old ticks-from-the-CPU-loop mode; the 60Hz tick and XPRAM watchdog run on POSIX threads, as before. `VIDEO_CHROMAKEY` (`video_sdl3.cpp`): a transparent borderless window mode, with its `DISPLAY_CHROMAKEY` display type and the declarations of `make_window_transparent` and `set_mouse_ignore`, which were defined nowhere. `USE_VHANGUP` (`sshpty.c`). `HAVE_VM_WRITE_WATCH` (`vm_alloc.cpp`; the guards only, the code under `#ifndef` stays). `NO_STD_NAMESPACE` (`ether_unix.cpp`, `disk.cpp`, `ether.cpp`, `sigsegv.cpp`, `cdrom.cpp`, `sony.cpp`, `audio.h`, `video.h`; the guards only, the `using std::` lines stay).
 - **Kept after checking:** `CDROM_LOCKDOOR`. The survey listed it as never defined, but it is a real Linux ioctl from `<linux/cdrom.h>`, and `sys_unix.cpp` uses it to lock and unlock the CD drive door. `TEST_VOSF_PERFORMANCE` is only in `video_vosf.h` and goes with the VOSF removal.
 - **Verified:** all four builds give 0 warnings. Before the `video_sdl3.cpp` leftovers were removed, every binary was byte-identical to the saved one, apart from two `assert()` line numbers in the wb-3 (`-g -O2`) build, whose asserts are live: removing the two `NO_STD_NAMESPACE` lines moved the asserts in `ether.cpp` and `cdrom.cpp` up by two lines (traced with `addr2line` and `objdump`). Removing `DISPLAY_CHROMAKEY` changed one test in `VideoInit` from "fullscreen or chromakey" to "fullscreen"; a disassembly diff of `video_sdl3.o` against the last commit showed no other instruction change, only the same code reordered. Runtime (System 7.6.1, IIci): windowed (`win/640/480`) and fullscreen (`dga/640/480`) both reached the Finder with a correct screen and shut down cleanly with Special > Shut Down. `cputest`: `bad 0`.
 
-### VOSF removed
+### VOSF removed (`ea5c8c91`)
 
 - **Why:** VOSF ("video on SEGV signals") was an optional way to track screen changes by write-protecting the frame buffer and catching the faults. It was off by default and the user does not build with it (2026-12-04).
 - **Removed:** `src/CrossPlatform/video_vosf.h`; the `ENABLE_VOSF` code in `video_sdl3.cpp`, `main_unix.cpp` (the screen-fault call in `sigsegv_handler`) and `video_blit.cpp` (its 32-bit blitter table entry), removed with `unifdef -UENABLE_VOSF`, which keeps the branch normal builds already used; `video_sdl3.cpp`'s `use_vosf`, which was always false without VOSF, with its `if (!use_vosf)` wrappers, the empty `SDL_VIDEO_LOCK_VOSF_SURFACE` macro and the VOSF comments; the `ENABLE_VOSF` CMake option, `ENABLE_VOSF_ACTIVE` and the `config.h` line; the `STR_VOSF_INIT_ERR` message; and the readme mention. The never-defined `TEST_VOSF_PERFORMANCE` went with `video_vosf.h`. A configure that still passes `-DENABLE_VOSF=ON` works; CMake notes that the variable is unused.
 - **Kept and renamed:** CMake's `CAN_VOSF` is now `CAN_SIGSEGV_RECOVERY`. It is set when the SIGSEGV recovery probe passes, and `fastest` addressing still needs it to choose direct addressing. `vm_release_framebuffer` still makes the frame buffer mapping readable and writable, as before.
 - **Verified:** wb-2 and wb-3 now build without VOSF (the warning-build notes are updated). Baselines were built from the previous commit: the release, wb-1, and copies of wb-2 and wb-3 with `ENABLE_VOSF=OFF`. With the code removed but the message kept, all six binaries were byte-identical to them (wb-3 after `strip`), and `config.h` lost only `/* #undef ENABLE_VOSF */`. Removing the message renumbers the Unix messages after it by one; a disassembly diff of every changed object showed only those numbers changing by one. A test program built with ASan and UBSan against the real string files found every message number unique, with the right text (0 errors). All four builds give 0 warnings. Runtime (System 7.6.1, IIci): reached the Finder and shut down cleanly with Special > Shut Down. `cputest`: `bad 0`.
 
-### x86-64 required, unused FPU formats removed
+### x86-64 required, unused FPU formats removed (`723a5909`)
 
 - **Why:** the user asked to make x86-64 a hard requirement (2026-12-04). The FPU keeps 68881/68882 values in the host `long double`, which holds the same 80-bit extended format only on x86. Other hosts would have fallen back to the 12-byte (32-bit x86), 128-bit quad or plain `double` forms, none of which were built or tested.
 - **Added:** `src/Unix/CMakeLists.txt` stops at configure time unless the processor is x86_64 (or amd64) and pointers are 8 bytes. `fpu/types.h` has an `#error` if `long double` is not the 16-byte x86-64 form, so a build with a hand-made toolchain also stops.
 - **Removed:** the 12-byte, quad and plain-double register types in `fpu/types.h`, and the `USE_LONG_DOUBLE` and `USE_QUAD_DOUBLE` switches, with `unifdef -DUSE_LONG_DOUBLE=1 -UUSE_QUAD_DOUBLE` on `fpu/mathlib.h`, `fpu/fpu_ieee.cpp` and `compiler/compemu_support.cpp`; the unrelated `#if 0 && defined(HAVE_ISNANL)` and `HAVE_ISINFL` blocks that `unifdef` also strips were put back. `fpu/core.h` now tests only `X86_64_ASSEMBLY`. The long double code that every build used is unchanged.
 - **Verified:** against binaries built from `ea5c8c91`, the release, wb-1, both wb-2 binaries and the stripped wb-3 GUI binary are byte-identical. The stripped wb-3 `basilisk68k` differs in 2 bytes, the `__LINE__` of two `assert()` calls in `compemu_support.cpp` (`init_comp` and `alloc_code`), each 12 lower, the 12 lines removed above them (checked with `addr2line`). `config.h` is unchanged. All four builds give 0 warnings. Configuring with `gcc -m32` stops with "Only x86-64 hosts are supported (… x86_64, pointer size 4 bytes)", and an aarch64 cross toolchain with "(… aarch64, pointer size 8 bytes)"; the native configure works. Runtime (System 7.6.1, IIci): reached the Finder and shut down cleanly with Special > Shut Down. `cputest`, `fputest2`, `3`, `4` and `6`: `bad 0`; `fputest5`: 1 (check 37, the known 2^-140 storage form), the same as the previous commit's binary.
 
-### Other-processor checks removed
+### Other-processor checks removed (`723a5909`)
 
 - **Why:** with x86-64 required, the user agreed to remove the checks for other processors (2026-12-04).
 - **Removed:** with `unifdef -D__x86_64__ -DSIZEOF_VOID_P=8`: the `x86_64`/`__x86_64__` tests in `sigsegv.cpp` (the Linux context registers, the instruction skipper and its self-test; the skipper's no-REX fallback for 32-bit x86), `codegen_x86.cpp` (R8-R15, the NOP filler, the LAHF flag method, the CMOV check), `compemu.h` and `compemu_support.cpp` (two "x86-64 only" `#error`s; a non-x86-64 build already stops in CMake and `fpu/types.h`, which every build compiles), and `sysdeps.h`; the 32-bit `uintptr` choice in `sysdeps.h` and the `SIZEOF_VOID_P == 8` wrapper around `sign_extend_32_rr`. In `sysdeps.h`, the two generic byte-order fallbacks and the plain C byteswaps, and with them `CPU_CAN_ACCESS_UNALIGNED` and `HAVE_OPTIMIZED_BYTESWAP_16`/`_32`, which nothing else read. In CMake, `HAVE_X86_64`: the JIT and `X86_64_ASSEMBLY`/`OPTIMIZED_FLAGS` now need only `HAVE_GAS`, and `UNALIGNED_PROFITABLE` is gone with the alignment code it skipped in `video_blit.h`. The now unreachable `return true;` after the skipper self-test is removed too.
 - **Kept:** the guards in CMake and `fpu/types.h`; `X86_64_ASSEMBLY` and `HAVE_GAS` (an assembler check, not a processor one); `HAVE_GET_WORD_UNSWAPPED`, which is always defined but is also written into the generated CPU code by `gencpu.c` and `gencomp.c`; the `SIZEOF_INT`/`SIZEOF_LONG` type choices in `sysdeps.h`.
 - **Verified:** against binaries built from the previous step, wb-1 (JIT off) and both GUI binaries are byte-identical, and `config.h` is unchanged. The JIT builds differ only in source line numbers: release and wb-2 in 29 bytes, the `__LINE__` of `jit_fail` in 15 `codegen_x86.cpp` instruction functions (599-787, each 2 lower, the `R8_INDEX` `#if`/`#endif` above them); the stripped wb-3 in 34 bytes, the same plus `assert` lines (`codegen_x86.cpp` 351, 357 by 2 and 1425 by 5; `compemu_support.cpp` 4879 and 5300 by 5). Each new line number was checked to hold the same statement. All four builds give 0 warnings. Runtime (System 7.6.1, IIci): reached the Finder and shut down cleanly with Special > Shut Down. IIci, JIT off: `cputest`, `fputest2`, `3`, `4`, `6` `bad 0`, `fputest5` 1. Quadra 650, JIT on: `cputest`, `fputest2`, `3` `bad 0`; `fputest4`, `5`, `6` 30, 27, 3, the known baseline.
 
-### Unused timer fallbacks removed
+### Unused timer fallbacks removed (`4804f787`)
 
 - **Why:** the user agreed to remove the idle fallbacks in `timer_unix.cpp` that were never built, and the `HAVE_CLOCK_GETTIME` alternatives, which glibc always makes unnecessary (2026-12-04).
 - **Removed:** with `unifdef -DHAVE_CLOCK_GETTIME -DHAVE_PTHREAD_COND_INIT`: in `timer_unix.cpp`, the semaphore idle wait (`sem_init`/`sem_wait`, with its lock macros and `<semaphore.h>`) and the 10 ms sleep fallback, so `idle_wait`/`idle_resume` keep only the condition variable they already used, and the `gettimeofday`/`timeval` alternative in eight `HAVE_CLOCK_GETTIME` blocks; in `sysdeps.h`, the `timeval` form of `tm_time_t`. The leftover `IDLE_USES_COND_WAIT` define is gone too. The `clock_gettime`, `pthread_cond_init` and `sem_init` function checks are removed from CMake and their three lines from `config.h.cmake`. Other files (`slirp_glue.cpp`, `cpu_speed.cpp`, `ether_unix.cpp`, `serial_unix.cpp`, `timer.cpp`) already called these functions without a check.
 - **Also removed, by the user's choice:** the spinlock helpers in `sysdeps.h` (`spinlock_t`, `SPIN_LOCK_UNLOCKED`, `spin_lock`, `spin_unlock`, `spin_trylock`, `HAVE_SPINLOCKS`). The never-built semaphore branch was their only user, and `HAVE_TEST_AND_SET` is never defined, so only the empty versions were ever compiled.
 - **Verified:** against binaries built from `723a5909`, with the timer fallbacks removed, all six binaries were byte-identical (wb-3 after `strip`); `config.h` lost only `HAVE_CLOCK_GETTIME`, `HAVE_PTHREAD_COND_INIT` and `HAVE_SEM_INIT`. Removing the spinlocks does change the binaries: `SPIN_LOCK_UNLOCKED` is a `const volatile int`, so GCC kept a 4-byte copy in `.rodata` in each file that includes `sysdeps.h` (78 copies in the release build, which is now 544 bytes smaller). Nothing read them. Every file of wb-1 and wb-2 was compiled to assembly before and after; with the `sysdeps.h` line markers dropped and GCC's local labels renumbered, the only differences are the removed constant (62 files in wb-1, 98 in wb-2). All four builds give 0 warnings. Runtime (System 7.6.1, IIci): reached the Finder and shut down cleanly with Special > Shut Down. `cputest`: `bad 0` on the IIci and on the Quadra 650 with the JIT on.
 
-### `__linux__` checks removed
+### `__linux__` checks removed (`034b5bf1`)
 
 - **Why:** Linux is the only supported platform, so every `__linux__` test in a built file was always true. The user approved removing them (2026-12-04).
 - **Removed:** with `unifdef -D__linux__`, the `__linux__` `#if`/`#ifdef`/`#endif` wrappers in `sys_unix.cpp` (the Linux includes, the floppy, disk, CD-ROM and serial device lists, mount check, open, size, eject, read-only, disk-inserted and the CD audio functions), `serial_unix.cpp`, `xpram_unix.cpp`, `rpc_unix.cpp` and `sigsegv.cpp` (the Linux signal context). No `#else` branch existed, so only the wrappers went; the code inside them is unchanged. The two `defined(__linux__) && defined(CDROM_LOCKDOOR)` tests are now `#ifdef CDROM_LOCKDOOR`. The commented-out `//#ifdef __linux__` pair in `prefs_unix.cpp` is gone, and so is the `OS_linux` compile definition in `src/Unix/CMakeLists.txt`, which nothing read.
 - **Verified:** against binaries built from `4804f787`, the release, wb-1 and both wb-2 binaries are byte-identical, and `config.h` is unchanged. Both stripped wb-3 binaries differ in 3 bytes, the `__LINE__` of the three `assert(!xpram_name.empty())` calls in `xpram_unix.cpp` (`LoadXPRAM`, `SaveXPRAM`, `ZapPRAM`), each 3 lower (41, 59, 83 to 38, 56, 80; checked with `addr2line`). All four builds give 0 warnings. Runtime (System 7.6.1, IIci): reached the Finder and shut down cleanly with Special > Shut Down. `cputest`: `bad 0`.
 
-### Type-size choices removed
+### Type-size choices removed (`034b5bf1`)
 
 - **Why:** with x86-64 Linux required (8-byte pointers, so the LP64 model), `short`, `int`, `long`, `long long`, `float` and `double` always have the same sizes, so the alternatives for other sizes were never built. The user approved removing them (2026-12-04).
 - **Removed:** with `unifdef -DSIZEOF_SHORT=2 -DSIZEOF_INT=4 -DSIZEOF_LONG=8 -DSIZEOF_LONG_LONG=8 -DSIZEOF_FLOAT=4 -DSIZEOF_DOUBLE=8`: the `int`/`long`/`long long` alternatives and "No N byte type" errors for `uint16`, `uint32` and `uint64` in `sysdeps.h`, and the `double`/`long double` alternatives for `uae_f32` and `uae_f64` in `fpu/types.h`. The types every build used are unchanged. The `_UINT64` guard around the `uint64` typedef is gone too; nothing else defines or reads `_UINT64`. The six `check_type_size` calls and their `config.h.cmake` lines are removed; nothing else read them.
 - **Kept:** `SIZEOF_LONG_DOUBLE` (the x86-64 `long double` check in `fpu/types.h`) and `SIZEOF_VOID_P` (the JIT's cache tag table).
 - **Verified:** against binaries built from the previous step, all six binaries are byte-identical (wb-3 after `strip`), and `config.h` lost only the six `SIZEOF_` lines. All four builds give 0 warnings.
 
-### Float-format probe removed
+### Float-format probe removed (`034b5bf1`)
 
 - **Why:** the CMake probe only checked that `double` is little-endian IEEE 754, which every x86-64 host is. The user approved removing it (2026-12-04).
 - **Removed:** `src/Unix/cmake/tests/float_format.c` and its `bii_run_probe` call and error in `src/Unix/CMakeLists.txt`; `HOST_FLOAT_FORMAT`, which `config.h` defined twice (a fixed line in `config.h.cmake` and a second one written by `bii_define_line`, whose only use it was, so that function is gone too); the `UNKNOWN`/`IEEE`/`VAX`/`IBM`/`C4X_FLOAT_FORMAT` codes in `sysdeps.h`; and the "No IEEE float format" check in `fpu/types.h`, their only reader.
 - **Verified:** against binaries built from the previous step, all six binaries are byte-identical (wb-3 after `strip`), and `config.h` lost only the two `HOST_FLOAT_FORMAT` lines. All four builds give 0 warnings.
 
-### `HAVE_GET_WORD_UNSWAPPED` removed
+### `HAVE_GET_WORD_UNSWAPPED` removed (`034b5bf1`)
 
 - **Why:** `sysdeps.h` always defined it (x86-64 is little-endian, so the CPU reads each opcode as stored and the generated code swaps the register fields instead), so the alternatives for big-endian or byte-swapping hosts were never built. The user approved removing it (2026-12-04).
 - **Removed:** the define in `sysdeps.h`; with `unifdef -DHAVE_GET_WORD_UNSWAPPED`, the unused alternatives of `cft_map` in `newcpu.cpp` and `compemu_support.cpp`, `GET_OPCODE` in `newcpu.h` and `DO_GET_OPCODE` in `compemu_support.cpp`. The generators `gencpu.c` and `compiler/gencomp.c` no longer write `#ifdef HAVE_GET_WORD_UNSWAPPED` / `#else` / `#endif` into the generated code: `swap_opcode` and the `srcreg`/`dstreg` setup now print only the branch every build used, and the code that printed the other branch is gone.
 - **Kept:** the `#if 0` "little endian optimization" self-checks in `gencpu.c`, which are not part of this switch.
 - **Verified:** against binaries built from the previous step, the release, wb-1, both wb-2 binaries and the stripped wb-3 GUI binary are byte-identical, and `config.h` is unchanged. Each new generated file (`cpuemu.cpp`, `cpuemu_nf.cpp`, `cpustbl.cpp`, `cpustbl_nf.cpp`, `cputbl.h`, `cpudefs.cpp`, and with the JIT `compemu.cpp`, `compstbl.cpp`, `comptbl.h`) in wb-1, wb-2 and wb-3 equals the old one after `unifdef -DHAVE_GET_WORD_UNSWAPPED` (the old `cpuemu.cpp` had 2141 of these blocks and `compemu.cpp` 3386). The stripped wb-3 `basilisk68k` differs in 3 bytes, the `__LINE__` of three `assert()` calls, each 4 lower, the 4 lines removed above them (`newcpu.cpp` 710 to 706 in `Interrupt`; `compemu_support.cpp` 4874 to 4870 in `init_comp` and 5295 to 5291 in `alloc_code`; checked with `addr2line`). All four builds give 0 warnings.
 
-### Glibc `HAVE_*` checks removed
+### Glibc `HAVE_*` checks removed (`034b5bf1`)
 
 - **Why:** most of the CMake header and function checks tested things glibc always has, or headers from other systems (BSD, IRIX, Solaris, Minix) that Linux never has; many had no reader at all. The user approved removing them (2026-12-04).
 - **Removed from CMake:** the 38-header check list, the 26-function check list and the 22 long-double math function checks, with the `bii_have_macro` helper they used; the `net/if.h` and `net/if_tun.h` checks; the `mmap`/`munmap`/`mprotect` gate in front of the mmap probes, which now always run (they still decide `HAVE_MMAP_VM`, `HAVE_MMAP_ANON` and `HAVE_MMAP_ANONYMOUS`); and from `bii_confdefs`, the `HAVE_UNISTD_H`, `HAVE_FCNTL_H`, `HAVE_SYS_MMAN_H`, `HAVE_MMAP`, `HAVE_MUNMAP`, `HAVE_MPROTECT`, `HAVE_SIGACTION` and `HAVE_SIGNAL` it passed to the probes, which no longer read them. `config.h.cmake` loses those 86 `#cmakedefine` lines (also the unread `HAVE_LIBM` and `HAVE_OPENPTY` lines).
@@ -1050,11 +1068,11 @@ A second comparison of our CPU core with fs-uae (`nerdistmonk/fs-uae`), covering
 - **Kept:** the `linux/if.h` and `linux/if_tun.h` checks (kernel headers, read by the TUN/TAP code); the `openpty` check and its `libutil` fallback (`openpty` moved into libc only in glibc 2.34); the `libm` check (link library); `HAVE_SIGINFO_T`, `HAVE_ASM_UCONTEXT`, `HAVE_SIGSEGV_SKIP_INSTRUCTION`, `HAVE_SLIRP`, `ENABLE_TUNTAP`, the mmap results, `HAVE_LOFF_T` and `HAVE_CADDR_T`; and the `#if 0 && defined(HAVE_ISNANL)`/`HAVE_ISINFL` blocks in `mathlib.h`, which were already off.
 - **Verified:** against binaries built from the previous step, all six binaries are byte-identical (wb-3 after `strip`), and `config.h` lost exactly the 86 lines with nothing added. All four builds give 0 warnings; the release build configures from scratch. A search of `src` (including `libslirp`, `imgui` and the CMake probes) finds no remaining reader of any removed name.
 
-### Runtime check for the `__linux__` to `HAVE_*` steps
+### Runtime check for the `__linux__` to `HAVE_*` steps (`034b5bf1`)
 
 The final release binary is byte-identical to the one built from `4804f787` and to the one tested after the `__linux__` step: System 7.6.1 on the IIci reached the Finder and shut down cleanly with Special > Shut Down, and `cputest` gave `bad 0`. wb-1 is byte-identical to its `4804f787` build too. The only binary differences across the five steps are the `__LINE__` values in the wb-3 debug builds listed above.
 
-### Old x87 math copy removed
+### Old x87 math copy removed (`034b5bf1`)
 
 - **Why:** `fpu/mathlib.h` carried hand-written x87 versions of the FPU math functions (`fp_do_log`, `fp_do_sin`, `fp_do_floor`, the `frndint` rounding functions and so on), copied from glibc 2.2.2 (2001), with `fp_do_pow` and `fp_do_log1p` in `fpu/mathlib.cpp`. They were chosen only when `FPU_USE_ISO_C99` was 0, and it was always 1, so the build used glibc's `long double` functions (`logl`, `sinl`, ...) and the C rounding fallbacks. Proven before removal: a `#error` placed in either block still built in wb-1/2/3, and the same `#error` in the used branch failed. The user approved removing it (2026-12-04): the old copy uses raw `fsin` and the like, so switching back would make the FPU less accurate. This replaces the earlier decision to keep `fp_do_pow`/`fp_do_log1p` "because another configuration uses them".
 - **Removed:** `src/uae_cpu/fpu/mathlib.cpp` (`git rm`) and its `#include` in `fpu_ieee.cpp`; in `mathlib.h`, the `FPU_USE_ISO_C99` and `FPU_FAST_MATH` switches (`FPU_FAST_MATH` was read only in the old block), the `<cmath>` / `using namespace std` path, the `#elif defined(FPU_IEEE) && defined(USE_X87_ASSEMBLY)` block (about 320 lines), and the `#ifndef` guards around the C `fp_round_to_*` functions, which only existed in case the old block defined them.
@@ -1062,40 +1080,40 @@ The final release binary is byte-identical to the one built from `4804f787` and 
 - **Kept:** all live x87 code. `USE_X87_ASSEMBLY` (`core.h`) still drives the FPCR control-word rounding in `fpu_ieee.cpp`, `rounding.h` and `core.h`; the JIT's x87 FPU code generator is untouched. The C rounding functions with the 68881 tie-to-even and -0 fixes (`34303ba6`, `e9a2ad1d`) are unchanged.
 - **Verified:** all six binaries byte-identical to the previous step (wb-3 after `strip`); 0 warnings in all four builds. `cputest` and `fputest2`-`6` on the IIci (JIT off) and the Quadra 650 (68040, JIT on): every result file identical, line for line, to the one saved after the x86-64 step (IIci all `bad 0` except `fputest5` 1; Quadra `fputest4`/`5`/`6` 30/27/3, the rest 0). Every guest shut down cleanly with Special > Shut Down.
 
-### Unread `config.h` lines removed
+### Unread `config.h` lines removed (`034b5bf1`)
 
 - **Why:** `src/Unix/cmake/config.h.cmake` still carried boilerplate copied from autoconf. Checked against `/usr/include`, the SDL3 headers, GCC's headers and `src`: nothing in this build reads it. The user approved removing it (2026-12-04).
 - **Removed:** the feature macros for other systems (`_ALL_SOURCE`, `_DARWIN_C_SOURCE`, `__EXTENSIONS__`, `_HPUX_ALT_XOPEN_SOCKET_API`, `_NETBSD_SOURCE`, `_OPENBSD_SOURCE`, `_POSIX_PTHREAD_SEMANTICS`, `_TANDEM_SOURCE`; glibc never reads them, and the only mentions in `/usr/include` are Python's `pyconfig.h` and X11's Apple and Solaris branches, which nothing here includes); the seven `__STDC_WANT_*` macros (glibc turns each of those features on when `_GNU_SOURCE` is set, or does not read the name); the eight `/* #undef … */` comment lines; `STDC_HEADERS`; and `PACKAGE_NAME`, `PACKAGE_TARNAME`, `PACKAGE_VERSION`, `PACKAGE_STRING`, `PACKAGE_URL`, `PACKAGE` and `VERSION`, which no code reads (the only `VERSION` hits in `src` are comments in Dear ImGui). Also the commented-out `//#ifndef STDC_HEADERS` check in `sysdeps.h`.
 - **Kept:** `_GNU_SOURCE`, the `USE_SDL*` lines, `SIZEOF_LONG_DOUBLE`, `SIZEOF_VOID_P` and the `#cmakedefine` results. The template is now 27 lines.
 - **Verified:** all six binaries byte-identical to the previous step (wb-3 after `strip`); 0 warnings in all four builds. The IIci booted System 7.6.1, `cputest` gave `bad 0` with results identical to the saved ones, and the guest shut down cleanly with Special > Shut Down.
 
-### Source folders rearranged
+### Source folders rearranged (`2c989654`)
 
 - **Why:** the folder names came from Basilisk II's many ports and no longer described the code. Layout chosen by the user (2026-12-04).
 - **Moved (`git mv`):** the 23 emulator `.cpp` files from `src/` and the six `src/CrossPlatform/` files (`sigsegv`, `video_blit`, `vm_alloc`) to `src/core/`, together with 32 of the 35 headers from `src/include/`. The other three went beside the code they belong to: `gdb_stub.h` to `src/Unix/`, and `my_sdl.h` and `prefs_editor.h` to `src/SDL/`. The settings window (`imgui_app.cpp`, `imgui_app.h`, `prefs_editor_imgui.cpp`), the controller bindings (`gamepad_unix.cpp`, `gamepad_unix.h`) and `gamecontrollerdb.txt` moved from `src/Unix/` to `src/SDL/`; `src/Unix/Linux/scsi_linux.cpp` moved to `src/Unix/`. `src/include/`, `src/CrossPlatform/` and `src/Unix/Linux/` are gone.
 - **Unchanged:** `CMakeLists.txt` stays in `src/Unix/` (the `build_release` and `build_debug` scripts handle it). The gdb stub, the networking code, `tinyxml2`, `imgui` and `libslirp` stay where they were. No file was renamed and no `#include` line changed; the header search path now lists `src/core` and `src/SDL` instead of `src/include` and `src/CrossPlatform`, and the configure probes include `vm_alloc.cpp` and `sigsegv.cpp` from `src/core`.
 - **Verified:** 0 warnings in all four builds. Release, wb-1 and both wb-2 binaries byte-identical to the previous step. In wb-3 (`-g -O2`, stripped) the only changed strings are the three `assert()` file paths (`src/bincue.cpp`, `src/cdrom.cpp`, `src/ether.cpp` now under `src/core/`); the disassembly, with addresses masked, is identical. A fresh configure gives the same `config.h` and probe results. `gamecontrollerdb.txt` is still copied beside the executables, and `cmake --install` still installs `keycodes`, `gamecontrollerdb.txt` and `tunconfig`. Paths in `credits.md` and `claude/unimplemented.md` were updated; older entries in this file keep the paths of their time.
 
-### Parallel build race in the CPU generators fixed
+### Parallel build race in the CPU generators fixed (`7a6af05e`)
 
 - **Why:** the user's `build_release` failed with `compemu.cpp: unterminated comment`. Each target that lists a generated file as a source gets its own copy of the generator rule in CMake's Makefile output, so with `-j` the copies overwrite each other. A fresh `-j32` build ran the `compemu.cpp` rule 8 times, `cpuemu.cpp` 17 times and `cpudefs.cpp` twice. Present since the CMake port (`9f9c3303`); this machine's 2 cores hid it.
 - **Fix:** `src/Unix/CMakeLists.txt` now runs the generators in two custom targets, `bii_gen_cpudefs` and `bii_gen_cpu`. `gencpu`, `gencomp`, every CPU object library and `basilisk68k` depend on them, as the CMake documentation advises for outputs used by several targets.
 - **Verified:** fresh `-j32` builds with the JIT on and off each run every generator once; touching `table68k` regenerates each file once and rebuilds. 0 warnings in all four builds; release, wb-1 and wb-2 byte-identical, wb-3 differing only in the known `assert()` paths.
 
-### Harmless Sony and Disk driver warnings made debug-only
+### Harmless Sony and Disk driver warnings made debug-only (`f5f4f94e`)
 
 - **Why:** the user's overnight run (System 7.6.1 with Bryce 3D and Infini-D) printed bursts of `Unknown SonyStatus(43)`, `Unknown SonyControl(100)` and `Unknown DiskControl(100)`, the codes listed as harmless in `claude/unimplemented.md`. The user chose to quiet only those three, as was done for `RmvTime` (`7b3e2691`).
 - **Change:** in `src/core/sony.cpp` (`SonyControl`, `SonyStatus`) and `src/core/disk.cpp` (`DiskControl`), those codes go to `D(bug(...))`; any other unknown code still prints `WARNING:`. The return values are unchanged. The `if` bodies are braced because `D(x)` already ends in a semicolon.
 - **Verified:** 0 warnings in all four builds, and the two files also compile with `DEBUG 1`. Runtime on the IIci (System 7.6.1, floppy image attached) with a test app that sends `Status` 43 and 44 and `Control` 100 and 99 to the floppy driver (-5), and `Control` 100 and 99 to the disk driver (-63): the old build printed all six warnings; the new build printed only the 44 and 99 ones. Both returned the same `ioResult` values (-18 for the status calls, -17 for the control calls). Both guests shut down cleanly with Special > Shut Down. A plain boot, even with a floppy and a second disk, sends none of these codes here.
 - **Debug-build warnings fixed (user's choice):** `DEBUG 1` in these two files showed three older `-Wformat` warnings in debug-only prints. `DrvSts at` (`sony.cpp`, `disk.cpp`) now uses `%08x` for the `uint32` address. `HFS partition found at` (`disk.cpp`) now uses `%lld` with a `long long` cast for the `loff_t` offset and `%u` for the block count. Verified: both files compile with `DEBUG 1` and 0 warnings. A debug boot with a floppy and a partitioned 8 MB disk (partition at block 64) printed three `DrvSts` addresses and `HFS partition found at 32768, 16384 blocks`. Both volumes mounted, and the guest shut down cleanly. All four normal builds give 0 warnings.
 
-### Version 2.4
+### Version 2.4 (`223b5ca1`)
 
 - The version is now 2.4 by the user's request (2026-12-04). `VERSION_MINOR` is 4 and `VERSION_STRING` reads "Basilisk68k V2.4 SDL3" (`src/core/version.h`). `project(basilisk68k VERSION 2.4)` is in `src/Unix/CMakeLists.txt`. Not tagged or released.
 - The banner, the About dialog and the slot ROM board revision ("V2.4", the same length as before) take the version from `VERSION_MAJOR` and `VERSION_MINOR`.
 - Verified: `./build_release` and the three warning-check builds give 0 warnings; `--help` prints "Basilisk68k V2.4" in all four, and CMake reports project version 2.4.
 
-### Sparse bundle support and tinyxml2 removed
+### Sparse bundle support and tinyxml2 removed (`a658b183`)
 
 - **Why:** the user chose to remove it (2026-12-05). Sparse bundles (`.sparsebundle` folders) are a modern macOS disk image format that Linux has no tool to create. The only use of the vendored tinyxml2 1.0.11 (about 4,000 lines) was reading the bundle's `Info.plist`. Plain `.img` files are already sparse on Linux file systems.
 - **Change:** deleted `src/Unix/disk_sparsebundle.cpp`, `src/Unix/tinyxml2.cpp` and `.h`, and `src/Unix/disk_unix.h` (the generic disk interface, used only by sparse bundles). In `src/Unix/sys_unix.cpp`, removed the disk factory list and every `generic_disk` branch. Removed both sources from `src/Unix/CMakeLists.txt`, the "Sparse bundles in a live guest" entry from `unimplemented.md` and the tinyxml2 line-ending note from `plan.md`.
@@ -1104,7 +1122,7 @@ The final release binary is byte-identical to the one built from `4804f787` and 
   - the new build booted normally from the plain system image, and the bundle folder was opened as a raw device, so the Mac asked to initialize an unreadable "2,047.9 GB" disk.
   - The old build does the same with any ordinary folder given as a disk, so that is an existing gap, not new. Cancelling the dialog and Special > Shut Down worked in each run.
 
-### `-Wshadow` added
+### `-Wshadow` added (`4a4a4184`)
 
 - **Why:** the user chose to fix the shadowing warnings and keep the flag on (2026-12-05). It had been dropped only because it was bundled with the discarded `-Wconversion` attempt. A trial build found 26 warnings in the project's own code (one more in vendored libslirp, which keeps its upstream settings).
 - **Change:** `-Wshadow` added to `BII_WARNING_FLAGS` in `src/Unix/CMakeLists.txt`. Each inner or outer name was renamed; nothing else changed:
@@ -1115,7 +1133,7 @@ The final release binary is byte-identical to the one built from `4804f787` and 
   - JIT: `codegen_x86.cpp` and `calc_disp_ea_020` (`compemu_support.cpp`, `compemu.h`) parameter `target` → `dst` (the file has a global `target`, the code output pointer); `compile_block` tick-check `branchadd` → `tick_branch`, inner `bi2` → `taken_bi`; `gencomp.c` `noflags` parameters removed (callers always passed the global), MOVE16 `(Ax)+,(Ay)+` extension register `dstreg` → `ayreg`.
 - **Verified:** release, wb-1, wb-2, wb-3, `build_debug`, and a JIT-off + GUI + BINCUE build with `ENABLE_WERROR=ON` all give 0 warnings. The release binary is byte-identical to the one before; wb-1, wb-2 and wb-3 differ only in the `__DATE__` stamp (2 bytes), and the GUI binaries are identical. Generated CPU sources are identical; `compemu.cpp` differs only by the `ayreg` name, and its object is identical. A copy with every per-file `DEBUG` switch set to 1 has no `-Wshadow` warnings.
 
-### Per-file `DEBUG 1` builds made clean
+### Per-file `DEBUG 1` builds made clean (`4a4a4184`)
 
 - **Why:** while checking `-Wshadow`, a scratch copy with all 30 per-file `#define DEBUG 0` switched to 1 (libslirp and imgui excluded) gave 1 compile error, 139 `-Wformat` warnings and 1 `-Wmaybe-uninitialized`. With `DEBUG 0`, `D(...)` expands to nothing, so normal builds never compiled these lines. The user asked for all of it to be fixed (2026-12-05).
 - **Change (trace lines only):**
@@ -1125,7 +1143,7 @@ The final release binary is byte-identical to the one built from `4804f787` and 
   - `Unix/rpc_unix.cpp`: in `rpc_message_send_int32` the trace now comes after the buffer-full check. The warning was a false alarm: `message` escapes later, so GCC assumes the `printf` may change `offset` and cannot rule out flushing a fresh, empty buffer. Moving the trace in the scratch copy removed it, confirming this.
 - **Verified:** the `DEBUG 1` scratch copy builds with JIT on and off with 0 warnings and 0 errors. Release, wb-1, wb-2 and wb-3 binaries (GUI included) are byte-identical to before; `build_debug` gives 0 warnings.
 
-### Extra warning flags trialled; SIGCHLD message crash fixed
+### Extra warning flags trialled; SIGCHLD message crash fixed (`779b6ed8`)
 
 - **Trial (2026-12-05):** `-Wformat=2 -Wnull-dereference -Wduplicated-cond -Wduplicated-branches -Wlogical-op -Wold-style-cast -Wuseless-cast` on top of the usual flags, with JIT on, JIT off and `ADDRESSING=banks`, each with GUI and BINCUE. Our code, including `uae_cpu` and its generated sources: 7,136 `-Wold-style-cast`, 233 `-Wuseless-cast`, 17 `-Wformat-nonliteral` (messages from `GetString`, which GCC cannot check), 1 `-Wduplicated-branches` (`serial_unix.cpp:393`, the 57600 branch and the final `else` are the same; harmless), and nothing else. ImGui: casts, 13 `-Wnull-dereference`, 3 nonliteral. libslirp: 2 `-Wlogical-op` (`EAGAIN || EWOULDBLOCK`, equal on Linux). The banks build only adds 46 cast warnings in `memory.cpp`/`newcpu`. No flags were adopted; the user asked only for the bug below to be fixed.
 - **Bug:** checking the 17 nonliteral calls by hand against `user_strings*.cpp` found one mismatch. `SDL/prefs_editor_imgui.cpp` passed the number `SIGCHLD` to "Cannot install %s handler (%s)." The other 16 match.
