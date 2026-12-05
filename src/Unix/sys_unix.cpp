@@ -40,7 +40,6 @@
 #include "prefs.h"
 #include "user_strings.h"
 #include "sys.h"
-#include "disk_unix.h"
 
 #if defined(BINCUE)
 #include "bincue.h"
@@ -50,13 +49,6 @@
 
 #define DEBUG 0
 #include "debug.h"
-
-static disk_factory *disk_factories[] = {
-#ifndef STANDALONE_GUI
-	disk_sparsebundle_factory,
-#endif
-	NULL
-};
 
 // File handles are pointers to these structures
 struct mac_file_handle {
@@ -72,7 +64,6 @@ struct mac_file_handle {
 	loff_t file_size;	// Size of file data (only valid if is_file is true)
 
 	bool is_media_present;		// Flag: media is inserted and available
-	disk_generic *generic_disk;
 
 	int cdrom_cap;		// CD-ROM capability flags (only valid if is_cdrom is true)
 
@@ -413,7 +404,6 @@ static mac_file_handle *open_filehandle(const char *name)
 		memset(fh, 0, sizeof(mac_file_handle));
 		fh->name = strdup(name);
 		fh->fd = -1;
-		fh->generic_disk = NULL;
 		return fh;
 }
 
@@ -462,23 +452,6 @@ void *Sys_open(const char *name, bool read_only, bool is_cdrom)
 	}
 #endif
 
-
-	for (int i = 0; disk_factories[i]; ++i) {
-		disk_factory *f = disk_factories[i];
-		disk_generic *generic;
-		disk_generic::status st = f(name, read_only, &generic);
-		if (st == disk_generic::DISK_INVALID)
-			return NULL;
-		if (st == disk_generic::DISK_VALID) {
-			mac_file_handle *fh = open_filehandle(name);
-			fh->generic_disk = generic;
-			fh->file_size = generic->size();
-			fh->read_only = generic->is_read_only();
-			fh->is_media_present = true;
-			sys_add_mac_file_handle(fh);
-			return fh;
-		}
-	}
 
 	int open_flags = (read_only ? O_RDONLY : O_RDWR);
 	open_flags |= (is_cdrom ? O_NONBLOCK : 0);
@@ -546,8 +519,6 @@ void Sys_close(void *arg)
 	if (fh->is_bincue)
 		close_bincue(fh->bincue_fd);
 #endif
-	if (fh->generic_disk)
-		delete fh->generic_disk;
 
 	if (fh->is_cdrom)
 		cdrom_close(fh);
@@ -575,9 +546,6 @@ size_t Sys_read(void *arg, void *buffer, loff_t offset, size_t length)
 		return read_bincue(fh->bincue_fd, buffer, offset, length);
 #endif
 
-	if (fh->generic_disk)
-		return fh->generic_disk->read(buffer, offset, length);
-	
 	// Seek to position
 	if (lseek(fh->fd, offset + fh->start_byte, SEEK_SET) < 0)
 		return 0;
@@ -598,10 +566,7 @@ size_t Sys_write(void *arg, void *buffer, loff_t offset, size_t length)
 	if (!fh)
 		return 0;
 
-	if (fh->generic_disk)
-		return fh->generic_disk->write(buffer, offset, length);
-
-	// A disk image keeps its size; like sparse bundles, stop at the end of the image
+	// A disk image keeps its size; stop at the end of the image
 	if (fh->is_file) {
 		if (offset >= fh->file_size)
 			return 0;
@@ -632,9 +597,6 @@ loff_t SysGetFileSize(void *arg)
 	if (fh->is_bincue)
 		return size_bincue(fh->bincue_fd);
 #endif 
-
-	if (fh->generic_disk)
-		return fh->file_size;
 
 	if (fh->is_file)
 		return fh->file_size;
@@ -722,9 +684,6 @@ bool SysIsFixedDisk(void *arg)
 	if (!fh)
 		return true;
 
-	if (fh->generic_disk)
-		return true;
-
 	if (fh->is_file)
 		return true;
 	else if (fh->is_floppy || fh->is_cdrom)
@@ -744,9 +703,6 @@ bool SysIsDiskInserted(void *arg)
 	if (!fh)
 		return false;
 
-	if (fh->generic_disk)
-		return true;
-	
 	if (fh->is_file) {
 		return true;
 

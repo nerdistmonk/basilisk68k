@@ -151,4 +151,3 @@ The user uploads the source as `gcc-16.2.0.tar.7z`. It is a cut-down tree, not t
 - Use `git log --all` without a path filter. Path-filtered logs miss the history from before the flatten (`f53a9e6a`).
 - `src/imgui/` is vendored Dear ImGui v1.93.1, unmodified apart from the added `imconfig.h` and `LICENSE`. Do not edit it. Replace it by re-vendoring a release.
 - The standalone GUI sources are compiled with `STANDALONE_GUI` for `basilisk68kGUI` (`BII_GUI_SOURCES` in `src/Unix/CMakeLists.txt`).
-- Line endings: `src/Unix/tinyxml2.cpp` is CRLF. `src/Unix/tinyxml2.h` is ASCII.

@@ -1095,6 +1095,15 @@ The final release binary is byte-identical to the one built from `4804f787` and 
 - The banner, the About dialog and the slot ROM board revision ("V2.4", the same length as before) take the version from `VERSION_MAJOR` and `VERSION_MINOR`.
 - Verified: `./build_release` and the three warning-check builds give 0 warnings; `--help` prints "Basilisk68k V2.4" in all four, and CMake reports project version 2.4.
 
+### Sparse bundle support and tinyxml2 removed
+
+- **Why:** the user chose to remove it (2026-12-05). Sparse bundles (`.sparsebundle` folders) are a modern macOS disk image format that Linux has no tool to create. The only use of the vendored tinyxml2 1.0.11 (about 4,000 lines) was reading the bundle's `Info.plist`. Plain `.img` files are already sparse on Linux file systems.
+- **Change:** deleted `src/Unix/disk_sparsebundle.cpp`, `src/Unix/tinyxml2.cpp` and `.h`, and `src/Unix/disk_unix.h` (the generic disk interface, used only by sparse bundles). In `src/Unix/sys_unix.cpp`, removed the disk factory list and every `generic_disk` branch. Removed both sources from `src/Unix/CMakeLists.txt`, the "Sparse bundles in a live guest" entry from `unimplemented.md` and the tinyxml2 line-ending note from `plan.md`.
+- **Verified:** 0 warnings in all four builds; `nm` finds no tinyxml2 or sparse bundle symbols. Runtime on the IIci (System 7.6.1) with a hand-made 8 MB `Test.sparsebundle` attached as a second disk:
+  - the old build mounted it as BundleVol;
+  - the new build booted normally from the plain system image, and the bundle folder was opened as a raw device, so the Mac asked to initialize an unreadable "2,047.9 GB" disk.
+  - The old build does the same with any ordinary folder given as a disk, so that is an existing gap, not new. Cancelling the dialog and Special > Shut Down worked in each run.
+
 ## Verification log (completed work)
 
 "Runtime" means run under Xvfb as `macemutest`. "Build" means compile-only.

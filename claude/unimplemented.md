@@ -41,7 +41,6 @@
 
 ## Untested
 
-- **Sparse bundles in a live guest.** The error-comparison fix (`63937f5f`, `src/Unix/disk_sparsebundle.cpp`) was checked with a harness only.
 - **SCSI scatter/gather.** The length check (`50203a16`) is compile-only. No SCSI device is available to test with.
 - **Parallel printing (`lp`).** A serial port pref naming a Linux parallel device (`LP_MAJOR`, `src/Unix/serial_unix.cpp:250`) sends the Mac's port output as raw bytes. 68k Macs had no parallel port; this exists only to route a serial port to a host printer. It needs hardware, and the sandbox has no `lp` driver.
 
