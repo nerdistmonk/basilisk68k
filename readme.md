@@ -3,16 +3,16 @@
 - Claude is my coding partner on all of my projects, use my projects or don't, that's up to you, just know this project would not of been done without Claude's help and given basiliskII's codebase is 30 years old, it's safe to say no one was going to modernize it otherwise. I do care immensely about the quality of my work, and a great deal of effort is put into Q/A.
 
 ## Features
-- Native Linux Codebase, 64bit codebase, all old platforms/architectures cleanly sunsetted.
-- SDL3 powered with imgui for the config window (vendored in src/imgui), SDL1/2 and GTK cleanly sunsetted.
-- Uses SDL3 Audio, OSS/ESD cleanly sunsetted.
-- Uses libslirp with original slirp sunsetted, libslirp is vendored in the codebase just as slirp was.
-- Several old-world bugs fixed in codebase.
+- Native Linux Codebase, 64bit codebase, all of the old/ancient architectures/operating systems have been cleanly removed.
+- SDL3 powered with imgui for the config window (vendored in src/imgui), SDL1/2 and GTK2/3 cleanly removed.
+- Uses SDL3 Audio, OSS/ESD cleanly removed.
+- Uses libslirp with original slirp removed, libslirp is vendored in the codebase just as slirp was.
+- Numerous old-world bugs fixed in codebase.
 - Modern build system, ported fully to cmake.
 - Support for mapping gamepads to the MacOS keyboard layout.
-- Renderer chosen in the Audio/Video pane: OpenGL (default), Software or Vulkan. A change applies on the next launch.
-- Focused on supporting the IICI and Quadra 650 specifically, with the correct CPU auto selected for which machine you choose. (Both systems work in 7.6.1)
-- Optional CPU speed limit (System pane) that runs the Mac at the speed of a real 68030 or 68040 at historically accurate clockspeeds, for software that misbehaves on an unrealistically fast CPU (e.g. Full Tilt! Pinball running in slow motion). A hotkey (Ctrl+F12 by default, configurable) toggles it while the Mac runs, and the window title shows when it is on. Prefs: `cpulimit`, `cpuspeed` (MHz), `speedhotkey`.
+- Renderer chosen in the Audio/Video pane: OpenGL (default), Software or Vulkan.
+- Focused on supporting the IICI and Quadra 650 specifically, with the correct CPU auto selected for which machine you choose. (Both systems work in 7.6.1, while the 650 requires a minimum of 7.5, 7.1 can be made to work if you got the correct enabler on the disk.)
+- Optional CPU speed limit that locks the Mac to the exact speed of a real 68030 or 68040, for software that misbehaves on an unrealistically fast CPU (e.g. Full Tilt! Pinball running in slow motion). A hotkey (Ctrl+F12 by default, configurable) toggles it while the Mac runs, and the window title shows when it is on. Prefs: `cpulimit`, `cpuspeed` (MHz), `speedhotkey`.
 - Newly modernized CPU/FPU core code, allowing for a more accurate imitation of the 68030 and 68040 with their FPU units while doing far more accurate arithmetic.
 - The new CPU core has been tested in over 350 different metrics, it scores identical to qemu in the paranoia.c floating point test, where qemu has one reported flaw, compared to BasiliskII which reports 1 serious defect and two flaws.
 
