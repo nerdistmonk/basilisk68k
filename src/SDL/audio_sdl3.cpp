@@ -463,7 +463,7 @@ void AudioInterrupt(void)
 		r.a[0] = audio_data + adatStreamInfo;
 		r.a[1] = AudioStatus.mixer;
 		Execute68k(audio_data + adatGetSourceData, &r);
-		D(bug(" GetSourceData() returns %08lx\n", r.d[0]));
+		D(bug(" GetSourceData() returns %08x\n", r.d[0]));
 	} else
 		WriteMacInt32(audio_data + adatStreamInfo, 0);
 

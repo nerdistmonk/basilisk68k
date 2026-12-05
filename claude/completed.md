@@ -375,7 +375,7 @@ The user answered two of the open decisions from `plan.md`.
 
 The user wants the codebase "totally warning free". A first attempt at `-Wall -Wextra -Wshadow -Wconversion` was discarded unfinished. The user then chose `-Wall -Wextra` only, started again from `580d7dd7`.
 
-- **Flags.** `src/Unix/CMakeLists.txt` adds `-Wall -Wextra` per target to `build68k`, `gencpu`, `gencomp`, the generated-CPU object libraries, `basilisk68k` and `basilisk68kGUI`. Vendored libslirp (`bii_slirp`) keeps its upstream settings. `src/imgui` is untouched and compiles clean at this level.
+- **Flags.** `src/Unix/CMakeLists.txt` adds `-Wall -Wextra` (and `-Wshadow` since 2026-12-05, see "`-Wshadow` added") per target to `build68k`, `gencpu`, `gencomp`, the generated-CPU object libraries, `basilisk68k` and `basilisk68kGUI`. Vendored libslirp (`bii_slirp`) keeps its upstream settings. `src/imgui` is untouched and compiles clean at this level.
 - **`ENABLE_WERROR` (OFF).** By the user's choice, an opt-in switch adds `-Werror` to the same targets. It is off so a newer GCC with new warnings cannot break a normal build. Documented in `readme.md`.
 - **Generated CPU code.** Fixed in the generators (`gencpu.c`, `gencomp.c`), not in their output. `cpuemu.cpp` and `compemu.cpp` have 0 warnings, and every object built from them is byte-identical to before.
 - **Dead code deleted** after a whole-tree search, including `#if`-disabled code and generated sources (the user's rule: "delete the unused code, but be sure it's truly unused"):
@@ -1103,6 +1103,27 @@ The final release binary is byte-identical to the one built from `4804f787` and 
   - the old build mounted it as BundleVol;
   - the new build booted normally from the plain system image, and the bundle folder was opened as a raw device, so the Mac asked to initialize an unreadable "2,047.9 GB" disk.
   - The old build does the same with any ordinary folder given as a disk, so that is an existing gap, not new. Cancelling the dialog and Special > Shut Down worked in each run.
+
+### `-Wshadow` added
+
+- **Why:** the user chose to fix the shadowing warnings and keep the flag on (2026-12-05). It had been dropped only because it was bundled with the discarded `-Wconversion` attempt. A trial build found 26 warnings in the project's own code (one more in vendored libslirp, which keeps its upstream settings).
+- **Change:** `-Wshadow` added to `BII_WARNING_FLAGS` in `src/Unix/CMakeLists.txt`. Each inner or outer name was renamed; nothing else changed:
+  - `SDL/video_sdl3.cpp`: mouse-wheel loop `i` → `line`; `update_display_static` and `update_display_static_bbox` parameter `drv` → `driver`; `update_palette` local `mode` → `cur_mode` (written out instead of the `VIDEO_MODE_*` macros, which expand to `mode.`).
+  - `Unix/main_unix.cpp`: two inner `str` buffers → `msg`. `Unix/scsi_linux.cpp`: local `fd` → `dev_fd` (the file has a global `fd`).
+  - `core/audio.cpp`: `AudioGetInfo` inner registers → `r2`; `AudioDispatch` outer `p` (component parameters) → `args`. `core/emul_op.cpp`: InstallDrivers registers → `r2`. `core/cdrom.cpp`: WhoIsThere iterator → `it`. `core/rom_patches.cpp`: `list_rom_resources` local `rsrc_ptr` → `rsrc_off`. `core/slot_rom.cpp`: `ChecksumSlotROM` local `p` → `rom`.
+  - `uae_cpu/build68k.c`: local `flaguse` → `flag_use`. `uae_cpu/readcpu.cpp`: duplicate inner `int i` removed (same type; the outer one is unused after its loop).
+  - JIT: `codegen_x86.cpp` and `calc_disp_ea_020` (`compemu_support.cpp`, `compemu.h`) parameter `target` → `dst` (the file has a global `target`, the code output pointer); `compile_block` tick-check `branchadd` → `tick_branch`, inner `bi2` → `taken_bi`; `gencomp.c` `noflags` parameters removed (callers always passed the global), MOVE16 `(Ax)+,(Ay)+` extension register `dstreg` → `ayreg`.
+- **Verified:** release, wb-1, wb-2, wb-3, `build_debug`, and a JIT-off + GUI + BINCUE build with `ENABLE_WERROR=ON` all give 0 warnings. The release binary is byte-identical to the one before; wb-1, wb-2 and wb-3 differ only in the `__DATE__` stamp (2 bytes), and the GUI binaries are identical. Generated CPU sources are identical; `compemu.cpp` differs only by the `ayreg` name, and its object is identical. A copy with every per-file `DEBUG` switch set to 1 has no `-Wshadow` warnings.
+
+### Per-file `DEBUG 1` builds made clean
+
+- **Why:** while checking `-Wshadow`, a scratch copy with all 30 per-file `#define DEBUG 0` switched to 1 (libslirp and imgui excluded) gave 1 compile error, 139 `-Wformat` warnings and 1 `-Wmaybe-uninitialized`. With `DEBUG 0`, `D(...)` expands to nothing, so normal builds never compiled these lines. The user asked for all of it to be fixed (2026-12-05).
+- **Change (trace lines only):**
+  - `SDL/video_sdl3.cpp`: the unhandled-key trace used SDL2's `key.sym`; now `key.key`, as in the rest of the file.
+  - 123 directives where a 32-bit `uint32`/`int32` was printed as `long`: `%08lx` → `%08x` (116), `%02lx` → `%02x` (5), `%ld` → `%u` for `uint32` lengths in `serial_unix.cpp` (2). Applied by script, matched by argument number, and checked so nothing but the directive changed.
+  - By hand: `%lld` → `%ld`/`%lu` for `int64`/`uint64` timing counts (`video_sdl3.cpp`, `main_unix.cpp`); host pointers `%08lx` → `%p` (`scsi_linux.cpp`); `size_t` → `%zu`, `ssize_t` → `%zd`, `long`/`loff_t` → `%ld` (`scsi_linux.cpp`, `extfs.cpp`, `sys_unix.cpp`, `cdrom.cpp`); `int32` `%ld` → `%d` (`serial_unix.cpp`); Mac addresses printed with `%p` → `%08x` (`extfs.cpp`).
+  - `Unix/rpc_unix.cpp`: in `rpc_message_send_int32` the trace now comes after the buffer-full check. The warning was a false alarm: `message` escapes later, so GCC assumes the `printf` may change `offset` and cannot rule out flushing a fresh, empty buffer. Moving the trace in the scratch copy removed it, confirming this.
+- **Verified:** the `DEBUG 1` scratch copy builds with JIT on and off with 0 warnings and 0 errors. Release, wb-1, wb-2 and wb-3 binaries (GUI included) are byte-identical to before; `build_debug` gives 0 warnings.
 
 ## Verification log (completed work)
 

@@ -646,9 +646,9 @@ static void genmov16(uae_u32 opcode, struct instr *curi)
 	
 	if ((opcode & 0xfff8) == 0xf620) {
 		/* MOVE16 (Ax)+,(Ay)+ */
-		comprintf("\tuae_u16 dstreg=((%s)>>12)&0x07;\n", gen_nextiword());
+		comprintf("\tuae_u16 ayreg=((%s)>>12)&0x07;\n", gen_nextiword());
 		comprintf("\tmov_l_rr(src,8+srcreg);\n");
-		comprintf("\tmov_l_rr(dst,8+dstreg);\n");
+		comprintf("\tmov_l_rr(dst,8+ayreg);\n");
 	}
 	else {
 		/* Other variants */
@@ -663,9 +663,9 @@ static void genmov16(uae_u32 opcode, struct instr *curi)
 	comprintf("\tand_l_ri(dst,~15);\n");
 	
 	if ((opcode & 0xfff8) == 0xf620) {
-		comprintf("\tif (srcreg != dstreg)\n");
+		comprintf("\tif (srcreg != ayreg)\n");
 		comprintf("\tadd_l_ri(srcreg+8,16);\n");
-		comprintf("\tadd_l_ri(dstreg+8,16);\n");
+		comprintf("\tadd_l_ri(ayreg+8,16);\n");
 	}
 	else if ((opcode & 0xfff8) == 0xf600)
 		comprintf("\tadd_l_ri(srcreg+8,16);\n");
@@ -2778,7 +2778,7 @@ generate_includes (FILE * f)
 static int postfix;
 
 static void 
-generate_one_opcode (int rp, int noflags)
+generate_one_opcode (int rp)
 {
     uae_u16 smsk, dmsk;
     const long int opcode = opcode_map[rp];
@@ -2949,7 +2949,7 @@ generate_one_opcode (int rp, int noflags)
 }
 
 static void 
-generate_func (int noflags)
+generate_func (void)
 {
     int i, j, rp;
 
@@ -2987,7 +2987,7 @@ generate_func (int noflags)
 	    int k = (j * nr_cpuop_funcs) / 8;
 	    printf ("#ifdef PART_%d\n", j);
 	    for (; rp < k; rp++)
-		generate_one_opcode (rp,noflags);
+		generate_one_opcode (rp);
 	    printf ("#endif\n\n");
 	}
 
@@ -3028,7 +3028,7 @@ main ([[maybe_unused]] int argc, [[maybe_unused]] char **argv)
     printf("#include \"compiler/compemu.h\"\n");
 
     noflags=0;
-    generate_func (noflags);
+    generate_func ();
 	
     free(opcode_map);
     free(opcode_last_postfix);
@@ -3041,7 +3041,7 @@ main ([[maybe_unused]] int argc, [[maybe_unused]] char **argv)
     counts = (unsigned long *) malloc (65536 * sizeof (unsigned long));
     read_counts ();
     noflags=1;
-    generate_func (noflags);
+    generate_func ();
 
     fprintf(stblfile, "#endif //USE_JIT\n");
     printf("#endif //USE_JIT\n");

@@ -604,7 +604,7 @@ loff_t SysGetFileSize(void *arg)
 		long blocks;
 		if (ioctl(fh->fd, BLKGETSIZE, &blocks) < 0)
 			return 0;
-		D(bug(" BLKGETSIZE returns %d blocks\n", blocks));
+		D(bug(" BLKGETSIZE returns %ld blocks\n", blocks));
 		return (loff_t)blocks * 512;
 	}
 }

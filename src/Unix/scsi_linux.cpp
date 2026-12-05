@@ -66,24 +66,24 @@ void SCSIInit(void)
 		sprintf(prefs_name, "scsi%d", id);
 		const char *str = PrefsFindString(prefs_name);
 		if (str) {
-			int fd = fds[id] = open(str, O_RDWR | O_EXCL);
-			if (fd > 0) {
+			int dev_fd = fds[id] = open(str, O_RDWR | O_EXCL);
+			if (dev_fd > 0) {
 				// Is it really a Generic SCSI device?
-				int timeout = ioctl(fd, SG_GET_TIMEOUT);
+				int timeout = ioctl(dev_fd, SG_GET_TIMEOUT);
 				if (timeout < 0) {
 					// Error with SG_GET_TIMEOUT, doesn't seem to be a Generic SCSI device
 					char msg[256];
 					sprintf(msg, GetString(STR_SCSI_DEVICE_NOT_SCSI_WARN), str);
 					WarningAlert(msg);
-					close(fd);
+					close(dev_fd);
 					fds[id] = -1;
 				} else {
 					// Flush unwanted garbage from previous use of device
 					uint8 reply[256];
-					int old_fl = fcntl(fd, F_GETFL);
-					fcntl(fd, F_SETFL, old_fl | O_NONBLOCK);
-					while (read(fd, reply, sizeof(reply)) != -1 || errno != EAGAIN) ;
-					fcntl(fd, F_SETFL, old_fl);
+					int old_fl = fcntl(dev_fd, F_GETFL);
+					fcntl(dev_fd, F_SETFL, old_fl | O_NONBLOCK);
+					while (read(dev_fd, reply, sizeof(reply)) != -1 || errno != EAGAIN) ;
+					fcntl(dev_fd, F_SETFL, old_fl);
 				}
 			} else {
 				char msg[256];
@@ -106,9 +106,9 @@ void SCSIExit(void)
 {
 	// Close all devices
 	for (int i=0; i<8; i++) {
-		int fd = fds[i];
-		if (fd > 0)
-			close(fd);
+		int dev_fd = fds[i];
+		if (dev_fd > 0)
+			close(dev_fd);
 	}
 
 	// Free buffer
@@ -213,7 +213,7 @@ bool scsi_send_cmd(size_t data_length, bool reading, int sg_size, uint8 **sg_ptr
 		uint8 *buffer_ptr = buffer + sizeof(sg_header) + the_cmd_len;
 		for (int i=0; i<sg_size; i++) {
 			uint32 len = sg_len[i];
-			D(bug("  %d bytes from %08lx\n", len, sg_ptr[i]));
+			D(bug("  %d bytes from %p\n", len, sg_ptr[i]));
 			memcpy(buffer_ptr, sg_ptr[i], len);
 			buffer_ptr += len;
 		}
@@ -240,7 +240,7 @@ bool scsi_send_cmd(size_t data_length, bool reading, int sg_size, uint8 **sg_ptr
 		}
 		ioctl(fd, SG_NEXT_CMD_LEN, &the_cmd_len);
 
-		D(bug(" sending command, length %d\n", data_length));
+		D(bug(" sending command, length %zu\n", data_length));
 
 		int request_size, reply_size;
 		if (reading) {
@@ -275,7 +275,7 @@ bool scsi_send_cmd(size_t data_length, bool reading, int sg_size, uint8 **sg_ptr
 		uint8 *buffer_ptr = buffer + sizeof(sg_header);
 		for (int i=0; i<sg_size; i++) {
 			uint32 len = sg_len[i];
-			D(bug("  %d bytes to %08lx\n", len, sg_ptr[i]));
+			D(bug("  %d bytes to %p\n", len, sg_ptr[i]));
 			memcpy(sg_ptr[i], buffer_ptr, len);
 			buffer_ptr += len;
 		}

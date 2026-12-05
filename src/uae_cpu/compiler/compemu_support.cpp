@@ -5188,8 +5188,8 @@ void get_n_addr_jmp(int address, int dest, int tmp)
 
 
 /* base is a register, but dp is an actual value. 
-   target is a register, as is tmp */
-void calc_disp_ea_020(int base, uae_u32 dp, int target, int tmp)
+   dst is a register, as is tmp */
+void calc_disp_ea_020(int base, uae_u32 dp, int dst, int tmp)
 {
     int reg = (dp >> 12) & 15;
     int regd_shift=(dp >> 9) & 3;
@@ -5209,27 +5209,27 @@ void calc_disp_ea_020(int base, uae_u32 dp, int target, int tmp)
 	if ((dp & 0x4) == 0) {  /* add regd *before* the get_long */
 	    if (!ignorereg) {
 		if ((dp & 0x800) == 0) 
-		    sign_extend_16_rr(target,reg);
+		    sign_extend_16_rr(dst,reg);
 		else
-		    mov_l_rr(target,reg);
-		shll_l_ri(target,regd_shift);
+		    mov_l_rr(dst,reg);
+		shll_l_ri(dst,regd_shift);
 	    }
 	    else
-		mov_l_ri(target,0);
+		mov_l_ri(dst,0);
 
-	    /* target is now regd */
+	    /* dst is now regd */
 	    if (!ignorebase)
-		add_l(target,base);
-	    add_l_ri(target,addbase);
-	    if (dp&0x03) readlong(target,target,tmp);
+		add_l(dst,base);
+	    add_l_ri(dst,addbase);
+	    if (dp&0x03) readlong(dst,dst,tmp);
 	} else { /* do the getlong first, then add regd */
 	    if (!ignorebase) {
-		mov_l_rr(target,base);
-		add_l_ri(target,addbase);
+		mov_l_rr(dst,base);
+		add_l_ri(dst,addbase);
 	    }
 	    else
-		mov_l_ri(target,addbase);
-	    if (dp&0x03) readlong(target,target,tmp);
+		mov_l_ri(dst,addbase);
+	    if (dp&0x03) readlong(dst,dst,tmp);
 
 	    if (!ignorereg) {
 		if ((dp & 0x800) == 0) 
@@ -5238,18 +5238,18 @@ void calc_disp_ea_020(int base, uae_u32 dp, int target, int tmp)
 		    mov_l_rr(tmp,reg);
 		shll_l_ri(tmp,regd_shift);
 		/* tmp is now regd */
-		add_l(target,tmp);
+		add_l(dst,tmp);
 	    }
 	}
-	add_l_ri(target,outer);
+	add_l_ri(dst,outer);
     }
     else { /* brief extension word */
 	if ((dp & 0x800) == 0) { /* Sign extend */
-	    sign_extend_16_rr(target,reg);
-	    lea_l_brr_indexed(target,base,target,1<<regd_shift,(uae_s32)((uae_s8)dp));
+	    sign_extend_16_rr(dst,reg);
+	    lea_l_brr_indexed(dst,base,dst,1<<regd_shift,(uae_s32)((uae_s8)dp));
 	}
 	else {
-	    lea_l_brr_indexed(target,base,reg,1<<regd_shift,(uae_s32)((uae_s8)dp));
+	    lea_l_brr_indexed(dst,base,reg,1<<regd_shift,(uae_s32)((uae_s8)dp));
 	}
     }
     forget_about(tmp);
@@ -6185,10 +6185,10 @@ static void compile_block(cpu_history* pc_hist, int blocklen)
 	    // Count the block's instructions for the 60Hz tick or CPU speed limit
 	    raw_sub_l_mi((uintptr)&emulated_ticks,blocklen);
 	    raw_jcc_b_oponly(NATIVE_CC_GT);
-	    uae_s8 *branchadd=(uae_s8*)get_target();
+	    uae_s8 *tick_branch=(uae_s8*)get_target();
 	    emit_byte(0);
 	    raw_call((uintptr)cpu_do_check_ticks);
-	    *branchadd=(uintptr)get_target()-((uintptr)branchadd+1);
+	    *tick_branch=(uintptr)get_target()-((uintptr)tick_branch+1);
 		
 	    for (i=0;i<blocklen &&
 		     get_target_noopt()<max_compile_start;i++) {
@@ -6279,7 +6279,7 @@ static void compile_block(cpu_history* pc_hist, int blocklen)
 	    if (next_pc_p && taken_pc_p &&
 		was_comp && taken_pc_p==current_block_pc_p) {
 		blockinfo* bi1=get_blockinfo_addr_new((void*)next_pc_p,0);
-		blockinfo* bi2=get_blockinfo_addr_new((void*)taken_pc_p,0);
+		blockinfo* taken_bi=get_blockinfo_addr_new((void*)taken_pc_p,0);
 		uae_u8 x=bi1->needed_flags;
 		
 		if (x==0xff || 1) {  /* To be on the safe side */
@@ -6291,7 +6291,7 @@ static void compile_block(cpu_history* pc_hist, int blocklen)
 		    x|=prop[op].use_flags;
 		}
 		
-		x|=bi2->needed_flags;
+		x|=taken_bi->needed_flags;
 		if (!(x & FLAG_CZNV)) { 
 		    /* We can forget about flags */
 		    dont_care_flags();

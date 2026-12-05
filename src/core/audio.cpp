@@ -73,7 +73,7 @@ void AudioReset(void)
 
 static int32 AudioGetInfo(uint32 infoPtr, uint32 selector, uint32 sourceID)
 {
-	D(bug(" AudioGetInfo %c%c%c%c, infoPtr %08lx, source ID %08lx\n", selector >> 24, (selector >> 16) & 0xff, (selector >> 8) & 0xff, selector & 0xff, infoPtr, sourceID));
+	D(bug(" AudioGetInfo %c%c%c%c, infoPtr %08x, source ID %08x\n", selector >> 24, (selector >> 16) & 0xff, (selector >> 8) & 0xff, selector & 0xff, infoPtr, sourceID));
 	M68kRegisters r;
 
 	switch (selector) {
@@ -169,14 +169,14 @@ static int32 AudioGetInfo(uint32 infoPtr, uint32 selector, uint32 sourceID)
 		default:	// Delegate to Apple Mixer
 			if (AudioStatus.mixer == 0)
 				return badComponentSelector;
-			M68kRegisters r;
-			r.a[0] = infoPtr;
-			r.d[0] = selector;
-			r.a[1] = sourceID;
-			r.a[2] = AudioStatus.mixer;
-			Execute68k(audio_data + adatGetInfo, &r);
-			D(bug("  delegated to Apple Mixer, returns %08lx\n", r.d[0]));
-			return r.d[0];
+			M68kRegisters r2;
+			r2.a[0] = infoPtr;
+			r2.d[0] = selector;
+			r2.a[1] = sourceID;
+			r2.a[2] = AudioStatus.mixer;
+			Execute68k(audio_data + adatGetInfo, &r2);
+			D(bug("  delegated to Apple Mixer, returns %08x\n", r2.d[0]));
+			return r2.d[0];
 	}
 	return noErr;
 }
@@ -188,12 +188,12 @@ static int32 AudioGetInfo(uint32 infoPtr, uint32 selector, uint32 sourceID)
 
 static int32 AudioSetInfo(uint32 infoPtr, uint32 selector, uint32 sourceID)
 {
-	D(bug(" AudioSetInfo %c%c%c%c, infoPtr %08lx, source ID %08lx\n", selector >> 24, (selector >> 16) & 0xff, (selector >> 8) & 0xff, selector & 0xff, infoPtr, sourceID));
+	D(bug(" AudioSetInfo %c%c%c%c, infoPtr %08x, source ID %08x\n", selector >> 24, (selector >> 16) & 0xff, (selector >> 8) & 0xff, selector & 0xff, infoPtr, sourceID));
 	M68kRegisters r;
 
 	switch (selector) {
 		case siSampleSize:
-			D(bug("  set sample size %08lx\n", infoPtr));
+			D(bug("  set sample size %08x\n", infoPtr));
 			if (AudioStatus.num_sources)
 				return siDeviceBusyErr;
 			if (infoPtr == AudioStatus.sample_size)
@@ -208,7 +208,7 @@ static int32 AudioSetInfo(uint32 infoPtr, uint32 selector, uint32 sourceID)
 			return siInvalidSampleSize;
 
 		case siSampleRate:
-			D(bug("  set sample rate %08lx\n", infoPtr));
+			D(bug("  set sample rate %08x\n", infoPtr));
 			if (AudioStatus.num_sources)
 				return siDeviceBusyErr;
 			if (infoPtr == AudioStatus.sample_rate)
@@ -223,7 +223,7 @@ static int32 AudioSetInfo(uint32 infoPtr, uint32 selector, uint32 sourceID)
 			return siInvalidSampleRate;
 
 		case siNumberChannels:
-			D(bug("  set number of channels %08lx\n", infoPtr));
+			D(bug("  set number of channels %08x\n", infoPtr));
 			if (AudioStatus.num_sources)
 				return siDeviceBusyErr;
 			if (infoPtr == AudioStatus.channels)
@@ -242,7 +242,7 @@ static int32 AudioSetInfo(uint32 infoPtr, uint32 selector, uint32 sourceID)
 			break;
 
 		case siSpeakerVolume:
-			D(bug("  set speaker volume %08lx\n", infoPtr));
+			D(bug("  set speaker volume %08x\n", infoPtr));
 			audio_set_speaker_volume(infoPtr);
 			break;
 
@@ -251,7 +251,7 @@ static int32 AudioSetInfo(uint32 infoPtr, uint32 selector, uint32 sourceID)
 			break;
 
 		case siHardwareVolume:
-			D(bug("  set hardware volume %08lx\n", infoPtr));
+			D(bug("  set hardware volume %08x\n", infoPtr));
 			audio_set_main_volume(infoPtr);
 			break;
 
@@ -263,7 +263,7 @@ static int32 AudioSetInfo(uint32 infoPtr, uint32 selector, uint32 sourceID)
 			r.a[1] = sourceID;
 			r.a[2] = AudioStatus.mixer;
 			Execute68k(audio_data + adatSetInfo, &r);
-			D(bug("  delegated to Apple Mixer, returns %08lx\n", r.d[0]));
+			D(bug("  delegated to Apple Mixer, returns %08x\n", r.d[0]));
 			return r.d[0];
 	}
 	return noErr;
@@ -276,9 +276,9 @@ static int32 AudioSetInfo(uint32 infoPtr, uint32 selector, uint32 sourceID)
 
 int32 AudioDispatch(uint32 params, [[maybe_unused]] uint32 globals)
 {
-	D(bug("AudioDispatch params %08lx (size %d), what %d\n", params, ReadMacInt8(params + cp_paramSize), (int16)ReadMacInt16(params + cp_what)));
+	D(bug("AudioDispatch params %08x (size %d), what %d\n", params, ReadMacInt8(params + cp_paramSize), (int16)ReadMacInt16(params + cp_what)));
 	M68kRegisters r;
-	uint32 p = params + cp_params;
+	uint32 args = params + cp_params;
 	int16 selector = (int16)ReadMacInt16(params + cp_what);
 
 	switch (selector) {
@@ -295,7 +295,7 @@ int32 AudioDispatch(uint32 params, [[maybe_unused]] uint32 globals)
 				if (r.a[0] == 0)
 					return memFullErr;
 				audio_data = r.a[0];
-				D(bug(" global data at %08lx\n", audio_data));
+				D(bug(" global data at %08x\n", audio_data));
 
 				// Put in 68k routines
 				int p = audio_data + adatDelegateCall;
@@ -411,7 +411,7 @@ adat_error:	printf("FATAL: audio component data block initialization error\n");
 						// Close Apple Mixer
 						r.a[0] = AudioStatus.mixer;
 						Execute68k(audio_data + adatCloseMixer, &r);
-						D(bug(" CloseMixer() returns %08lx, mixer %08lx\n", r.d[0], AudioStatus.mixer));
+						D(bug(" CloseMixer() returns %08x, mixer %08x\n", r.d[0], AudioStatus.mixer));
 						AudioStatus.mixer = 0;
 					}
 					r.a[0] = audio_data;
@@ -424,7 +424,7 @@ adat_error:	printf("FATAL: audio component data block initialization error\n");
 			return noErr;
 
 		case kComponentCanDoSelect:
-			switch ((int16)ReadMacInt16(p)) {
+			switch ((int16)ReadMacInt16(args)) {
 				case kComponentOpenSelect:
 				case kComponentCloseSelect:
 				case kComponentCanDoSelect:
@@ -471,12 +471,12 @@ adat_error:	printf("FATAL: audio component data block initialization error\n");
 			r.a[1] = audio_data + adatData;
 			Execute68k(audio_data + adatOpenMixer, &r);
 			AudioStatus.mixer = ReadMacInt32(audio_data + adatMixer);
-			D(bug(" OpenMixer() returns %08lx, mixer %08lx\n", r.d[0], AudioStatus.mixer));
+			D(bug(" OpenMixer() returns %08x, mixer %08x\n", r.d[0], AudioStatus.mixer));
 			return r.d[0];
 
 		case kSoundComponentGetSourceSelect:
-			D(bug(" GetSource source %08lx\n", ReadMacInt32(p)));
-			WriteMacInt32(ReadMacInt32(p), AudioStatus.mixer);
+			D(bug(" GetSource source %08x\n", ReadMacInt32(args)));
+			WriteMacInt32(ReadMacInt32(args), AudioStatus.mixer);
 			return noErr;
 
 		// Sound component functions (delegated)
@@ -491,19 +491,19 @@ adat_error:	printf("FATAL: audio component data block initialization error\n");
 			goto delegate;
 
 		case kSoundComponentGetInfoSelect:
-			return AudioGetInfo(ReadMacInt32(p), ReadMacInt32(p + 4), ReadMacInt32(p + 8));
+			return AudioGetInfo(ReadMacInt32(args), ReadMacInt32(args + 4), ReadMacInt32(args + 8));
 
 		case kSoundComponentSetInfoSelect:
-			return AudioSetInfo(ReadMacInt32(p), ReadMacInt32(p + 4), ReadMacInt32(p + 8));
+			return AudioSetInfo(ReadMacInt32(args), ReadMacInt32(args + 4), ReadMacInt32(args + 8));
 
 		case kSoundComponentStartSourceSelect:
-			D(bug(" StartSource count %d\n", ReadMacInt16(p + 4)));
+			D(bug(" StartSource count %d\n", ReadMacInt16(args + 4)));
 			D(bug(" starting Apple Mixer\n"));
-			r.d[0] = ReadMacInt16(p + 4);
-			r.a[0] = ReadMacInt32(p);
+			r.d[0] = ReadMacInt16(args + 4);
+			r.a[0] = ReadMacInt32(args);
 			r.a[1] = AudioStatus.mixer;
 			Execute68k(audio_data + adatStartSource, &r);
-			D(bug(" returns %08lx\n", r.d[0]));
+			D(bug(" returns %08x\n", r.d[0]));
 			return noErr;
 
 		case kSoundComponentStopSourceSelect:
@@ -517,17 +517,17 @@ delegate:	// Delegate call to Apple Mixer
 			r.a[0] = AudioStatus.mixer;
 			r.a[1] = params;
 			Execute68k(audio_data + adatDelegateCall, &r);
-			D(bug(" returns %08lx\n", r.d[0]));
+			D(bug(" returns %08x\n", r.d[0]));
 			return r.d[0];
 
 		case kSoundComponentPlaySourceBufferSelect:
-			D(bug(" PlaySourceBuffer flags %08lx\n", ReadMacInt32(p)));
-			r.d[0] = ReadMacInt32(p);
-			r.a[0] = ReadMacInt32(p + 4);
-			r.a[1] = ReadMacInt32(p + 8);
+			D(bug(" PlaySourceBuffer flags %08x\n", ReadMacInt32(args)));
+			r.d[0] = ReadMacInt32(args);
+			r.a[0] = ReadMacInt32(args + 4);
+			r.a[1] = ReadMacInt32(args + 8);
 			r.a[2] = AudioStatus.mixer;
 			Execute68k(audio_data + adatPlaySourceBuffer, &r);
-			D(bug(" returns %08lx\n", r.d[0]));
+			D(bug(" returns %08x\n", r.d[0]));
 			return r.d[0];
 
 		default:

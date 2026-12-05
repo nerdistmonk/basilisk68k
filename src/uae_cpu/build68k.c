@@ -80,7 +80,7 @@ int main([[maybe_unused]] int argc, [[maybe_unused]] char **argv)
 
 	char opcstr[256];
 	int bitpos[16];
-	int flagset[5], flaguse[5];
+	int flagset[5], flag_use[5];
 	char cflow;
 
 	unsigned int bitmask,bitpattern;
@@ -180,9 +180,9 @@ int main([[maybe_unused]] int argc, [[maybe_unused]] char **argv)
 	for(i = 0; i < 5; i++) {
 	    getnextch();
 	    switch(nextch){
-	     case '-': flaguse[i] = fu_unused; break;
-	     case '?': flaguse[i] = fu_unknown; break;
-	     default: flaguse[i] = fu_used; break;
+	     case '-': flag_use[i] = fu_unused; break;
+	     case '?': flag_use[i] = fu_unknown; break;
+	     default: flag_use[i] = fu_used; break;
 	    }
 	}
 
@@ -258,7 +258,7 @@ int main([[maybe_unused]] int argc, [[maybe_unused]] char **argv)
 	    }
 	    printf ("}, %d, %d, %d, { ", bitmask, cpulevel, plevel);
 	    for(i = 0; i < 5; i++) {
-		printf("{ %d, %d }%c ", flaguse[i], flagset[i], i == 4 ? ' ' : ',');
+		printf("{ %d, %d }%c ", flag_use[i], flagset[i], i == 4 ? ' ' : ',');
 	    }
 	    printf("}, %d, %d, \"%s\"}", cflow, sduse, opstrp);
 	}

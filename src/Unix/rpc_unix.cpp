@@ -561,14 +561,15 @@ int rpc_message_send_char(rpc_message_t *message, char c)
 // Send INT32
 int rpc_message_send_int32(rpc_message_t *message, int32_t value)
 {
-  D(bug("  send INT32 %d\n", value));
-
   int32_t e_value = htonl(value);
   if (message->offset + sizeof(e_value) >= sizeof(message->buffer)) {
 	int error = rpc_message_flush(message);
 	if (error != RPC_ERROR_NO_ERROR)
 	  return error;
   }
+  // Traced after the check: a call before it hides from GCC that a fresh message is empty,
+  // giving a false -Wmaybe-uninitialized when DEBUG is 1
+  D(bug("  send INT32 %d\n", value));
   _rpc_message_send_bytes_buffered(message, (unsigned char *)&e_value, sizeof(e_value));
   return RPC_ERROR_NO_ERROR;
 }

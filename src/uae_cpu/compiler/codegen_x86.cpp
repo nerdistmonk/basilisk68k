@@ -1480,25 +1480,25 @@ static __inline__ void raw_flags_init_FLAGGEN(void)
 
 /* Apparently, there are enough instructions between flag store and
    flag reload to avoid the partial memory stall */
-static __inline__ void raw_load_flagreg(uae_u32 target, uae_u32 r)
+static __inline__ void raw_load_flagreg(uae_u32 dst, uae_u32 r)
 {
 #if 1
-    raw_mov_l_rm(target,(uintptr)live.state[r].mem);
+    raw_mov_l_rm(dst,(uintptr)live.state[r].mem);
 #else
-    raw_mov_b_rm(target,(uintptr)live.state[r].mem);
-    raw_mov_b_rm(target+4,((uintptr)live.state[r].mem)+1);
+    raw_mov_b_rm(dst,(uintptr)live.state[r].mem);
+    raw_mov_b_rm(dst+4,((uintptr)live.state[r].mem)+1);
 #endif
 }
 
 /* FLAGX is byte sized, and we *do* write it at that size */
-static __inline__ void raw_load_flagx(uae_u32 target, uae_u32 r)
+static __inline__ void raw_load_flagx(uae_u32 dst, uae_u32 r)
 {
-    if (live.nat[target].canbyte)
-	raw_mov_b_rm(target,(uintptr)live.state[r].mem);
-    else if (live.nat[target].canword)
-	raw_mov_w_rm(target,(uintptr)live.state[r].mem);
+    if (live.nat[dst].canbyte)
+	raw_mov_b_rm(dst,(uintptr)live.state[r].mem);
+    else if (live.nat[dst].canword)
+	raw_mov_w_rm(dst,(uintptr)live.state[r].mem);
     else
-	raw_mov_l_rm(target,(uintptr)live.state[r].mem);
+	raw_mov_l_rm(dst,(uintptr)live.state[r].mem);
 }
 
 static __inline__ void raw_dec_sp(int off)

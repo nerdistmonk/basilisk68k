@@ -419,7 +419,7 @@ if(ENABLE_STANDALONE_GUI)
 endif()
 
 # Warnings for the project's own targets. Vendored libslirp (bii_slirp) keeps its upstream defaults.
-set(BII_WARNING_FLAGS -Wall -Wextra)
+set(BII_WARNING_FLAGS -Wall -Wextra -Wshadow)
 if(ENABLE_WERROR)
   list(APPEND BII_WARNING_FLAGS -Werror)
 endif()

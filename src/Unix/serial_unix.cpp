@@ -754,7 +754,7 @@ void *XSERDPort::input_func(void *arg)
 		// Execute command
 		void *buf = Mac2HostAddr(ReadMacInt32(s->input_pb + ioBuffer));
 		uint32 length = ReadMacInt32(s->input_pb + ioReqCount);
-		D(bug("input_func waiting for %ld bytes of data...\n", length));
+		D(bug("input_func waiting for %u bytes of data...\n", length));
 		// Wait for data, or for KillIO/close to wake us. Data that is
 		// ready when KillIO arrives is read and discarded, as before.
 		int32 actual = -1;
@@ -785,7 +785,7 @@ void *XSERDPort::input_func(void *arg)
 		}
 		if (s->quitting)
 			break;
-		D(bug(" %ld bytes received\n", actual));
+		D(bug(" %d bytes received\n", actual));
 
 #if MONITOR
 		bug("Receiving serial data:\n");
@@ -842,7 +842,7 @@ void *XSERDPort::output_func(void *arg)
 		// Execute command
 		void *buf = Mac2HostAddr(ReadMacInt32(s->output_pb + ioBuffer));
 		uint32 length = ReadMacInt32(s->output_pb + ioReqCount);
-		D(bug("output_func transmitting %ld bytes of data...\n", length));
+		D(bug("output_func transmitting %u bytes of data...\n", length));
 
 #if MONITOR
 		bug("Sending serial data:\n");
@@ -892,7 +892,7 @@ void *XSERDPort::output_func(void *arg)
 		if (s->quitting)
 			break;
 		int32 actual = write_error ? -1 : (int32)done;
-		D(bug(" %ld bytes transmitted\n", actual));
+		D(bug(" %d bytes transmitted\n", actual));
 
 		// KillIO called? Then simply return
 		if (s->io_killed) {

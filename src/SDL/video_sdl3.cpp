@@ -846,15 +846,15 @@ driver_base::~driver_base()
 // Palette has changed
 void driver_base::update_palette(void)
 {
-	const VIDEO_MODE &mode = monitor.get_current_mode();
+	const VIDEO_MODE &cur_mode = monitor.get_current_mode();
 
-	if ((int)VIDEO_MODE_DEPTH <= VIDEO_DEPTH_8BIT) {
+	if ((int)cur_mode.depth <= VIDEO_DEPTH_8BIT) {
 		SDL_SetSurfacePalette(s, sdl_palette);
 		SDL_LockMutex(sdl_update_video_mutex);
 		sdl_update_video_rect.x = 0;
 		sdl_update_video_rect.y = 0;
-		sdl_update_video_rect.w = VIDEO_MODE_X;
-		sdl_update_video_rect.h = VIDEO_MODE_Y;
+		sdl_update_video_rect.w = cur_mode.x;
+		sdl_update_video_rect.h = cur_mode.y;
 		SDL_UnlockMutex(sdl_update_video_mutex);
 	}
 }
@@ -1526,7 +1526,7 @@ static int event2keycode(SDL_KeyboardEvent const &key)
 	case SDLK_KP_ENTER: return 0x4c;
 	case SDLK_KP_EQUALS: return 0x51;
 	}
-	D(bug("Unhandled SDL keysym: %d\n", key.sym));
+	D(bug("Unhandled SDL keysym: %d\n", key.key));
 	return CODE_INVALID;
 }
 
@@ -1640,7 +1640,7 @@ static void handle_events(void)
 				}
 				else {
 					int key = (event.wheel.y < 0) ^ mouse_wheel_reverse ? 0x3d : 0x3e;	// Cursor up/down
-					for (int i = 0; i < mouse_wheel_lines; i++) {
+					for (int line = 0; line < mouse_wheel_lines; line++) {
 						ADBKeyDown(key);
 						ADBKeyUp(key);
 					}
@@ -1742,12 +1742,12 @@ static void handle_events(void)
  */
 
 // Static display update (fixed frame rate, but incremental)
-static void update_display_static(driver_base *drv)
+static void update_display_static(driver_base *driver)
 {
 	// Incremental update code
 	int wide = 0, high = 0;
 	uint32 x1, x2, y1, y2;
-	const VIDEO_MODE &mode = drv->mode;
+	const VIDEO_MODE &mode = driver->mode;
 	int bytes_per_row = VIDEO_MODE_ROW_BYTES;
 	uint8 *p, *p2;
 	uint32 x2_clipped, wide_clipped;
@@ -1773,7 +1773,7 @@ static void update_display_static(driver_base *drv)
 	if (high) {
 		if ((int)VIDEO_MODE_DEPTH < (int)VIDEO_DEPTH_8BIT) {
 			const int src_bytes_per_row = bytes_per_row;
-			const int dst_bytes_per_row = drv->s->pitch;
+			const int dst_bytes_per_row = driver->s->pitch;
 			const int pixels_per_byte = 8/mac_depth_of_video_depth(VIDEO_MODE_DEPTH);
 
 			const uint32 line_len = TrivialBytesPerRow(VIDEO_MODE_X, VIDEO_MODE_DEPTH);
@@ -1815,30 +1815,30 @@ static void update_display_static(driver_base *drv)
 			if (high && wide) {
 
 				// Lock surface, if required
-				if (SDL_MUSTLOCK(drv->s))
-					SDL_LockSurface(drv->s);
+				if (SDL_MUSTLOCK(driver->s))
+					SDL_LockSurface(driver->s);
 
 				// Blit to screen surface
 				int si = y1 * src_bytes_per_row + (x1 / pixels_per_byte);
 				int di = y1 * dst_bytes_per_row + x1;
 				for (uint32 j = y1; j <= y2; j++) {
 					memcpy(the_buffer_copy + si, the_buffer + si, wide / pixels_per_byte);
-					Screen_blit((uint8 *)drv->s->pixels + di, the_buffer + si, wide / pixels_per_byte);
+					Screen_blit((uint8 *)driver->s->pixels + di, the_buffer + si, wide / pixels_per_byte);
 					si += src_bytes_per_row;
 					di += dst_bytes_per_row;
 				}
 
 				// Unlock surface, if required
-				if (SDL_MUSTLOCK(drv->s))
-					SDL_UnlockSurface(drv->s);
+				if (SDL_MUSTLOCK(driver->s))
+					SDL_UnlockSurface(driver->s);
 
 				// Refresh display
-				update_sdl_video(drv->s, x1, y1, wide_clipped, high);
+				update_sdl_video(driver->s, x1, y1, wide_clipped, high);
 			}
 
 		} else {
 			const int bytes_per_pixel = VIDEO_MODE_ROW_BYTES / VIDEO_MODE_X;
-			const int dst_bytes_per_row = drv->s->pitch;
+			const int dst_bytes_per_row = driver->s->pitch;
 
 			x1 = VIDEO_MODE_X;
 			for (uint32 j = y1; j <= y2; j++) {
@@ -1873,23 +1873,23 @@ static void update_display_static(driver_base *drv)
 			if (high && wide) {
 
 				// Lock surface, if required
-				if (SDL_MUSTLOCK(drv->s))
-					SDL_LockSurface(drv->s);
+				if (SDL_MUSTLOCK(driver->s))
+					SDL_LockSurface(driver->s);
 
 				// Blit to screen surface
 				for (uint32 j = y1; j <= y2; j++) {
 					uint32 i = j * bytes_per_row + x1 * bytes_per_pixel;
 					int dst_i = j * dst_bytes_per_row + x1 * bytes_per_pixel;
 					memcpy(the_buffer_copy + i, the_buffer + i, bytes_per_pixel * wide);
-					Screen_blit((uint8 *)drv->s->pixels + dst_i, the_buffer + i, bytes_per_pixel * wide);
+					Screen_blit((uint8 *)driver->s->pixels + dst_i, the_buffer + i, bytes_per_pixel * wide);
 				}
 
 				// Unlock surface, if required
-				if (SDL_MUSTLOCK(drv->s))
-					SDL_UnlockSurface(drv->s);
+				if (SDL_MUSTLOCK(driver->s))
+					SDL_UnlockSurface(driver->s);
 
 				// Refresh display
-				update_sdl_video(drv->s, x1, y1, wide, high);
+				update_sdl_video(driver->s, x1, y1, wide, high);
 			}
 		}
 	}
@@ -1897,9 +1897,9 @@ static void update_display_static(driver_base *drv)
 
 // Static display update (fixed frame rate, bounding boxes based)
 // XXX use NQD bounding boxes to help detect dirty areas?
-static void update_display_static_bbox(driver_base *drv)
+static void update_display_static_bbox(driver_base *driver)
 {
-	const VIDEO_MODE &mode = drv->mode;
+	const VIDEO_MODE &mode = driver->mode;
 	bool blit = (int)VIDEO_MODE_DEPTH == VIDEO_DEPTH_16BIT;
 
 	// Allocate bounding boxes for SDL_UpdateRects()
@@ -1910,13 +1910,13 @@ static void update_display_static_bbox(driver_base *drv)
 	uint32 nr_boxes = 0;
 
 	// Lock surface, if required
-	if (SDL_MUSTLOCK(drv->s))
-		SDL_LockSurface(drv->s);
+	if (SDL_MUSTLOCK(driver->s))
+		SDL_LockSurface(driver->s);
 
 	// Update the surface from Mac screen
 	const uint32 bytes_per_row = VIDEO_MODE_ROW_BYTES;
 	const uint32 bytes_per_pixel = bytes_per_row / VIDEO_MODE_X;
-	const uint32 dst_bytes_per_row = drv->s->pitch;
+	const uint32 dst_bytes_per_row = driver->s->pitch;
 	for (uint32 y = 0; y < VIDEO_MODE_Y; y += N_PIXELS) {
 		uint32 h = N_PIXELS;
 		if (h > VIDEO_MODE_Y - y)
@@ -1933,7 +1933,7 @@ static void update_display_static_bbox(driver_base *drv)
 				const uint32 dst_yb = j * dst_bytes_per_row;
 				if (memcmp(&the_buffer[yb + xb], &the_buffer_copy[yb + xb], xs) != 0) {
 					memcpy(&the_buffer_copy[yb + xb], &the_buffer[yb + xb], xs);
-					if (blit) Screen_blit((uint8 *)drv->s->pixels + dst_yb + xb, the_buffer + yb + xb, xs);
+					if (blit) Screen_blit((uint8 *)driver->s->pixels + dst_yb + xb, the_buffer + yb + xb, xs);
 					dirty = true;
 				}
 			}
@@ -1948,12 +1948,12 @@ static void update_display_static_bbox(driver_base *drv)
 	}
 
 	// Unlock surface, if required
-	if (SDL_MUSTLOCK(drv->s))
-		SDL_UnlockSurface(drv->s);
+	if (SDL_MUSTLOCK(driver->s))
+		SDL_UnlockSurface(driver->s);
 
 	// Refresh display
 	if (nr_boxes)
-		update_sdl_video(drv->s, nr_boxes, boxes);
+		update_sdl_video(driver->s, nr_boxes, boxes);
 }
 
 
@@ -2109,7 +2109,7 @@ static int redraw_func([[maybe_unused]] void *arg)
 
 #if DEBUG
 	uint64 end = GetTicks_usec();
-	D(bug("%lld refreshes in %lld usec = %f refreshes/sec\n", ticks, end - start, ticks * 1000000.0 / (end - start)));
+	D(bug("%ld refreshes in %lu usec = %f refreshes/sec\n", ticks, end - start, ticks * 1000000.0 / (end - start)));
 #endif
 	return 0;
 }

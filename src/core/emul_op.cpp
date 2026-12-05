@@ -141,9 +141,9 @@ void EmulOp(uint16 opcode, M68kRegisters *r)
 								r->d[2] = 0x0a;
 							break;
 					}
-					D(bug("Read XPRAM %02x->%02lx\n", reg, r->d[2]));
+					D(bug("Read XPRAM %02x->%02x\n", reg, r->d[2]));
 				} else {
-					D(bug("Write XPRAM %02x<-%02lx\n", reg, r->d[2] & 0xff));
+					D(bug("Write XPRAM %02x<-%02x\n", reg, r->d[2] & 0xff));
 					if (reg == 0x8a)
 						r->d[2] |= 0x05;	// 32bit mode is always enabled if possible
 					XPRAM[reg] = r->d[2];
@@ -156,7 +156,7 @@ void EmulOp(uint16 opcode, M68kRegisters *r)
 						r->d[2] = XPRAM[reg];
 						D(bug("Read XPRAM %02x->%02x\n", reg, XPRAM[reg]));
 					} else {
-						D(bug("Write PRAM %02x<-%02lx\n", reg, r->d[2]));
+						D(bug("Write PRAM %02x<-%02x\n", reg, r->d[2]));
 						XPRAM[reg] = r->d[2];
 					}
 				} else if (reg < 0x08 && is_read) {
@@ -169,7 +169,7 @@ void EmulOp(uint16 opcode, M68kRegisters *r)
 					}
 					r->d[2] = b;
 				} else {
-					D(bug("RTC %s op %d, d1 %08lx d2 %08lx\n", is_read ? "read" : "write", reg, r->d[1], r->d[2]));
+					D(bug("RTC %s op %d, d1 %08x d2 %08x\n", is_read ? "read" : "write", reg, r->d[1], r->d[2]));
 				}
 			}
 			r->d[0] = 0;
@@ -178,12 +178,12 @@ void EmulOp(uint16 opcode, M68kRegisters *r)
 		}
 
 		case M68K_EMUL_OP_READ_XPRAM:		// Read from XPRAM (ROM10/11)
-			D(bug("Read XPRAM %02lx\n", r->d[1]));
+			D(bug("Read XPRAM %02x\n", r->d[1]));
 			r->d[1] = XPRAM[r->d[1] & 0xff];
 			break;
 
 		case M68K_EMUL_OP_READ_XPRAM2:		// Read from XPRAM (ROM15)
-			D(bug("Read XPRAM %02lx\n", r->d[0]));
+			D(bug("Read XPRAM %02x\n", r->d[0]));
 			r->d[0] = XPRAM[r->d[0] & 0xff];
 			break;
 
@@ -234,26 +234,26 @@ void EmulOp(uint16 opcode, M68kRegisters *r)
 			InstallDrivers(r->a[0]);
 
 			// Install PutScrap() patch
-			M68kRegisters r;
+			M68kRegisters r2;
 			if (PutScrapPatch) {
-				r.d[0] = 0xa9fe;
-				r.a[0] = PutScrapPatch;
-				Execute68kTrap(0xa647, &r);	// SetToolTrap()
+				r2.d[0] = 0xa9fe;
+				r2.a[0] = PutScrapPatch;
+				Execute68kTrap(0xa647, &r2);	// SetToolTrap()
 			}
 
 			// Install GetScrap() patch
 			if (GetScrapPatch) {
-				r.d[0] = 0xa9fd;
-				r.a[0] = GetScrapPatch;
-				Execute68kTrap(0xa647, &r);	// SetToolTrap()
+				r2.d[0] = 0xa9fd;
+				r2.a[0] = GetScrapPatch;
+				Execute68kTrap(0xa647, &r2);	// SetToolTrap()
 			}
 
 			// Setup fake ASC registers
 			if (ROMVersion == ROM_VERSION_32) {
-				r.d[0] = 0x1000;
-				Execute68kTrap(0xa71e, &r);		// NewPtrSysClear()
-				uint32 asc_regs = r.a[0];
-				D(bug("ASC registers at %08lx\n", asc_regs));
+				r2.d[0] = 0x1000;
+				Execute68kTrap(0xa71e, &r2);		// NewPtrSysClear()
+				uint32 asc_regs = r2.a[0];
+				D(bug("ASC registers at %08x\n", asc_regs));
 				WriteMacInt8(asc_regs + 0x800, 0x0f);	// Set ASC version number
 				WriteMacInt32(0xcc0, asc_regs);			// Set ASCBase
 			}

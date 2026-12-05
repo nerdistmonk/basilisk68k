@@ -302,9 +302,9 @@ int main(int argc, char **argv)
 #endif
 	assert(sdl_flags != 0);
 	if (!SDL_Init(sdl_flags)) {
-		char str[256];
-		sprintf(str, "Could not initialize SDL: %s.\n", SDL_GetError());
-		ErrorAlert(str);
+		char msg[256];
+		sprintf(msg, "Could not initialize SDL: %s.\n", SDL_GetError());
+		ErrorAlert(msg);
 		quit_status = 1;
 		QuitEmulator();
 	}
@@ -395,9 +395,9 @@ int main(int argc, char **argv)
 	// Load Mac ROM
 	int rom_fd = rom_path ? open(rom_path, O_RDONLY) : open_default_rom();
 	if (rom_fd < 0) {
-		char str[PATH_MAX + 64];
-		snprintf(str, sizeof(str), GetString(STR_NO_ROM_FILE_ERR), rom_path ? rom_path : ROM_FILE_NAME);
-		ErrorAlert(str);
+		char msg[PATH_MAX + 64];
+		snprintf(msg, sizeof(msg), GetString(STR_NO_ROM_FILE_ERR), rom_path ? rom_path : ROM_FILE_NAME);
+		ErrorAlert(msg);
 		quit_status = 1;
 		QuitEmulator();
 	}
@@ -699,7 +699,7 @@ static void *tick_func([[maybe_unused]] void *arg)
 	}
 #if DEBUG
 	uint64 end = GetTicks_usec();
-	D(bug("%lld ticks in %lld usec = %f ticks/sec\n", ticks, end - start, ticks * 1000000.0 / (end - start)));
+	D(bug("%ld ticks in %lu usec = %f ticks/sec\n", ticks, end - start, ticks * 1000000.0 / (end - start)));
 #endif
 	return NULL;
 }

@@ -461,18 +461,18 @@ bool InstallSlotROM(void)
 void ChecksumSlotROM(void)
 {
 	// Calculate CRC
-	uint8 *p = ROMBaseHost + ROMSize - slot_rom_size;
-	p[slot_rom_size - 12] = 0;
-	p[slot_rom_size - 11] = 0;
-	p[slot_rom_size - 10] = 0;
-	p[slot_rom_size - 9] = 0;
+	uint8 *rom = ROMBaseHost + ROMSize - slot_rom_size;
+	rom[slot_rom_size - 12] = 0;
+	rom[slot_rom_size - 11] = 0;
+	rom[slot_rom_size - 10] = 0;
+	rom[slot_rom_size - 9] = 0;
 	uint32 crc = 0;
 	for (int i=0; i<slot_rom_size; i++) {
 		crc = (crc << 1) | (crc >> 31);
-		crc += p[i];
+		crc += rom[i];
 	}
-	p[slot_rom_size - 12] = crc >> 24;
-	p[slot_rom_size - 11] = crc >> 16;
-	p[slot_rom_size - 10] = crc >> 8;
-	p[slot_rom_size - 9] = crc;
+	rom[slot_rom_size - 12] = crc >> 24;
+	rom[slot_rom_size - 11] = crc >> 16;
+	rom[slot_rom_size - 10] = crc >> 8;
+	rom[slot_rom_size - 9] = crc;
 }
