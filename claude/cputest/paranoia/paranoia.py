@@ -1,5 +1,6 @@
 import struct, sys
-# paranoia.py <pid> [status|go|show]   reads Paranoia's report from emulator memory (see main.c)
+# paranoia.py <pid> [status|go|abort|show]   reads Paranoia's report from emulator memory (see main.c);
+# abort asks the SANE build to stop (see sane/sanert.c)
 TAG = b'B68KPARA'
 pid = int(sys.argv[1]); mode = sys.argv[2] if len(sys.argv) > 2 else 'show'
 def find():
@@ -16,6 +17,7 @@ with open(f'/proc/{pid}/mem', 'r+b', 0) as mem:
     mem.seek(addr); hdr = mem.read(32)
     if mode == 'status': print(hdr[8:12].decode('latin-1')); sys.exit(0)
     if mode == 'go': mem.seek(addr + 8); mem.write(b'GO!!'); print('go'); sys.exit(0)
+    if mode == 'abort': mem.seek(addr + 8); mem.write(b'ABRT'); print('abort'); sys.exit(0)
     length, = struct.unpack('>i', hdr[12:16])
     mem.seek(addr + 32); text = mem.read(length).decode('mac_roman')
 print(text.replace('\r', '\n'))

@@ -1,6 +1,9 @@
 #!/bin/sh
 # run.sh <emulator> <label> <app.bin> <reader.py>
-#   env: ROM (IICI.ROM), MODEL (5), CPU (3), JIT (false), OUT (/tmp/cputest)
+#   env: ROM (IICI.ROM), MODEL (5), CPU (3), JIT (false), OUT (/tmp/cputest),
+#        WAIT (90: checks, 2 s apart, before giving up), ABORT (set: if the app is not done by then,
+#        ask it to stop with the reader's "abort" mode, so the Mac can still be shut down),
+#        JITBL (jitblacklist pref: opcode ranges kept out of the JIT, e.g. "d000-dfff;e000-efff")
 # Boots a copy of system7-fresh.img with the app in Startup Items on Xvfb :99,
 # reads the results from emulator memory, then shuts the Mac down from the menu.
 [ $# -eq 4 ] || { echo "usage: run.sh <emulator> <label> <app.bin> <reader.py>"; exit 2; }
@@ -25,13 +28,18 @@ nosound true
 ignoresegv true
 jit $JIT
 jitfpu $JIT
+${JITBL:+jitblacklist $JITBL}
 P
 chmod 644 /tmp/cputest.prefs
 Xvfb :99 -screen 0 1280x1024x24 >/dev/null 2>&1 &
 XPID=$!; sleep 2
 runuser -u macemutest -- env DISPLAY=:99 HOME=/home/macemutest/bii-home XDG_RUNTIME_DIR=/tmp/runtime-macemutest /home/macemutest/b68k/cputest-bin --config /tmp/cputest.prefs > "$OUT/emu-$LABEL.log" 2>&1 &
 sleep 3; EPID=$(pgrep -f '^/home/macemutest/b68k/cputest-bin' | head -1); echo "emu pid $EPID"
-st=""; for i in $(seq 1 90); do sleep 2; [ -d /proc/$EPID ] || break; st=$(python3 "$READ" $EPID status 2>/dev/null); [ "$st" = DON1 ] && break; done
+st=""; for i in $(seq 1 ${WAIT:-90}); do sleep 2; [ -d /proc/$EPID ] || break; st=$(python3 "$READ" $EPID status 2>/dev/null); [ "$st" = DON1 ] && break; done
+if [ "$st" != DON1 ] && [ -n "$ABORT" ] && [ -d /proc/$EPID ]; then
+  echo "not done after the wait, status: $st; asking the app to stop"; python3 "$READ" $EPID abort
+  for i in $(seq 1 30); do sleep 1; [ -d /proc/$EPID ] || break; st=$(python3 "$READ" $EPID status 2>/dev/null); [ "$st" = DON1 ] && break; done
+fi
 echo "phase1 status: $st"
 if [ "$st" = DON1 ]; then
   python3 "$READ" $EPID > "$OUT/res-$LABEL.txt"; python3 "$READ" $EPID go
