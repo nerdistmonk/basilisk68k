@@ -7,7 +7,7 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 ## Status
 
 - Version 2.2 is released: tag `v2.2` at `5f30c44e`, the Latest GitHub release (2026-12-04). It carries the CPU and FPU work since `v2.0` (`7fcf9488`, 2026-12-03). The source is now version 2.4 (`src/core/version.h`, `src/Unix/CMakeLists.txt`), not released yet.
-- The last code change is `779b6ed8` (the settings window's SIGCHLD error message crash fixed, see `completed.md`).
+- The last code change is `a1eee48d` (tap button fixes and Ports tab notes, after the TUN/TAP rework `a63929f8`; see `completed.md`).
 - Supported machines: the IIci ROM as `modelid 5` (68030 with FPU) and the Quadra 650 ROM as `modelid 14` (68040). The settings window calls them "Mac IICI (System 7.0+)" and "Quadra 650 (System 7.5+)". `modelid 14` is the Quadra 900's ID, so Mac OS identifies it as a Quadra 900 (Gestalt machine type 20).
 - The Quadra 900 ROM is dropped by the user's choice (see `completed.md`, Closed by decision). Do not spend time on it.
 
@@ -22,11 +22,17 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 
 ## Open decisions
 
-None.
+- **Stable Ethernet address (from the review, see below).** The Mac's address is `fe:fd` plus the emulator's PID (`ether_unix.cpp`, near line 428), so the guest gets a new DHCP lease, and a new AppleTalk node, on every launch. A stable address (for example a pref, or one derived from the prefs file) would fix this. It is a behaviour change, so ask the user first.
 
 ## Open items
 
-None. The code survey (2026-12-04) is finished, and every removal it found is done (see `completed.md`, from "Old semaphore fallback removed" to "Unread `config.h` lines removed").
+From the first outside review of v2.4 (Defender TD5, "basilisk68k vs. Basilisk II on Linux", 2026-12-07; it tested `78fc64e6`, before the TUN/TAP rework). Setup: System 7.6.1, `modelid 5` (68030 + FPU), 64 MB, the reviewer's MPW SC builds of netlib `paranoia.c` run through ToolServer, compared with kanjitalk755's Basilisk II `cd4d150`. Our own paranoia test (Retro68, FPU instructions directly) never calls SANE, which is why it missed the first item.
+
+1. **SANE with the JIT on fails paranoia.** With the SANE build (software floating point through the Toolbox `_FP68K`/`_Elems68K` packages, pure integer 68k code) and the JIT on, paranoia reports inconsistent precision, `1/1.000..1 >= 1`, a non-monotonic sqrt and a NaN, then hangs. Basilisk II gives byte-identical output, so the fault is likely in JIT code we inherited. With the JIT off, basilisk68k completes (53 bits, "Satisfactory though flawed", 1 flaw), while Basilisk II's interpreter gets `pow` wrong and hangs. Steps: build a SANE paranoia we can run (Retro68 with SANE calls, or MPW if available), reproduce, then narrow down which compiled opcodes are wrong (compare JIT and interpreter, opcode group by opcode group).
+2. **The 68881 build reports defects on both emulators.** The reviewer's `-mc68881 -elems881` build reports 64-bit precision, guard-digit "SERIOUS DEFECT"s, `X*Y != Y*X`, and hangs at the `X^((X+1)/(X-1))` pow test, on both emulators (JIT off); only the sign of `0^0` differs. This conflicts with our Retro68 paranoia (1 flaw, no hang). Differences to check: `-elems881` uses the FPU's transcendental instructions (`FETOX`, `FLOGN`, ...) where our build uses Newlib software functions, and the reviewer's shim declares MPW's extended-returning math functions as `double`. Find out whether the defects come from the emulator or from the build, comparing with fs-uae (the source of truth) rather than real hardware. Also find out which sign of `0^0` is right.
+3. **Bridged taps on hosts running Docker.** Docker sets the iptables FORWARD policy to DROP and loads `br_netfilter`, so bridged frames are filtered and the Mac gets nothing. The reviewer needed an accept rule in the `DOCKER-USER` chain. `docs/bridging.md` does not mention this; verify it, then add the rule (user's approval for the doc change).
+
+Earlier (2026-12-04): the code survey is finished, and every removal it found is done (see `completed.md`, from "Old semaphore fallback removed" to "Unread `config.h` lines removed").
 
 Kept after checking (2026-12-04): the `loff_t` and `caddr_t` checks. Both types are used widely (disk, CD, `vm_alloc.cpp`), and `sysdeps.h` supplies them when the C library hides them (glibc outside its default feature mode, musl outside `_GNU_SOURCE`). The ADDRESSING `fastest` fallback order in `src/Unix/CMakeLists.txt` is live: it picks banks when SIGSEGV recovery fails. The remaining CMake checks are live: `linux/if.h` and `linux/if_tun.h` (TUN/TAP), `openpty` (libc or libutil), `libm`, and the mmap and SIGSEGV probes.
 
@@ -34,7 +40,8 @@ Debug aids that are off but deliberate (FLIGHT_RECORDER, COUNT_INSTRS, PROFILE_C
 
 ## Observed, not investigated
 
-None.
+- **JIT speed.** In the review's 20 MPW SC compiles, the interpreter is equal (12.6 s against 11.7–13.5 s), but with the JIT on Basilisk II is about 12% faster (2.7–3.0 s against 3.3 s). Not measured here.
+- **A bridge on a spare card.** The reviewer bridged the tap onto a second, unused card, with no address on the host side, so the host's own connection is untouched. `docs/bridging.md` only covers moving the host's single wired card into the bridge. Could be offered as an alternative, if the user wants it.
 
 ## Inherited TODO items
 
