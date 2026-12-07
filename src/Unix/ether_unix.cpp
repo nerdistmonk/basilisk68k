@@ -87,8 +87,10 @@ static sem_t int_ack;						// Interrupt acknowledge semaphore
 static int udp_fd = -1;						// fd of UDP tunnel socket
 static int net_if_type = -1;				// Ethernet device type
 static char *net_if_name = NULL;			// TUN/TAP device name
+#if ENABLE_TUNTAP
 static const char *net_if_script = NULL;	// Network config script
 static bool net_if_script_run = false;		// Flag: network config script was started with "up"
+#endif
 static pthread_t slirp_thread;				// Slirp reception thread
 static bool slirp_thread_active = false;	// Flag: Slirp reception threadinstalled
 static int slirp_output_fd = -1;			// fd of slirp output pipe
@@ -173,6 +175,7 @@ static void stop_thread(void)
 }
 
 
+#if ENABLE_TUNTAP
 /*
  *  Execute network script up|down
  *  On failure, a short reason is left in "why"
@@ -197,8 +200,10 @@ static bool execute_network_script(const char *action, char *why, size_t why_siz
 	posix_spawnattr_setsigdefault(&attr, &sigdef);
 	posix_spawnattr_setsigmask(&attr, &sigmask);
 	posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK);
-#if defined(__GLIBC__) && __GLIBC_PREREQ(2, 34)
+#if defined(__GLIBC__)
+#if __GLIBC_PREREQ(2, 34)
 	posix_spawn_file_actions_addclosefrom_np(&actions, 3);
+#endif
 #endif
 
 	char *args[4] = { (char *)net_if_script, net_if_name, (char *)action, NULL };
@@ -227,7 +232,6 @@ static bool execute_network_script(const char *action, char *why, size_t why_siz
 	return false;
 }
 
-#if ENABLE_TUNTAP
 // A name of the form tapN selects an existing tap device
 static bool is_tap_name(const char *name)
 {
@@ -452,6 +456,7 @@ open_error:
 	stop_thread();
 	slirp_close_pipes();
 
+#if ENABLE_TUNTAP
 	// Undo whatever a failed "up" may have configured
 	if (net_if_script_run) {
 		char why[256];
@@ -459,6 +464,7 @@ open_error:
 			printf("WARNING: %s\n", why);
 		net_if_script_run = false;
 	}
+#endif
 	free(net_if_name);
 	net_if_name = NULL;
 
@@ -479,6 +485,7 @@ void ether_exit(void)
 	// Stop reception threads
 	stop_thread();
 
+#if ENABLE_TUNTAP
 	// Shut down TUN/TAP interface
 	if (net_if_script_run) {
 		char why[256];
@@ -486,6 +493,7 @@ void ether_exit(void)
 			printf("WARNING: %s\n", why);
 		net_if_script_run = false;
 	}
+#endif
 
 	// Free TUN/TAP device name
 	free(net_if_name);
