@@ -734,6 +734,7 @@ static void draw_input_pane(void)
 #if ENABLE_TUNTAP
 extern char **environ;
 static std::vector<preset_t> ethernet_names(void);
+static bool ethernet_usable(void);
 
 namespace {
 
@@ -787,6 +788,19 @@ static bool tap_is_mine(const std::string &name)
 	return ok && owner == (long)getuid();
 }
 
+// pkexec runs commands with PATH=/usr/sbin:/usr/bin:/sbin:/bin
+static bool ip_installed(void)
+{
+	static const char *const paths[] = { "/usr/sbin/ip", "/usr/bin/ip", "/sbin/ip", "/bin/ip" };
+	for (const char *p : paths) {
+		if (access(p, X_OK) == 0)
+			return true;
+	}
+	return false;
+}
+
+static const char IP_MISSING_MSG[] = "The ip command (package iproute2) was not found. Install iproute2 and try again.";
+
 static std::string next_free_tap(void)
 {
 	for (int i = 0; i < 64; i++) {
@@ -800,9 +814,12 @@ static std::string next_free_tap(void)
 
 static void tap_job_start(bool create, const std::string &name)
 {
+	// Exit 3, not the shell's 127, if ip is missing: pkexec uses 127 for refused authorization
 	const char *script = create
-		? "ip tuntap add dev \"$1\" mode tap user \"$2\" && ip link set dev \"$1\" up"
-		: "ip tuntap del dev \"$1\" mode tap";
+		? "command -v ip >/dev/null || { echo 'The ip command (package iproute2) was not found.' >&2; exit 3; }; "
+		  "ip tuntap add dev \"$1\" mode tap user \"$2\" && ip link set dev \"$1\" up"
+		: "command -v ip >/dev/null || { echo 'The ip command (package iproute2) was not found.' >&2; exit 3; }; "
+		  "ip tuntap del dev \"$1\" mode tap";
 	std::string uid = std::to_string(getuid());
 	std::vector<const char *> args = { "pkexec", "/bin/sh", "-c", script, "sh", name.c_str() };
 	if (create)
@@ -894,6 +911,10 @@ static void tap_job_poll(void)
 
 static void ask_create_tap(void)
 {
+	if (!ip_installed()) {
+		imgui_message_box("Create tap", IP_MISSING_MSG, "OK");
+		return;
+	}
 	std::string name = next_free_tap();
 	if (name.empty()) {
 		imgui_message_box("Create tap", "Tap names tap0 to tap63 are all in use.", "OK");
@@ -920,6 +941,10 @@ static void ask_create_tap(void)
 
 static void ask_delete_tap(const std::string &name)
 {
+	if (!ip_installed()) {
+		imgui_message_box("Delete tap", IP_MISSING_MSG, "OK");
+		return;
+	}
 	imgui_modal_open("Delete tap", [name]() {
 		ImGui::PushTextWrapPos(ImGui::GetFontSize() * 34.0f);
 		ImGui::TextWrapped("Delete the tap device %s? This needs administrator rights, so you will be asked to authorize it. "
@@ -940,14 +965,14 @@ static void ask_delete_tap(const std::string &name)
 static void draw_tap_buttons(void)
 {
 	bool busy = tap_job_busy();
-	ImGui::BeginDisabled(busy);
+	ImGui::BeginDisabled(busy || !ethernet_usable());
 	if (ImGui::Button(busy ? "Waiting..." : "Create tap", ImVec2(90, 0)))
 		ask_create_tap();
+	ImGui::EndDisabled();
 	ImGui::SameLine();
-	ImGui::BeginDisabled(!tap_is_mine(ed.ether));
+	ImGui::BeginDisabled(busy || !tap_is_mine(ed.ether));
 	if (ImGui::Button("Delete tap", ImVec2(90, 0)))
 		ask_delete_tap(ed.ether);
-	ImGui::EndDisabled();
 	ImGui::EndDisabled();
 }
 #else
@@ -1018,6 +1043,12 @@ static void draw_ports_pane(void)
 			}
 		}
 	}
+
+#if ENABLE_TUNTAP
+	ImGui::Spacing();
+	ImGui::TextDisabled("Note: NAT is disabled by default on legacy tun mode");
+	ImGui::TextDisabled("Note: You must make a bridge for the TAP to access the internet");
+#endif
 }
 
 /*
