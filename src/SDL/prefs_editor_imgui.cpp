@@ -7,14 +7,19 @@
  */
 
 #include "sysdeps.h"
+#include <ctype.h>
 #include <dirent.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <spawn.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <unistd.h>
+#include <algorithm>
 #include <memory>
 #include <string>
 #include <vector>
@@ -717,6 +722,241 @@ static void draw_input_pane(void)
  *  Ports
  */
 
+/*
+ *  Create and delete tap devices
+ *
+ *  Making a tap needs root, so the commands run through pkexec, which asks
+ *  the session's polkit agent for authorization. The child runs in the
+ *  background and is polled each frame so the window stays responsive while
+ *  the password prompt is open.
+ */
+
+#if ENABLE_TUNTAP
+extern char **environ;
+static std::vector<preset_t> ethernet_names(void);
+
+namespace {
+
+struct tap_job_t {
+	pid_t pid = -1;
+	int fd = -1;
+	bool create = false;
+	std::string name, output;
+};
+
+tap_job_t tap_job;
+
+} // namespace
+
+static bool tap_job_busy(void)
+{
+	return tap_job.pid >= 0;
+}
+
+static bool tap_name_ok(const std::string &name)
+{
+	if (name.compare(0, 3, "tap") != 0 || name.size() >= 16)	// IFNAMSIZ is 16
+		return false;
+	for (size_t i = 0; i < name.size(); i++) {
+		if (!isalnum((unsigned char)name[i]))
+			return false;
+	}
+	return true;
+}
+
+// True for a tap device owned by the current user, the only kind we may delete
+static bool tap_is_mine(const std::string &name)
+{
+	if (!tap_name_ok(name))
+		return false;
+	std::string base = "/sys/class/net/" + name;
+	unsigned flags = 0;
+	long owner = -1;
+	FILE *f = fopen((base + "/tun_flags").c_str(), "r");
+	if (!f)
+		return false;
+	bool ok = fscanf(f, "%x", &flags) == 1;
+	fclose(f);
+	if (!ok || !(flags & 0x0002))	// IFF_TAP
+		return false;
+	f = fopen((base + "/owner").c_str(), "r");
+	if (!f)
+		return false;
+	ok = fscanf(f, "%ld", &owner) == 1;
+	fclose(f);
+	return ok && owner == (long)getuid();
+}
+
+static std::string next_free_tap(void)
+{
+	for (int i = 0; i < 64; i++) {
+		std::string name = "tap" + std::to_string(i);
+		struct stat st;
+		if (stat(("/sys/class/net/" + name).c_str(), &st) != 0)
+			return name;
+	}
+	return std::string();
+}
+
+static void tap_job_start(bool create, const std::string &name)
+{
+	const char *script = create
+		? "ip tuntap add dev \"$1\" mode tap user \"$2\" && ip link set dev \"$1\" up"
+		: "ip tuntap del dev \"$1\" mode tap";
+	std::string uid = std::to_string(getuid());
+	std::vector<const char *> args = { "pkexec", "/bin/sh", "-c", script, "sh", name.c_str() };
+	if (create)
+		args.push_back(uid.c_str());
+	args.push_back(NULL);
+
+	int p[2];
+	if (pipe2(p, O_CLOEXEC) < 0) {
+		imgui_message_box("Tap device", strerror(errno), "OK");
+		return;
+	}
+	// No terminal for pkexec: it must use the session's graphical or TUI agent
+	posix_spawn_file_actions_t fa;
+	posix_spawn_file_actions_init(&fa);
+	posix_spawn_file_actions_addopen(&fa, 0, "/dev/null", O_RDONLY, 0);
+	posix_spawn_file_actions_addopen(&fa, 1, "/dev/null", O_WRONLY, 0);
+	posix_spawn_file_actions_adddup2(&fa, p[1], 2);
+	pid_t pid;
+	int rc = posix_spawnp(&pid, "pkexec", &fa, NULL, (char *const *)args.data(), environ);
+	posix_spawn_file_actions_destroy(&fa);
+	close(p[1]);
+	if (rc != 0) {
+		close(p[0]);
+		std::string msg = "Cannot run pkexec (" + std::string(strerror(rc)) + "). Install polkit, or run this as root yourself:\n\n";
+		msg += create ? "ip tuntap add dev " + name + " mode tap user " + uid + "\nip link set dev " + name + " up"
+		              : "ip tuntap del dev " + name + " mode tap";
+		imgui_message_box(create ? "Create tap" : "Delete tap", msg.c_str(), "OK");
+		return;
+	}
+	fcntl(p[0], F_SETFL, O_NONBLOCK);
+	tap_job.pid = pid;
+	tap_job.fd = p[0];
+	tap_job.create = create;
+	tap_job.name = name;
+	tap_job.output.clear();
+}
+
+static void tap_job_drain(void)
+{
+	char buf[256];
+	ssize_t n;
+	while ((n = read(tap_job.fd, buf, sizeof buf)) > 0) {
+		if (tap_job.output.size() < 1024)
+			tap_job.output.append(buf, (size_t)n);
+	}
+}
+
+// Called every frame; finishes the job once pkexec has exited
+static void tap_job_poll(void)
+{
+	if (!tap_job_busy())
+		return;
+	tap_job_drain();
+	int status = 0;
+	pid_t r = waitpid(tap_job.pid, &status, WNOHANG);
+	if (r == 0)
+		return;
+	tap_job_drain();
+	close(tap_job.fd);
+	bool ok = r > 0 && WIFEXITED(status) && WEXITSTATUS(status) == 0;
+	int code = (r > 0 && WIFEXITED(status)) ? WEXITSTATUS(status) : -1;
+	tap_job_t job = tap_job;
+	tap_job.pid = -1;
+	tap_job.fd = -1;
+
+	ed.ether_presets = ethernet_names();
+	const char *title = job.create ? "Create tap" : "Delete tap";
+	if (ok) {
+		if (job.create) {
+			ed.ether = job.name;
+			PrefsReplaceString("ether", ed.ether.c_str());
+		} else if (ed.ether == job.name) {
+			ed.ether.clear();
+			set_string_pref("ether", ed.ether);
+		}
+		return;
+	}
+	std::string msg = std::string(job.create ? "Could not create " : "Could not delete ") + job.name + ".";
+	if (code == 126 || code == 127)
+		msg += " Authorization was cancelled or refused.";
+	while (!job.output.empty() && (job.output.back() == '\n' || job.output.back() == ' '))
+		job.output.pop_back();
+	if (!job.output.empty())
+		msg += "\n\n" + job.output;
+	else if (code > 0 && code != 126 && code != 127)
+		msg += " (exit status " + std::to_string(code) + ")";
+	imgui_message_box(title, msg.c_str(), "OK");
+}
+
+static void ask_create_tap(void)
+{
+	std::string name = next_free_tap();
+	if (name.empty()) {
+		imgui_message_box("Create tap", "Tap names tap0 to tap63 are all in use.", "OK");
+		return;
+	}
+	std::string uid = std::to_string(getuid());
+	imgui_modal_open("Create tap", [name, uid]() {
+		ImGui::PushTextWrapPos(ImGui::GetFontSize() * 34.0f);
+		ImGui::TextWrapped("Create the tap device %s for your user and bring it up? "
+		                   "This needs administrator rights, so you will be asked to authorize it. It runs, as root:", name.c_str());
+		ImGui::PopTextWrapPos();
+		ImGui::Spacing();
+		ImGui::Text("  ip tuntap add dev %s mode tap user %s", name.c_str(), uid.c_str());
+		ImGui::Text("  ip link set dev %s up", name.c_str());
+		ImGui::Spacing();
+		bool ok = ImGui::Button("Create", ImVec2(100, 0));
+		ImGui::SameLine();
+		bool cancel = ImGui::Button("Cancel", ImVec2(100, 0));
+		if (ok)
+			tap_job_start(true, name);
+		return ok || cancel;
+	});
+}
+
+static void ask_delete_tap(const std::string &name)
+{
+	imgui_modal_open("Delete tap", [name]() {
+		ImGui::PushTextWrapPos(ImGui::GetFontSize() * 34.0f);
+		ImGui::TextWrapped("Delete the tap device %s? This needs administrator rights, so you will be asked to authorize it. "
+		                   "Any emulator using it loses its network, and the Ethernet setting is cleared. It runs, as root:", name.c_str());
+		ImGui::PopTextWrapPos();
+		ImGui::Spacing();
+		ImGui::Text("  ip tuntap del dev %s mode tap", name.c_str());
+		ImGui::Spacing();
+		bool ok = ImGui::Button("Delete", ImVec2(100, 0));
+		ImGui::SameLine();
+		bool cancel = ImGui::Button("Cancel", ImVec2(100, 0));
+		if (ok && tap_is_mine(name))
+			tap_job_start(false, name);
+		return ok || cancel;
+	});
+}
+
+static void draw_tap_buttons(void)
+{
+	bool busy = tap_job_busy();
+	ImGui::BeginDisabled(busy);
+	if (ImGui::Button(busy ? "Waiting..." : "Create tap", ImVec2(90, 0)))
+		ask_create_tap();
+	ImGui::SameLine();
+	ImGui::BeginDisabled(!tap_is_mine(ed.ether));
+	if (ImGui::Button("Delete tap", ImVec2(90, 0)))
+		ask_delete_tap(ed.ether);
+	ImGui::EndDisabled();
+	ImGui::EndDisabled();
+}
+#else
+static bool tap_job_busy(void)
+{
+	return false;
+}
+#endif
+
 static bool ethernet_usable(void)
 {
 	return !PrefsFindBool("udptunnel") || PrefsFindBool("udpappletalkonly");
@@ -733,6 +973,10 @@ static void draw_ports_pane(void)
 	label("Ethernet interface:");
 	if (edit_combo("##ether", ed.ether, ed.ether_presets, 260, ethernet_usable()))
 		PrefsReplaceString("ether", ed.ether.c_str());
+#if ENABLE_TUNTAP
+	ImGui::SameLine();
+	draw_tap_buttons();
+#endif
 
 	ImGui::Spacing();
 	bool tunnel = PrefsFindBool("udptunnel");
@@ -974,6 +1218,9 @@ static void open_shortcuts(void)
 
 static void start_emulator(void)
 {
+	// A tap job still running would be reaped by the SIGCHLD handler below
+	if (tap_job_busy())
+		return;
 	const char *rom_path = PrefsFindString("rom");
 	bool rom_found;
 	if (rom_path) {
@@ -1111,6 +1358,9 @@ static bool prefs_frame(void *)
 {
 	for (const std::string &path : imgui_app_take_drops())
 		add_volume(path, has_ext(path, ".iso"));
+#if ENABLE_TUNTAP
+	tap_job_poll();
+#endif
 	draw_window();
 	imgui_modals_draw();
 	return !ed.done;
@@ -1153,6 +1403,33 @@ static std::vector<preset_t> ethernet_names(void)
 	slirp.value = "slirp";
 	slirp.label = slirp.value;
 	names.push_back(slirp);
+#endif
+#if ENABLE_TUNTAP
+	// Existing tap devices ("ip tuntap add dev tap0 mode tap user ..."); the
+	// kernel only publishes tun_flags for tun/tap devices. 0x0002 is IFF_TAP.
+	std::vector<std::string> taps;
+	if (DIR *d = opendir("/sys/class/net")) {
+		while (struct dirent *e = readdir(d)) {
+			if (strncmp(e->d_name, "tap", 3) != 0)
+				continue;
+			std::string path = std::string("/sys/class/net/") + e->d_name + "/tun_flags";
+			FILE *f = fopen(path.c_str(), "r");
+			if (!f)
+				continue;
+			unsigned flags = 0;
+			if (fscanf(f, "%x", &flags) == 1 && (flags & 0x0002))
+				taps.push_back(e->d_name);
+			fclose(f);
+		}
+		closedir(d);
+	}
+	std::sort(taps.begin(), taps.end());
+	for (size_t i = 0; i < taps.size(); i++) {
+		preset_t tap;
+		tap.value = taps[i];
+		tap.label = tap.value;
+		names.push_back(tap);
+	}
 #endif
 	if (names.empty()) {
 		preset_t none;

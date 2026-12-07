@@ -26,7 +26,9 @@
 #include <sys/socket.h>
 
 #include <sys/wait.h>
+#include <sys/stat.h>
 #include <netinet/in.h>
+#include <spawn.h>
 #include <pthread.h>
 #include <semaphore.h>
 #include <errno.h>
@@ -65,7 +67,8 @@ using std::map;
 
 // Ethernet device types
 enum {
-	NET_IF_TUNTAP,
+	NET_IF_TUNTAP,		// "tun": create a tap device and configure it with a script
+	NET_IF_TAP,			// "tapN": attach to an existing tap device
 	NET_IF_SLIRP
 };
 
@@ -85,6 +88,7 @@ static int udp_fd = -1;						// fd of UDP tunnel socket
 static int net_if_type = -1;				// Ethernet device type
 static char *net_if_name = NULL;			// TUN/TAP device name
 static const char *net_if_script = NULL;	// Network config script
+static bool net_if_script_run = false;		// Flag: network config script was started with "up"
 static pthread_t slirp_thread;				// Slirp reception thread
 static bool slirp_thread_active = false;	// Flag: Slirp reception threadinstalled
 static int slirp_output_fd = -1;			// fd of slirp output pipe
@@ -171,31 +175,92 @@ static void stop_thread(void)
 
 /*
  *  Execute network script up|down
+ *  On failure, a short reason is left in "why"
  */
 
-static bool execute_network_script(const char *action)
+static bool execute_network_script(const char *action, char *why, size_t why_size)
 {
-	if (net_if_script == NULL || net_if_name == NULL)
+	if (net_if_script == NULL || net_if_name == NULL) {
+		snprintf(why, why_size, "no script");
 		return false;
-
-	int pid = fork();
-	if (pid >= 0) {
-		if (pid == 0) {
-			char *args[4];
-			args[0] = (char *)net_if_script;
-			args[1] = net_if_name;
-			args[2] = (char *)action;
-			args[3] = NULL;
-			execv(net_if_script, args);
-			exit(1);
-		}
-		int status;
-		while (waitpid(pid, &status, 0) != pid);
-		return WIFEXITED(status) && WEXITSTATUS(status) == 0;
 	}
 
+	// The script gets default signal handling and none of our open files
+	posix_spawnattr_t attr;
+	posix_spawn_file_actions_t actions;
+	posix_spawnattr_init(&attr);
+	posix_spawn_file_actions_init(&actions);
+	sigset_t sigdef, sigmask;
+	sigemptyset(&sigdef);
+	sigaddset(&sigdef, SIGPIPE);
+	sigemptyset(&sigmask);
+	posix_spawnattr_setsigdefault(&attr, &sigdef);
+	posix_spawnattr_setsigmask(&attr, &sigmask);
+	posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK);
+#if defined(__GLIBC__) && __GLIBC_PREREQ(2, 34)
+	posix_spawn_file_actions_addclosefrom_np(&actions, 3);
+#endif
+
+	char *args[4] = { (char *)net_if_script, net_if_name, (char *)action, NULL };
+	pid_t pid;
+	int err = posix_spawn(&pid, net_if_script, &actions, &attr, args, environ);
+	posix_spawn_file_actions_destroy(&actions);
+	posix_spawnattr_destroy(&attr);
+	if (err != 0) {
+		snprintf(why, why_size, "cannot run %s: %s", net_if_script, strerror(err));
+		return false;
+	}
+
+	int status;
+	while (waitpid(pid, &status, 0) < 0) {
+		if (errno != EINTR) {
+			snprintf(why, why_size, "cannot wait for %s: %s", net_if_script, strerror(errno));
+			return false;
+		}
+	}
+	if (WIFEXITED(status) && WEXITSTATUS(status) == 0)
+		return true;
+	if (WIFEXITED(status))
+		snprintf(why, why_size, "%s %s exited with status %d", net_if_script, action, WEXITSTATUS(status));
+	else
+		snprintf(why, why_size, "%s %s was killed by signal %d", net_if_script, action, WIFSIGNALED(status) ? WTERMSIG(status) : 0);
 	return false;
 }
+
+#if ENABLE_TUNTAP
+// A name of the form tapN selects an existing tap device
+static bool is_tap_name(const char *name)
+{
+	return strncmp(name, "tap", 3) == 0 && strlen(name) < IFNAMSIZ && strpbrk(name, "%/ \t") == NULL;
+}
+
+// Does the tap device exist? Assume so when sysfs can't tell.
+static bool tap_exists(const char *name)
+{
+	char path[64 + IFNAMSIZ];
+	struct stat st;
+	snprintf(path, sizeof(path), "/sys/class/net/%s", name);
+	if (stat(path, &st) == 0)
+		return true;
+	return errno != ENOENT || stat("/sys/class/net", &st) != 0;
+}
+
+// Is the tap device up? Assume so when it can't be read.
+static bool tap_is_up(const char *name)
+{
+	bool up = true;
+	int s = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+	if (s >= 0) {
+		struct ifreq ifr;
+		memset(&ifr, 0, sizeof(ifr));
+		snprintf(ifr.ifr_name, sizeof(ifr.ifr_name), "%s", name);
+		if (ioctl(s, SIOCGIFFLAGS, &ifr) == 0)
+			up = (ifr.ifr_flags & IFF_UP) != 0;
+		close(s);
+	}
+	return up;
+}
+#endif
 
 
 /*
@@ -205,7 +270,7 @@ static bool execute_network_script(const char *action)
 bool ether_init(void)
 {
 	int val;
-	char str[256];
+	char str[512];
 
 	// Do nothing if no Ethernet device specified
 	const char *name = PrefsFindString("ether");
@@ -218,6 +283,13 @@ bool ether_init(void)
 	if (strcmp(name, "tun") == 0) {
 		net_if_type = NET_IF_TUNTAP;
 		printf("selected Ethernet device type tun\n");
+	}
+	else if (is_tap_name(name)) {
+		net_if_type = NET_IF_TAP;
+		net_if_name = strdup(name);
+		if (net_if_name == NULL)
+			return false;
+		printf("selected Ethernet device type tap (%s)\n", name);
 	}
 	else
 #endif
@@ -282,7 +354,7 @@ bool ether_init(void)
 	// Open TUN/TAP device
 	if (net_if_type != NET_IF_SLIRP) {
 		const char *dev_name = "/dev/net/tun";
-		fd = open(dev_name, O_RDWR);
+		fd = open(dev_name, O_RDWR | O_CLOEXEC);
 		if (fd < 0) {
 			sprintf(str, GetString(STR_NO_ETHER_DEVICE_WARN), dev_name, strerror(errno));
 			WarningAlert(str);
@@ -292,33 +364,48 @@ bool ether_init(void)
 
 #if ENABLE_TUNTAP
 	// Open TUN/TAP interface
-	if (net_if_type == NET_IF_TUNTAP) {
+	if (net_if_type == NET_IF_TUNTAP || net_if_type == NET_IF_TAP) {
 		struct ifreq ifr;
 		memset(&ifr, 0, sizeof(ifr));
 		ifr.ifr_flags = IFF_TAP | IFF_NO_PI;
-		strcpy(ifr.ifr_name, "tun%d");
-		if (ioctl(fd, TUNSETIFF, (void *) &ifr) != 0) {
-			sprintf(str, GetString(STR_ETHER_ATTACH_WARN), strerror(errno));
-			WarningAlert(str);
-			goto open_error;
-		}
 
-		// Get network config script file path
-		net_if_script = PrefsFindString("etherconfig");
-		if (net_if_script == NULL)
-			net_if_script = ETHERCONFIG_FILE_NAME;
+		if (net_if_type == NET_IF_TAP) {
+			// Attach to the existing device, never create one
+			if (!tap_exists(net_if_name)) {
+				snprintf(str, sizeof(str), GetString(STR_TAP_ATTACH_WARN), net_if_name, strerror(ENODEV), net_if_name);
+				WarningAlert(str);
+				goto open_error;
+			}
+			snprintf(ifr.ifr_name, sizeof(ifr.ifr_name), "%s", net_if_name);
+			if (ioctl(fd, TUNSETIFF, (void *) &ifr) != 0) {
+				snprintf(str, sizeof(str), GetString(STR_TAP_ATTACH_WARN), net_if_name, strerror(errno), net_if_name);
+				WarningAlert(str);
+				goto open_error;
+			}
+			if (!tap_is_up(net_if_name))
+				printf("WARNING: %s is down, the Mac will have no network until you run: ip link set %s up\n", net_if_name, net_if_name);
+		} else {
+			snprintf(ifr.ifr_name, sizeof(ifr.ifr_name), "tun%%d");
+			if (ioctl(fd, TUNSETIFF, (void *) &ifr) != 0) {
+				sprintf(str, GetString(STR_ETHER_ATTACH_WARN), strerror(errno));
+				WarningAlert(str);
+				goto open_error;
+			}
 
-		// Start network script up
-		if (net_if_script == NULL) {
-			sprintf(str, GetString(STR_TUN_TAP_CONFIG_WARN), "script not found");
-			WarningAlert(str);
-			goto open_error;
-		}
-		net_if_name = strdup(ifr.ifr_name);
-		if (!execute_network_script("up")) {
-			sprintf(str, GetString(STR_TUN_TAP_CONFIG_WARN), "script execute error");
-			WarningAlert(str);
-			goto open_error;
+			// Get network config script file path
+			net_if_script = PrefsFindString("etherconfig");
+			if (net_if_script == NULL)
+				net_if_script = ETHERCONFIG_FILE_NAME;
+
+			// Start network script up
+			net_if_name = strdup(ifr.ifr_name);
+			net_if_script_run = true;
+			char why[256];
+			if (!execute_network_script("up", why, sizeof(why))) {
+				snprintf(str, sizeof(str), GetString(STR_TUN_TAP_CONFIG_WARN), why);
+				WarningAlert(str);
+				goto open_error;
+			}
 		}
 		D(bug("Connected to host network interface: %s\n", net_if_name));
 	}
@@ -333,7 +420,7 @@ bool ether_init(void)
 	}
 
 	// Get Ethernet address
-	if (net_if_type == NET_IF_TUNTAP) {
+	if (net_if_type == NET_IF_TUNTAP || net_if_type == NET_IF_TAP) {
 		pid_t p = getpid();	// Lower 32 bits of the Ethernet address are our PID
 		ether_addr[0] = 0xfe;
 		ether_addr[1] = 0xfd;
@@ -365,7 +452,17 @@ open_error:
 	stop_thread();
 	slirp_close_pipes();
 
-	if (fd > 0) {
+	// Undo whatever a failed "up" may have configured
+	if (net_if_script_run) {
+		char why[256];
+		if (!execute_network_script("down", why, sizeof(why)))
+			printf("WARNING: %s\n", why);
+		net_if_script_run = false;
+	}
+	free(net_if_name);
+	net_if_name = NULL;
+
+	if (fd >= 0) {
 		close(fd);
 		fd = -1;
 	}
@@ -383,15 +480,19 @@ void ether_exit(void)
 	stop_thread();
 
 	// Shut down TUN/TAP interface
-	if (net_if_type == NET_IF_TUNTAP)
-		execute_network_script("down");
+	if (net_if_script_run) {
+		char why[256];
+		if (!execute_network_script("down", why, sizeof(why)))
+			printf("WARNING: %s\n", why);
+		net_if_script_run = false;
+	}
 
 	// Free TUN/TAP device name
-	if (net_if_name)
-		free(net_if_name);
+	free(net_if_name);
+	net_if_name = NULL;
 
 	// Close Ethernet device
-	if (fd > 0)
+	if (fd >= 0)
 		close(fd);
 	fd = -1;
 

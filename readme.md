@@ -35,6 +35,15 @@
   - `ADDRESSING` (fastest): `fastest`, `direct` or `banks`. The JIT needs direct addressing, so `banks` turns it off.
 - Install with `cmake --install build`. The default prefix is `/usr/local`.
 
+## Ethernet
+The `ether` setting (Ports tab, "Ethernet interface") chooses how the Mac reaches the network:
+- `slirp`: built-in user-mode networking. Gives the Mac internet access with no setup and no privileges.
+- `tapN` (for example `tap0`): attaches to a tap device that already exists, so the Mac appears as a machine on that host interface (bridge it, route it, or use it for AppleTalk). No root and no script are needed to run the emulator; the tap only has to be created once, for your user.
+  - In the settings window, **Create tap** (next to the Ethernet interface) makes the next free `tapN`, owned by you, brings it up and selects it. **Delete tap** removes the selected tap, if it is one of yours. Both ask you to confirm, show the exact commands, and then run them through `pkexec`, so the system's polkit agent (a desktop one, or a terminal one such as polkit-tui-agent registered for your session) asks for the administrator password. If there is no `pkexec` or no agent, you get a message with the commands to run yourself.
+  - By hand: `sudo ip tuntap add dev tap0 mode tap user $USER` and `sudo ip link set tap0 up`; remove it with `sudo ip tuntap del dev tap0 mode tap`.
+  - Attaching to a tap that does not exist, belongs to someone else, or is already in use shows a warning and leaves Ethernet off. The Mac gets no network until the tap is up; the emulator prints a warning if it is down.
+- `tun` (legacy): creates a `tunN` device itself and runs `tunconfig` (`etherconfig` sets another script path) to give it the address `172.20.(40+N).1/24`. This needs root, or passwordless sudo for `ip`. Masquerading (NAT) is off by default; set `TUNCONFIG_NAT=yes` in the environment to add it (nftables, or iptables if nft is missing; IP forwarding must also be enabled). Prefer `tapN` or `slirp`.
+
 ## Gamepads
 - In the Input tab, **Remap Controller** assigns each button, D-pad direction, stick direction and trigger to a Mac key. Bindings are saved per controller, and a change takes effect the next time the emulator starts.
 - A controller with no saved bindings uses the default layout: the D-pad sends the arrow keys, and A, B, X and Y send Space, Return, Z and X.

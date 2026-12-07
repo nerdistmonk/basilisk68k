@@ -1,102 +1,149 @@
 #!/bin/bash
 ###########################################################################
 # Configuration of the tunN devices for usage with Basilisk68k.
-# (derived MOL tunconfig script)
+# (originally derived from the MOL tunconfig script)
 #
 # This script should be named /usr/share/basilisk68k/tunconfig (unless
 # the default name has been changed with the 'etherconfig' keyword).
 #
-#       Usage:          tunconfig iface up|down
+#       Usage:          tunconfig [-n] iface up|down
 #
-# If the linux box is configured as a firewall, the rules below might
-# need some adjustments.
+# 'up' gives the host side of the tunN device the address 172.20.(40+N).1/24
+# and brings it up; 'down' undoes that.  -n only checks that the needed tools
+# and privileges are available.
 #
-# The IP Tunnel driver requires IP forwarding to be enabled. Run as root:
+# Needs root, or passwordless sudo for the 'ip' command (and for nft or
+# iptables if NAT is requested).  If you do not want to give Basilisk68k
+# these rights, do not use 'ether tun': create a tap device once as root
+# instead and use 'ether tap0' (see the readme).
 #
-#       echo 1 >/proc/sys/net/ipv4/ip_forward
+# NAT is OFF by default.  To give the emulated Mac internet access through
+# this host, start Basilisk68k with TUNCONFIG_NAT=yes in its environment;
+# that adds a masquerade rule (nftables, or iptables if nft is missing) and
+# requires IP forwarding to be enabled:
 #
+#       sysctl -w net.ipv4.ip_forward=1
+#
+# If the Linux box is configured as a firewall, the rules might need some
+# adjustments.
 ###########################################################################
 
-SUDO=/usr/bin/sudo
-IFCONFIG=/sbin/ifconfig
-IPTABLES=/sbin/iptables
-
-#########################################################
+die() {
+    echo "---> $*" 1>&2
+    exit 1
+}
 
 [[ "x$1" = "x-n" ]] && {
     DONT_EXECUTE=yes
     shift 1
 }
 
+[[ $# = 2 ]] || {
+    echo "Usage: tunconfig [-n] iface up|down" 1>&2
+    exit 2
+}
+
 TUN_DEV=$1
 ACTION=$2
 
-TUN_NUM=`echo $TUN_DEV | sed s/[^0-9]//g`
-NET_NUM=`expr 40 + $TUN_NUM`
+[[ "$TUN_DEV" =~ ^tun[0-9]+$ ]] || die "Bad interface name '$TUN_DEV'."
+[[ "$ACTION" = up || "$ACTION" = down ]] || die "Bad action '$ACTION'."
+
+TUN_NUM=${TUN_DEV#tun}
+NET_NUM=$((40 + TUN_NUM))
+[[ $NET_NUM -le 255 ]] || die "Interface number too large."
 TUN_NET=172.20.$NET_NUM.0/24
-TUN_HOST=172.20.$NET_NUM.1
+TUN_HOST=172.20.$NET_NUM.1/24
+NFT_TABLE=basilisk68k_$TUN_DEV
 
 #########################################################
 # Misc Checks
 #########################################################
 
-[[ $# = 2 ]] || {
-	echo "Usage: tunconfig [-n] iface up|down"
-    exit 2
-}
+SUDO=""
+if [[ "`id -u`" != "0" ]]; then
+    SUDO="sudo -n"
+    command -v sudo >/dev/null || die "Not root and sudo not found."
+fi
 
-[[ "`id -u`" = "0" ]] && {
-    echo "---> $SUDO not necessary." 1>&2
-    SUDO=""
-}
+PATH=$PATH:/usr/sbin:/sbin
+IP=`command -v ip` || die "'ip' (iproute2) not found."
 
-[[ -x $IPTABLES ]] || {
-    echo "---> $IPTABLES not found." 1>&2
-    exit 1
-}
+NAT=no
+[[ "x$TUNCONFIG_NAT" = "xyes" ]] && NAT=yes
 
-if [ -n "$SUDO" ]; then
-    $SUDO -l | grep -q "NOPASSWD: $IFCONFIG" || {
-        echo "---> Missing sudo NOPASSWD: $IFCONFIG." 1>&2
-        exit 1
-    }
-    $SUDO -l | grep -q "NOPASSWD: $IPTABLES" || {
-        echo "---> Missing sudo NOPASSWD: $IPTABLES." 1>&2
-        exit 1
-    }
-    IFCONFIG="$SUDO $IFCONFIG"
-    IPTABLES="$SUDO $IPTABLES"
+if [[ $NAT = yes ]]; then
+    if command -v nft >/dev/null; then
+        NAT_TOOL=nft
+        NFT=`command -v nft`
+    elif command -v iptables >/dev/null; then
+        NAT_TOOL=iptables
+        IPTABLES=`command -v iptables`
+    else
+        die "TUNCONFIG_NAT=yes needs nft or iptables."
+    fi
+fi
+
+if [[ -n "$SUDO" ]]; then
+    $SUDO -l "$IP" >/dev/null 2>&1 || die "Missing sudo NOPASSWD: $IP."
+    if [[ $NAT = yes ]]; then
+        T=$NFT; [[ $NAT_TOOL = iptables ]] && T=$IPTABLES
+        $SUDO -l "$T" >/dev/null 2>&1 || die "Missing sudo NOPASSWD: $T."
+    fi
 fi
 
 [[ "x$DONT_EXECUTE" = "xyes" ]] && exit 0
 
-$IPTABLES -L -n -t nat > /dev/null || exit 1
-
 #########################################################
-# Remove old (possibly stale) ruleset
+# NAT helpers (a no-op unless TUNCONFIG_NAT=yes)
 #########################################################
 
-{
-    $IPTABLES -t nat -D POSTROUTING -s $TUN_NET ! -d $TUN_NET -j MASQUERADE
-} >& /dev/null
+nat_remove() {
+    # also clears rules left by an earlier crashed run
+    if command -v nft >/dev/null; then
+        $SUDO $NFT delete table ip $NFT_TABLE >/dev/null 2>&1
+    fi
+    if command -v iptables >/dev/null; then
+        $SUDO `command -v iptables` -t nat -D POSTROUTING -s $TUN_NET ! -d $TUN_NET -j MASQUERADE >/dev/null 2>&1
+    fi
+    return 0
+}
 
-#########################################################
-# Bring down interface
-#########################################################
-
-[[ "$ACTION" = down ]] && {
-    $IFCONFIG $TUN_DEV down
+nat_add() {
+    if [[ $NAT_TOOL = nft ]]; then
+        $SUDO $NFT -f - <<NFT || return 1
+table ip $NFT_TABLE {
+    chain postrouting {
+        type nat hook postrouting priority srcnat; policy accept;
+        ip saddr $TUN_NET ip daddr != $TUN_NET masquerade
+    }
+}
+NFT
+    else
+        $SUDO $IPTABLES -t nat -A POSTROUTING -s $TUN_NET ! -d $TUN_NET -j MASQUERADE || return 1
+    fi
+    if [[ "`cat /proc/sys/net/ipv4/ip_forward 2>/dev/null`" != "1" ]]; then
+        echo "---> Warning: IP forwarding is off; run 'sysctl -w net.ipv4.ip_forward=1' for NAT to work." 1>&2
+    fi
 }
 
 #########################################################
-# Configure interface
+# Bring down / configure interface
 #########################################################
 
-[[ "$ACTION" = up ]] && {
-    $IFCONFIG $TUN_DEV $TUN_HOST
+if [[ "$ACTION" = down ]]; then
+    [[ $NAT = yes ]] && nat_remove
+    # the device may already be gone once Basilisk68k has closed it
+    $SUDO $IP link set dev $TUN_DEV down >/dev/null 2>&1
+    exit 0
+fi
 
-    # masquerade the tun network
-    $IPTABLES -t nat -A POSTROUTING -s $TUN_NET ! -d $TUN_NET -j MASQUERADE
-}
+$SUDO $IP addr replace $TUN_HOST dev $TUN_DEV || exit 1
+$SUDO $IP link set dev $TUN_DEV up || exit 1
+
+if [[ $NAT = yes ]]; then
+    nat_remove
+    nat_add || exit 1
+fi
 
 exit 0

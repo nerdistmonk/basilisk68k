@@ -41,6 +41,7 @@ user_string_def platform_strings[] = {
 	{STR_NO_ETHER_DEVICE_WARN, "Cannot open %s (%s). Ethernet will not be available."},
 	{STR_ETHER_ATTACH_WARN, "Cannot attach to Ethernet card (%s). Ethernet will not be available."},
 	{STR_TUN_TAP_CONFIG_WARN, "Cannot configure TUN/TAP device (%s). Ethernet will not be available."},
+	{STR_TAP_ATTACH_WARN, "Cannot attach to tap device %s (%s). The device must already exist and belong to you; create it with \"ip tuntap add dev %s mode tap user <your user name>\". Ethernet will not be available."},
 	{STR_SLIRP_NO_DNS_FOUND_WARN, "Cannot get DNS address. Ethernet will not be available."},
 	{STR_SCSI_DEVICE_OPEN_WARN, "Cannot open %s (%s). SCSI Manager access to this device will be disabled."},
 	{STR_SCSI_DEVICE_NOT_SCSI_WARN, "%s doesn't seem to comply to the Generic SCSI API. SCSI Manager access to this device will be disabled."},
