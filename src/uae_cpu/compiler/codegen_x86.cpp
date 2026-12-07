@@ -1436,6 +1436,8 @@ static __inline__ void raw_reg_to_flags_FLAGGEN(int r)
 		raw_xchg_b_rr(0,AH_INDEX);
 		raw_cmp_b_ri(r,-120); /* set V */
 		raw_sahf(0);
+		/* r still caches FLAGTMP, so undo the swap (XCHG leaves the flags alone) */
+		raw_xchg_b_rr(0,AH_INDEX);
 	}
 	else
 		raw_reg_to_flags_FLAGSTK(r);
