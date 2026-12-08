@@ -35,6 +35,7 @@
 #include "mac_model.h"
 #include "gamepad_unix.h"
 #include "tap_mac.h"
+#include "extra_screens_sdl3.h"
 
 #ifdef STANDALONE_GUI
 #include <errno.h>
@@ -96,6 +97,7 @@ struct editor_t {
 	int selected_volume;
 	bool display_full;
 	std::string screen_res;
+	std::string extra_res[2];		// Screens 2 and 3
 	std::string mag_rate;
 	std::string rom, extfs, keycodefile, gamecontrollerdb, redir_lan_addr;
 	std::string scsi[7];
@@ -482,6 +484,32 @@ static void set_screen_pref(void)
 	PrefsRemoveItem("screenmodes");
 }
 
+#if EXTRA_SCREENS_SUPPORTED
+// Writes "screen2"/"screen3" from the resolution text
+static void set_extra_screen_pref(int i)
+{
+	int width = 0, height = 0;
+	sscanf(ed.extra_res[i].c_str(), "%d x %d", &width, &height);
+	char size[64];
+	snprintf(size, sizeof size, "%d/%d", width, height);
+	PrefsReplaceString(i ? "screen3" : "screen2", size);
+}
+
+// More than one screen means the pointer moves between windows, so "Never grab the mouse"
+// is forced on; going back to one screen restores the user's own setting
+static void set_monitors(int from, int to)
+{
+	if (from == 1 && to > 1) {
+		PrefsReplaceBool("hardcursor_saved", PrefsFindBool("hardcursor"));
+		PrefsReplaceBool("hardcursor", true);
+	} else if (from > 1 && to == 1) {
+		PrefsReplaceBool("hardcursor", PrefsFindBool("hardcursor_saved"));
+		PrefsRemoveItem("hardcursor_saved");
+	}
+	PrefsReplaceInt32("monitors", to);
+}
+#endif
+
 static void draw_video_pane(void)
 {
 	label("Start as:");
@@ -507,6 +535,29 @@ static void draw_video_pane(void)
 	}
 	if (edit_combo("##screen-res", ed.screen_res, res_presets, 200))
 		set_screen_pref();
+
+#if EXTRA_SCREENS_SUPPORTED
+	label("Monitors:");
+	int monitors = extra_screens_monitors_pref();
+	static const char *const monitor_counts[] = { "1", "2", "3" };
+	ImGui::SetNextItemWidth(80);
+	if (ImGui::BeginCombo("##monitors", monitor_counts[monitors - 1])) {
+		for (int n = 1; n <= 3; n++) {
+			if (ImGui::Selectable(monitor_counts[n - 1], n == monitors) && n != monitors)
+				set_monitors(monitors, n);
+		}
+		ImGui::EndCombo();
+	}
+	monitors = extra_screens_monitors_pref();
+	for (int i = 0; i < 2; i++) {
+		char text[48], id[32];
+		snprintf(text, sizeof text, "Monitor %d resolution:", i + 2);
+		snprintf(id, sizeof id, "##screen%d-res", i + 2);
+		label(text);
+		if (edit_combo(id, ed.extra_res[i], res_presets, 200, monitors >= i + 2))
+			set_extra_screen_pref(i);
+	}
+#endif
 
 	label("Refresh rate:");
 	combo_int_pref("##frameskip", "frameskip", frameskip_items, 6);
@@ -686,7 +737,7 @@ static void draw_input_pane(void)
 	ImGui::Text("%s  ->  Cmd", swapped ? "Alt" : "Super");
 
 	ImGui::SeparatorText("Mouse");
-	check_pref("Never grab the mouse", "hardcursor");
+	check_pref("Never grab the mouse", "hardcursor", false, extra_screens_monitors_pref() == 1);
 	label("Mouse wheel:");
 	int mode = PrefsFindInt32("mousewheelmode");
 	if (ImGui::RadioButton("Scrolls page##wheel", mode == 0))
@@ -1298,6 +1349,7 @@ static void start_emulator(void)
 		return;
 	}
 	save_volumes();
+	extra_screens_store_positions();
 	SavePrefs();
 	ed.start_clicked = true;
 	ed.done = true;
@@ -1317,6 +1369,7 @@ static void draw_menu_bar(void)
 				start_emulator();
 			if (ImGui::MenuItem("Save Settings")) {
 				save_volumes();
+				extra_screens_store_positions();
 				SavePrefs();
 			}
 			if (ImGui::MenuItem("Clear XPRAM Data"))
@@ -1425,6 +1478,7 @@ static bool prefs_frame(void *)
 #endif
 	draw_window();
 	imgui_modals_draw();
+	extra_screens_preview(extra_screens_monitors_pref());
 	return !ed.done;
 }
 
@@ -1557,6 +1611,21 @@ static void load_screen_settings(void)
 
 	const char *mag = PrefsFindString("mag_rate");
 	ed.mag_rate = mag ? mag : "1.0";
+
+	for (int i = 0; i < 2; i++) {
+		int w = 640, h = 480;
+		const char *size = PrefsFindString(i ? "screen3" : "screen2");
+		if (size && sscanf(size, "%d/%d", &w, &h) != 2)
+			w = h = 0;
+		snprintf(res, sizeof res, "%d x %d", w, h);
+		ed.extra_res[i] = res;
+	}
+#if EXTRA_SCREENS_SUPPORTED
+	// A prefs file edited by hand may ask for several screens with "Never grab" off
+	int monitors = extra_screens_monitors_pref();
+	if (monitors > 1 && !PrefsFindBool("hardcursor"))
+		set_monitors(1, monitors);
+#endif
 }
 
 static void load_editor_state(void)
@@ -1604,9 +1673,16 @@ static void load_editor_state(void)
 bool PrefsEditor(void)
 {
 	load_editor_state();
-	if (!imgui_app_run(GetString(STR_PREFS_TITLE), 860, 640, prefs_frame, NULL))
-		return false;
-	return ed.start_clicked;
+	bool ok = imgui_app_run(GetString(STR_PREFS_TITLE), 860, 640, prefs_frame, NULL);
+#ifdef STANDALONE_GUI
+	// The emulator runs in another process, which opens its own windows
+	extra_screens_preview_close();
+#else
+	// The emulator keeps the pattern windows, so their places on the desktop are kept
+	if (!ok || !ed.start_clicked)
+		extra_screens_preview_close();
+#endif
+	return ok && ed.start_clicked;
 }
 
 /*

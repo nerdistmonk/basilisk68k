@@ -438,27 +438,39 @@ void LoadPrefsFromStream(FILE *f)
  *  Save settings to stream (utility function for SavePrefs() implementation)
  */
 
+static void write_item(FILE *f, const prefs_desc *d)
+{
+	switch (d->type) {
+		case TYPE_STRING: {
+			int index = 0;
+			const char *str;
+			while ((str = PrefsFindString(d->name, index++)) != NULL)
+				fprintf(f, "%s %s\n", d->name, str);
+			break;
+		}
+		case TYPE_BOOLEAN:
+			fprintf(f, "%s %s\n", d->name, PrefsFindBool(d->name) ? "true" : "false");
+			break;
+		case TYPE_INT32:
+			fprintf(f, "%s %d\n", d->name, PrefsFindInt32(d->name));
+			break;
+		default:
+			break;
+	}
+}
+
 static void write_prefs(FILE *f, const prefs_desc *list)
 {
-	while (list->type != TYPE_ANY) {
-		switch (list->type) {
-			case TYPE_STRING: {
-				int index = 0;
-				const char *str;
-				while ((str = PrefsFindString(list->name, index++)) != NULL)
-					fprintf(f, "%s %s\n", list->name, str);
-				break;
-			}
-			case TYPE_BOOLEAN:
-				fprintf(f, "%s %s\n", list->name, PrefsFindBool(list->name) ? "true" : "false");
-				break;
-			case TYPE_INT32:
-				fprintf(f, "%s %d\n", list->name, PrefsFindInt32(list->name));
-				break;
-			default:
-				break;
-		}
-		list++;
+	for (; list->type != TYPE_ANY; list++)
+		write_item(f, list);
+}
+
+void SavePrefsItemsToStream(FILE *f, const char *const names[])
+{
+	for (int i = 0; names[i]; i++) {
+		const prefs_desc *d = find_prefs_desc(names[i]);
+		if (d)
+			write_item(f, d);
 	}
 }
 

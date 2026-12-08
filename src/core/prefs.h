@@ -34,9 +34,11 @@ extern void AddPlatformPrefsDefaults(void);
 // Preferences loading/saving
 extern void LoadPrefs(const char *vmdir);
 extern void SavePrefs(void);
+extern void SavePrefsItems(const char *const names[]);	// Rewrite only these items in the settings file (NULL-terminated list)
 
 extern void LoadPrefsFromStream(FILE *f);
 extern void SavePrefsToStream(FILE *f);
+extern void SavePrefsItemsToStream(FILE *f, const char *const names[]);
 
 // Public preferences access functions
 extern void PrefsAddString(const char *name, const char *s);

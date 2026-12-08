@@ -93,6 +93,12 @@ prefs_desc common_prefs_items[] = {
 	{"speedhotkey", TYPE_STRING, false,	"hotkey toggling the CPU speed limit (ctrl+f12, esc+f12, ctrl+f11, ctrl+f10 or none)"},
 	{"init_grab", TYPE_BOOLEAN, false,	"initially grabbing mouse"},
 	{"hardcursor", TYPE_BOOLEAN, false,	"never grab the mouse (overrides init_grab and click to grab)"},
+	{"monitors", TYPE_INT32, false,	"number of Mac screens, 1 to 3 (screens 2 and 3 open in their own windows)"},
+	{"screen2", TYPE_STRING, false,	"size of screen 2, <width>/<height> (0/0 = size of the host monitor its window is on)"},
+	{"screen3", TYPE_STRING, false,	"size of screen 3, <width>/<height> (0/0 = size of the host monitor its window is on)"},
+	{"screen2pos", TYPE_STRING, false,	"desktop position of the screen 2 window, <x>/<y>"},
+	{"screen3pos", TYPE_STRING, false,	"desktop position of the screen 3 window, <x>/<y>"},
+	{"hardcursor_saved", TYPE_BOOLEAN, false,	"hardcursor setting to restore when monitors goes back to 1 (set by the settings window)"},
 	{NULL, TYPE_END, false, NULL} // End of list
 };
 
@@ -120,6 +126,7 @@ void AddPrefsDefaults(void)
 	PrefsAddInt32("cpuspeed", 25);
 	PrefsAddString("speedhotkey", "ctrl+f12");
 	PrefsAddInt32("displaycolordepth", 0);
+	PrefsAddInt32("monitors", 1);
 	PrefsAddBool("fpu", false);
 	PrefsAddBool("nocdrom", false);
 	PrefsAddBool("nosound", false);

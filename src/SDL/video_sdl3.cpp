@@ -55,6 +55,7 @@
 #include "vm_alloc.h"
 #include "cdrom.h"
 #include "gamepad_sdl3.h"
+#include "extra_screens_sdl3.h"
 #include "cpu_speed.h"
 
 #define DEBUG 0
@@ -414,7 +415,11 @@ public:
 	void adapt_to_video_mode();
 
 	void update_palette(void);
-	void mouse_moved(int x, int y) { ADBMouseMoved(x, y); }
+	void mouse_moved(int x, int y) {
+		int ox, oy;
+		extra_screens_main_offset(ox, oy);	// Non-zero when the menu bar is on another screen
+		ADBMouseMoved(x + ox, y + oy);
+	}
 
 	void disable_mouse_accel(void);
 	void restore_mouse_accel(void);
@@ -1141,6 +1146,11 @@ bool VideoInit(void)
 	SDL_monitor_desc *monitor = new SDL_monitor_desc(VideoModes, (video_depth)color_depth, default_id);
 	VideoMonitors.push_back(monitor);
 
+	// Screens 2 and 3 in their own windows. The pointer moves freely between windows, so never grab it.
+	extra_screens_init(default_depth, color_depth, display_type == DISPLAY_SCREEN);
+	if (extra_screens_active())
+		PrefsReplaceBool("hardcursor", true);
+
 	// Open display
 	return monitor->video_open();
 }
@@ -1176,8 +1186,10 @@ void VideoExit(void)
 	// Close displays
 	vector<monitor_desc *>::iterator i, end = VideoMonitors.end();
 	for (i = VideoMonitors.begin(); i != end; ++i)
-		dynamic_cast<SDL_monitor_desc *>(*i)->video_close();
+		if (SDL_monitor_desc *sm = dynamic_cast<SDL_monitor_desc *>(*i))
+			sm->video_close();
 	free_framebuffer();
+	extra_screens_exit();
 
 	// Destroy SDL video window
 	delete_sdl_video_window();
@@ -1228,6 +1240,7 @@ static void do_toggle_fullscreen(void)
 		}
 		SDL_SyncWindow(sdl_window);
 	}
+	extra_screens_set_fullscreen(display_type == DISPLAY_SCREEN);
 
 	// switch modes
 	drv->adapt_to_video_mode();
@@ -1266,6 +1279,7 @@ void VideoInterrupt(void)
 
 	update_display_at_vbl();
 	present_sdl_video();
+	extra_screens_vbl();
 
 	// Temporarily give up frame buffer lock
 	UNLOCK_FRAME_BUFFER;
@@ -1585,7 +1599,9 @@ static void handle_events(void)
 	while ((n_events = SDL_PeepEvents(events, n_max_events, SDL_GETEVENT, SDL_EVENT_FIRST, SDL_EVENT_LAST)) > 0) {
 		for (int i = 0; i < n_events; i++) {
 			SDL_Event & event = events[i];
-			
+			if (extra_screens_handle_event(event, sdl_window))
+				continue;
+
 			switch (event.type) {
 
 			// Mouse button

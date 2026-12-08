@@ -281,6 +281,45 @@ void SavePrefs(void)
 
 
 /*
+ *  Rewrite only the named items in the settings file, leaving every other
+ *  line as it is (used by the emulator, whose in-memory prefs include
+ *  command-line overrides that must not be written back)
+ */
+
+void SavePrefsItems(const char *const names[])
+{
+	string out;
+	FILE *f = fopen(prefs_name.c_str(), "r");
+	if (f != NULL) {
+		char *line = NULL;
+		size_t line_size = 0;
+		while (getline(&line, &line_size, f) != -1) {
+			size_t key_len = strcspn(line, " \t\r\n");
+			bool drop = false;
+			for (int i = 0; names[i] && !drop; i++)
+				drop = strlen(names[i]) == key_len && strncmp(line, names[i], key_len) == 0;
+			if (!drop) {
+				out += line;
+				if (out.back() != '\n')
+					out += '\n';
+			}
+		}
+		free(line);
+		fclose(f);
+	}
+	string prefs_dir = get_dir(&prefs_name);
+	if (!prefs_dir.empty() && !is_dir(prefs_dir))
+		create_directories(prefs_dir, 0700);
+	if ((f = fopen(prefs_name.c_str(), "w")) != NULL) {
+		fputs(out.c_str(), f);
+		SavePrefsItemsToStream(f, names);
+		fclose(f);
+	} else
+		fprintf(stderr, "WARNING: Unable to save %s (%s)\n", prefs_name.c_str(), strerror(errno));
+}
+
+
+/*
  *  Default shared folder ("MacOS Shared" in the home folder)
  */
 

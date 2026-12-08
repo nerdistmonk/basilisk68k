@@ -12,6 +12,7 @@
 - Numerous old-world bugs fixed in codebase.
 - Modern build system, ported fully to cmake.
 - Support for mapping gamepads to the MacOS keyboard layout.
+- Up to three Mac screens, each in its own window (see Multiple Monitors below).
 - Renderer chosen in the Audio/Video pane: OpenGL (default), Software or Vulkan.
 - Focused on supporting the IICI and Quadra 650 specifically, with the correct CPU auto selected for which machine you choose. (Both systems work in 7.6.1, while the 650 requires a minimum of 7.5, 7.1 can be made to work if you got the correct enabler on the disk.)
 - Optional CPU speed limit that locks the Mac to the exact speed of a real 68030 or 68040, for software that misbehaves on an unrealistically fast CPU (e.g. Full Tilt! Pinball running in slow motion). A hotkey (Ctrl+F12 by default, configurable) toggles it while the Mac runs, and the window title shows when it is on. Prefs: `cpulimit`, `cpuspeed` (MHz), `speedhotkey`.
@@ -50,6 +51,14 @@ If you run Docker and a bridged Mac gets no network: Docker's firewall blocks tr
 - A controller with no saved bindings uses the default layout: the D-pad sends the arrow keys, and A, B, X and Y send Space, Return, Z and X.
 - A stick or trigger holds its key while it is pushed past half its travel.
 - Controllers are read through SDL's controller database, `gamecontrollerdb.txt`. It is looked up in this order: the **Controller database** path in the Input tab, `$XDG_CONFIG_HOME/basilisk68k/`, the executable's directory, then the installed data directory. The build copies it beside the executables.
+
+## Multiple Monitors
+- **Monitors** (Audio/Video tab, pref `monitors`) gives the Mac 1, 2 or 3 screens, like a Mac with several video cards. Screens 2 and 3 have their own resolution boxes below the main one (prefs `screen2`, `screen3`). 0 x 0 takes the full size of the host monitor the screen's window is on when you click Start.
+- When Monitors is set to 2 or 3, a window with a large "2" or "3" opens for each extra screen. Move each one where you want it; its place is remembered (prefs `screen2pos`, `screen3pos`). Then, in the Mac's Monitors control panel, arrange the screens to match where the windows sit.
+- Each screen has its own colour depth, set in the Monitors control panel.
+- The pointer moves freely between the windows, so "Never grab the mouse" is ticked and greyed out while Monitors is 2 or 3. Ctrl+Return makes every window fullscreen on the monitor it is on. Closing any of the windows does the same as closing the main one.
+- Wayland does not let a program place its own windows, so in a window the extra screens open wherever the compositor puts them; move them yourself. In fullscreen each screen goes back to the monitor it was last on. In a window, a drag only crosses from one screen to another if the Monitors control panel arrangement matches where the windows are.
+- Not available in `banks` builds.
 
 ## Licensing and Credit
 - Licensed under GPL2, some vendor code uses a compatible BSD license.

@@ -99,6 +99,22 @@ static monitor_desc *find_monitor(uint8 id)
 
 
 /*
+ *  Check whether the driver with this DCE runs the Mac's main screen (MainDevice);
+ *  before the Mac has a device list, the first monitor (the startup screen) is the main one
+ */
+
+static bool is_main_screen(const monitor_desc *m, uint32 dce)
+{
+	uint32 gdev = ReadMacInt32(0x8a4);	// MainDevice
+	if (gdev != 0 && gdev != 0xffffffff)
+		gdev = ReadMacInt32(gdev);
+	if (gdev == 0 || gdev == 0xffffffff)
+		return m == VideoMonitors[0];
+	return ReadMacInt16(gdev) == ReadMacInt16(dce + dCtlRefNum);	// gdRefNum
+}
+
+
+/*
  *  monitor_desc constructor
  */
 
@@ -427,7 +443,7 @@ void monitor_desc::switch_mode(vector<video_mode>::const_iterator it, uint32 par
 	WriteMacInt32(param + csBaseAddr, mac_frame_base);
 
 	// Patch frame buffer base address for MacOS versions <7.6
-	if (!dm_present) { // Only do this when no Display Manager seems to be present; otherwise, the screen will not get redrawn
+	if (!dm_present && is_main_screen(this, dce)) { // Only do this when no Display Manager seems to be present; otherwise, the screen will not get redrawn
 		D(bug("No Display Manager, patching frame buffer base\n"));
 		WriteMacInt32(0x824, mac_frame_base);		// ScrnBase
 		WriteMacInt32(0x898, mac_frame_base);		// CrsrBase

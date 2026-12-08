@@ -94,8 +94,12 @@ bool imgui_app_run(const char *title, int width, int height, imgui_frame_fn fram
 			do {
 				ImGui_ImplSDL3_ProcessEvent(&event);
 				switch (event.type) {
-				case SDL_EVENT_QUIT:
 				case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
+					// Other windows (the extra screens' test patterns) do not close this one
+					if (event.window.windowID != SDL_GetWindowID(window))
+						break;
+					[[fallthrough]];
+				case SDL_EVENT_QUIT:
 					window_close_requested = true;
 					keep_running = false;
 					break;

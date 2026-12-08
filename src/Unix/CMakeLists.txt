@@ -303,7 +303,7 @@ set(BII_MAIN_SOURCES
   ../core/scsi.cpp ../core/video.cpp ../core/audio.cpp ../core/extfs.cpp
   ../core/user_strings.cpp user_strings_unix.cpp sshpty.c rpc_unix.cpp gdb_stub.cpp
   ../core/vm_alloc.cpp ../core/sigsegv.cpp ../core/video_blit.cpp
-  ../SDL/video_sdl3.cpp extfs_unix.cpp serial_unix.cpp ether_unix.cpp scsi_linux.cpp
+  ../SDL/video_sdl3.cpp ../SDL/extra_screens_sdl3.cpp extfs_unix.cpp serial_unix.cpp ether_unix.cpp scsi_linux.cpp
   ../SDL/audio_sdl3.cpp ../SDL/gamepad_sdl3.cpp ../SDL/gamepad_unix.cpp ../SDL/prefs_editor_imgui.cpp ../SDL/imgui_app.cpp
   ../imgui/imgui.cpp ../imgui/imgui_draw.cpp ../imgui/imgui_tables.cpp ../imgui/imgui_widgets.cpp
   ../imgui/backends/imgui_impl_sdl3.cpp ../imgui/backends/imgui_impl_sdlrenderer3.cpp
@@ -321,7 +321,7 @@ if(WANT_JIT)
 endif()
 
 set(BII_GUI_SOURCES
-  ../core/prefs.cpp prefs_unix.cpp ../SDL/prefs_editor_imgui.cpp ../SDL/imgui_app.cpp ../SDL/gamepad_unix.cpp
+  ../core/prefs.cpp prefs_unix.cpp ../SDL/prefs_editor_imgui.cpp ../SDL/imgui_app.cpp ../SDL/gamepad_unix.cpp ../SDL/extra_screens_sdl3.cpp
   ../imgui/imgui.cpp ../imgui/imgui_draw.cpp ../imgui/imgui_tables.cpp ../imgui/imgui_widgets.cpp
   ../imgui/backends/imgui_impl_sdl3.cpp ../imgui/backends/imgui_impl_sdlrenderer3.cpp
   ../core/prefs_items.cpp ../core/user_strings.cpp user_strings_unix.cpp xpram_unix.cpp sys_unix.cpp rpc_unix.cpp)
