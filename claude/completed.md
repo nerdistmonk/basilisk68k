@@ -1377,3 +1377,27 @@ These are accepted, and no further work is planned. The user made each decision.
   - A gdb trace of the alert's traps, with a hardware watchpoint on screen memory inside the alert box: every drawing call ran with a correct port and clip region, and the box was erased and drawn into screen memory. Then, inside the alert's `SetCursor` call (trap A851, just before its final `ShowCursor`), the area was erased again and the MPW Worksheet text redrawn over it.
   - `SetCursor` was patched by the MPW Shell while a tool runs (its trap patch table near the tool, then the Shell's jump table into its own code). Every 15 ticks the patch does the Shell's background work, which repaints its windows. So the Shell repaints the Worksheet over the alert. The partial drawing seen the first time is the same thing with less of the window repainted.
   - Clicking where Cancel is returns to the tool; with a Command-period pressed while the alert is up, the tool stops. The button's press highlight is drawn (it shows as a solid black rounded rectangle left behind on the Worksheet).
+
+### 2.6 bug sweep (2026-12-08)
+
+Scope: everything changed in `src` since `v2.4` (TUN/TAP rework, tap buttons, TAP MAC pref, JIT flag fixes, `jitblacklist` parsing), plus full test runs.
+
+- **Code review:** `ether_unix.cpp` (script runner, tap attach, failure and exit paths, receive path), `tap_mac.h`, `tunconfig`, the Ports tab and tap job code in `prefs_editor_imgui.cpp`, the JIT changes. No bugs found.
+- **GCC 16 `-fanalyzer`** on `ether_unix.cpp` and `prefs_editor_imgui.cpp`: no warnings.
+- **ASan/UBSan build** (g++-14, JIT off, standalone GUI and BINCUE on; GCC 16 here has no libsanitizer). Its one warning, `default_id` maybe uninitialised in `VideoInit` (`video_sdl3.cpp:1108`), is a false alarm: both paths set it. GCC 16 builds do not report it.
+- **ASan runs, IIci and Quadra 650:** all 11 cputest/fputest apps match the baseline (`fputest5` 1 and 2 bad, the known ones), with no ASan or UBSan reports. Leaks at exit only: SDL's D-Bus and ALSA, and the one `SDL_monitor_desc` from `VideoInit`, never freed before exit (harmless).
+- **JIT on (release build), IIci and Quadra 650:** all 11 apps match the baseline exactly (`fputest4`/`5`/`6`: 30/26/3 and 30/27/3).
+- **Ethernet under ASan, booted to the desktop and shut down from the menu:** `ether slirp`; `ether tap0` with `tapmac 02:12:34:56:78:9a`; `tap0` with a multicast `tapmac` (warning, falls back to a new address); missing `tap7` (correct dialog, then boots); legacy `tun` with an `up` script that fails (dialog "… up exited with status 1", then `down` runs). No reports.
+- **Settings window under ASan:** Ports tab, New, an invalid address (red "Not a valid MAC address"), the Ethernet dropdown (`slirp`, `tap0`), the UDP tunnel greying out the Ethernet box, TAP MAC, New and Create tap, the Delete tap dialog (cancelled), Quit (prefs file unchanged). No reports.
+- **Found, not a code bug:** with no `extfs` line, the shared folder was `/`, the whole host filesystem. Changed; see the next entry.
+- **For the release:** the version is still 2.4 (`src/core/version.h`, `src/Unix/CMakeLists.txt`).
+
+### Shared folder default: `~/MacOS Shared` (2026-12-08)
+
+The default `extfs` was `/` (inherited from Basilisk II). The user first asked for the home folder. Testing that showed the Finder's own `Desktop` file (its old-style desktop database, kept at the top of every disk) collides with the usual Linux `~/Desktop` folder: the Finder marked that folder invisible and wrote its own Finder info and resource fork for it (`.finf/Desktop`, `.rsrc/Desktop`). Nothing was lost, but the folder disappeared from the Mac. Moving `.finf`/`.rsrc` into one hidden folder was considered and rejected: they exist in every folder the Mac writes to, files moved in Linux would lose their Mac data, it would break shared folders from Basilisk II, SheepShaver and earlier basilisk68k, and it would not fix the `Desktop` name clash. The user chose a dedicated folder.
+
+- `extfs_default_root` (`src/Unix/prefs_unix.cpp`, declared in `src/core/extfs.h`): `$HOME/MacOS Shared`, or the passwd home folder if `HOME` is unset; NULL (no shared folder) if neither exists. It lives in `prefs_unix.cpp` because the standalone settings program links that file but not `extfs_unix.cpp`.
+- `AddPlatformPrefsDefaults` sets `extfs` to it.
+- `extfs_init` (`src/Unix/extfs_unix.cpp`) creates the folder (mode 0755, before umask) when the `extfs` pref is exactly the default and the folder is missing; it warns if that fails. A folder the user chose is never created.
+- Only new prefs files get it: `SavePrefs` writes every pref, so existing prefs files keep `extfs /`. The user chose not to migrate them.
+- Verified: release build and warning builds wb-1 to wb-4, 0 warnings. A boot with no `MacOS Shared` created it (owned by the user) and the Mac's "Unix" disk showed a file put there from Linux; shut down from the menu. `extfs /tmp/extfs/nope` (missing, user-chosen) was not created. `HOME=/proc` printed "Unable to create shared folder" and started without a shared disk. The settings window's Browse button falls back to the current folder when the shared folder does not exist yet.

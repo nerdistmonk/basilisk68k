@@ -23,11 +23,13 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <pwd.h>
 #include <unistd.h>
 #include <string>
 using std::string;
 
 #include "prefs.h"
+#include "extfs.h"
 
 // Platform-specific preferences items
 prefs_desc platform_prefs_items[] = {
@@ -279,6 +281,26 @@ void SavePrefs(void)
 
 
 /*
+ *  Default shared folder ("MacOS Shared" in the home folder)
+ */
+
+const char *extfs_default_root(void)
+{
+	static string path;
+	if (path.empty()) {
+		const char *home = getenv("HOME");
+		if (home == NULL || home[0] == 0) {
+			struct passwd *pw = getpwuid(getuid());
+			home = pw ? pw->pw_dir : NULL;
+		}
+		if (home == NULL || home[0] == 0)
+			return NULL;
+		path = string(home) + "/MacOS Shared";
+	}
+	return path.c_str();
+}
+
+/*
  *  Add defaults of platform-specific prefs items
  *  You may also override the defaults set in PrefsInit()
  */
@@ -286,7 +308,9 @@ void SavePrefs(void)
 void AddPlatformPrefsDefaults(void)
 {
 	PrefsAddBool("keycodes", false);
-	PrefsReplaceString("extfs", "/");
+	const char *shared = extfs_default_root();
+	if (shared != NULL)
+		PrefsReplaceString("extfs", shared);
 	PrefsReplaceInt32("mousewheelmode", 1);
 	PrefsReplaceInt32("mousewheellines", 3);
 	PrefsAddBool("idlewait", true);

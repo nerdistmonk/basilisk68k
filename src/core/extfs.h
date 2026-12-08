@@ -33,6 +33,7 @@ extern int16 ExtFSHFS(uint32 vcb, uint16 selectCode, uint32 paramBlock, uint32 g
 extern void extfs_init(void);
 extern void extfs_exit(void);
 extern const char *extfs_root_path(void);	// Host path of the shared folder, as used for its own Finder info
+extern const char *extfs_default_root(void);	// Default shared folder, "MacOS Shared" in the home folder; NULL if there is no home folder
 extern bool add_path_component(char *path, const char *component);	// false (path unchanged, errno ENAMETOOLONG) if the result does not fit MAX_PATH_LENGTH
 extern void get_finfo(const char *path, uint32 finfo, uint32 fxinfo, bool is_dir);
 extern void set_finfo(const char *path, uint32 finfo, uint32 fxinfo, bool is_dir);

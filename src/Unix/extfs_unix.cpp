@@ -28,6 +28,7 @@
 #include <utime.h>
 
 #include "sysdeps.h"
+#include "prefs.h"
 #include "extfs.h"
 #include "extfs_defs.h"
 
@@ -45,6 +46,13 @@ const uint16 DEFAULT_FINDER_FLAGS = kHasBeenInited;
 
 void extfs_init(void)
 {
+	// Create the default shared folder the first time it is used; a folder the user chose is never created
+	const char *path = PrefsFindString("extfs");
+	const char *def = extfs_default_root();
+	if (path != NULL && def != NULL && strcmp(path, def) == 0) {
+		if (mkdir(path, 0755) < 0 && errno != EEXIST)
+			fprintf(stderr, "WARNING: Unable to create shared folder %s (%s)\n", path, strerror(errno));
+	}
 }
 
 
