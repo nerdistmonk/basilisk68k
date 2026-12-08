@@ -27,6 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
+- `3504d21f`: JIT: compiled FBcc/FScc no longer replace the CPU's CCR with the FPU condition (Quadra 650 ROM SANE compares, StyleWriter II error type 4); `fputest7`.
 - `f33c6a9b`: serial ports: parity, exact speeds (termios2), `|command` via posix_spawn with a 2 s stop on close, open-failure messages, None as the default, a port list of USB adapters (by-id) and real `ttyS` ports; `docs/serial.md`.
 - `caf0f261`: up to three Mac screens, each in its own window (prefs `monitors`, `screen2`, `screen3`, `screen2pos`, `screen3pos`), on X11 and Wayland.
 - `f7988399`: the version is now 2.6.
@@ -1469,7 +1470,7 @@ The user asked what else had been overlooked the way TUN/TAP was. The serial por
 - **Verified** on the new release build (GCC 16.2, 0 warnings): `serialtest` over the pty pair, all 16 checks ok, strace showing `PARENB|PARODD` for odd, `PARENB` for even, `CS7|CSTOPB`, and `c_ospeed` 14400, 28800, 3600, 7200, 57600, 14400, 3600 exactly. `|command`: the child had only its terminal (fds 0 to 2; 10 and 11 are dash's saved copies from the redirection), sid = pid, `tty_nr` = the pty, nothing ignored or blocked; with `trap '' HUP; cat; sleep 10` the close sent SIGTERM 2.03 s after the hangup and reaped it; quitting with the port open left nothing running. `|socat - TCP:127.0.0.1:5555` to an echo server read the Mac's data back. Missing device and permission-denied messages as above (the second named `dialout`). Settings window on Xvfb with fake device nodes (`ttyUSB0` with a by-id link, `ttyACM0`, `ttyS0` with hardware, `ttyS1` without): the list showed None, `/dev/ttyACM0`, the by-id entry and `/dev/ttyS0` only; Save Settings wrote the by-id path and `/dev/ttyS0`, and None removed the line; a new prefs file had no serial lines. Fake nodes removed afterwards.
 - **Not verified here:** parity and exact speeds on a real wire (a pty drops parity); the user's StyleWriter II through their USB adapter, to be checked by them.
 
-### JIT: FBcc and FScc no longer replace the CPU's CCR (2026-12-08, uncommitted)
+### JIT: FBcc and FScc no longer replace the CPU's CCR (`3504d21f`)
 
 User report: the StyleWriter II stopped printing ("error type 4") right after the serial rework. Their strace logs showed the serial traffic was identical with the JIT off (prints) and on (fails), and identical with the 2.6 release build, so the serial work was not the cause. The user then narrowed it from their machine: it prints with the JIT off, with "lazy" flush off, with "Compile FPU instructions" off, and with the IIci ROM (even with a 68040); 2.0 (the old CPU core, Basilisk II's JIT unchanged) fails too. So it is inherited from Basilisk II.
 
