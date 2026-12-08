@@ -1390,7 +1390,7 @@ Scope: everything changed in `src` since `v2.4` (TUN/TAP rework, tap buttons, TA
 - **Ethernet under ASan, booted to the desktop and shut down from the menu:** `ether slirp`; `ether tap0` with `tapmac 02:12:34:56:78:9a`; `tap0` with a multicast `tapmac` (warning, falls back to a new address); missing `tap7` (correct dialog, then boots); legacy `tun` with an `up` script that fails (dialog "… up exited with status 1", then `down` runs). No reports.
 - **Settings window under ASan:** Ports tab, New, an invalid address (red "Not a valid MAC address"), the Ethernet dropdown (`slirp`, `tap0`), the UDP tunnel greying out the Ethernet box, TAP MAC, New and Create tap, the Delete tap dialog (cancelled), Quit (prefs file unchanged). No reports.
 - **Found, not a code bug:** with no `extfs` line, the shared folder was `/`, the whole host filesystem. Changed; see the next entry.
-- **For the release:** the version is still 2.4 (`src/core/version.h`, `src/Unix/CMakeLists.txt`).
+- **For the release:** the version was still 2.4; now 2.6 (see Version 2.6).
 
 ### Shared folder default: `~/MacOS Shared` (2026-12-08)
 
@@ -1401,3 +1401,9 @@ The default `extfs` was `/` (inherited from Basilisk II). The user first asked f
 - `extfs_init` (`src/Unix/extfs_unix.cpp`) creates the folder (mode 0755, before umask) when the `extfs` pref is exactly the default and the folder is missing; it warns if that fails. A folder the user chose is never created.
 - Only new prefs files get it: `SavePrefs` writes every pref, so existing prefs files keep `extfs /`. The user chose not to migrate them.
 - Verified: release build and warning builds wb-1 to wb-4, 0 warnings. A boot with no `MacOS Shared` created it (owned by the user) and the Mac's "Unix" disk showed a file put there from Linux; shut down from the menu. `extfs /tmp/extfs/nope` (missing, user-chosen) was not created. `HOME=/proc` printed "Unable to create shared folder" and started without a shared disk. The settings window's Browse button falls back to the current folder when the shared folder does not exist yet.
+
+### Version 2.6
+
+- The version is now 2.6 by the user's request (2026-12-08), done the same way as the 2.4 bump (`223b5ca1`). `VERSION_MINOR` is 6 and `VERSION_STRING` reads "Basilisk68k V2.6 SDL3" (`src/core/version.h`). `project(basilisk68k VERSION 2.6)` is in `src/Unix/CMakeLists.txt`. Not tagged or released.
+- The banner, the About dialog and the slot ROM board revision ("V2.6", the same length as before) take the version from `VERSION_MAJOR` and `VERSION_MINOR`.
+- Verified: `./build_release` (with the `plan.md` recipe) and warning builds wb-1 to wb-4 give 0 warnings; `--help` prints "Basilisk68k V2.6" in all five, and CMake reports project version 2.6.
