@@ -1,0 +1,76 @@
+--- a/src/uae_cpu/fpu/fpu_ieee.cpp	2026-12-08 13:35:45.002700423 +0000
++++ b/src/uae_cpu/fpu/fpu_ieee.cpp	2026-12-08 21:04:14.103052386 +0000
+@@ -1799,6 +1799,49 @@
+ 	return -1;
+ }
+ 
++
++// Throwaway FPU operation log (FPU_LOG=<file>): 56-byte big-endian records
++#include <stdio.h>
++#include <stdlib.h>
++static FILE *fpulog_f;
++static bool fpulog_init;
++static uae_u8 fpulog_rec[56];
++static void fpulog_put(int o, uae_u32 v)
++{
++	fpulog_rec[o] = v >> 24; fpulog_rec[o + 1] = v >> 16; fpulog_rec[o + 2] = v >> 8; fpulog_rec[o + 3] = v;
++}
++static void fpulog_ext(int o, fpu_register const & r)
++{
++	uae_u32 w1, w2, w3;
++	extract_extended(r, &w1, &w2, &w3);
++	fpulog_put(o, w1); fpulog_put(o + 4, w2); fpulog_put(o + 8, w3);
++}
++static void fpulog_begin(uae_u32 opcode, uae_u32 extra, fpu_register const & src, fpu_register const & dst)
++{
++	if (!fpulog_init) {
++		fpulog_init = true;
++		const char *n = getenv("FPU_LOG");
++		if (n)
++			fpulog_f = fopen(n, "wb");
++	}
++	if (!fpulog_f)
++		return;
++	fpulog_put(0, (opcode << 16) | (extra & 0xffff));
++	fpulog_put(4, m68k_getpc());
++	fpulog_put(8, get_fpcr());
++	fpulog_ext(12, src);
++	fpulog_ext(24, dst);
++}
++static void fpulog_end(fpu_register const & res)
++{
++	if (!fpulog_f)
++		return;
++	fpulog_ext(36, res);
++	fpulog_put(48, get_fpsr());
++	fpulog_put(52, FPU fpsr.quotient);
++	fwrite(fpulog_rec, 56, 1, fpulog_f);
++}
++
+ void FFPU fpuop_arithmetic(uae_u32 opcode, uae_u32 extra)
+ {
+ 	int reg;
+@@ -2176,6 +2219,7 @@
+ 			return;
+ 		}
+ 		fpu_debug(("returned from get_fp_value m68k_getpc()=%X\n",m68k_getpc()));
++		fpulog_begin(opcode, extra, src, FPU registers[reg]);
+ 
+ 		// each operation sets the exceptions afresh; an illegal one leaves them
+ 		uae_u32 exception_status = FPU fpsr.exception_status;
+@@ -2201,6 +2245,7 @@
+ 				}
+ 				make_fpsr(nan);
+ 				raise_exceptions(signalling ? FPSR_EXCEPTION_SNAN : 0);
++				fpulog_end((op != 0x38 && op != 0x3a) ? FPU registers[reg] : nan);
+ 				dump_registers( "END  ");
+ 				return;
+ 			}
+@@ -2660,6 +2705,7 @@
+ 		}
+ 		raise_exceptions(exc);
+ 		fpu_debug(("END m68k_getpc()=%X\n",m68k_getpc()));
++		fpulog_end(FPU registers[reg]);
+ 		dump_registers( "END  ");
+ 		return;
+ 	}

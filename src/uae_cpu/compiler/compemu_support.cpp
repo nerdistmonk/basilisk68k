@@ -4428,6 +4428,45 @@ MIDFUNC(2,fldcw_m_indexed,(R4 index, IMM base))
 }
 MENDFUNC(2,fldcw_m_indexed,(R4 index, IMM base))
 
+MIDFUNC(0,fclex,(void))
+{
+    raw_fclex();
+}
+MENDFUNC(0,fclex,(void))
+
+MIDFUNC(1,fnstsw_m,(IMM m))
+{
+    raw_fnstsw_m(m);
+}
+MENDFUNC(1,fnstsw_m,(IMM m))
+
+MIDFUNC(1,fsnan_check_r,(FR r))
+{
+    clobber_flags();
+    r=f_readreg(r);
+    raw_fsnan_check_r(r);
+    f_unlock(r);
+}
+MENDFUNC(1,fsnan_check_r,(FR r))
+
+MIDFUNC(1,fpsr_unfl_check_r,(FR r))
+{
+    clobber_flags();
+    r=f_readreg(r);
+    raw_fpsr_unfl_check_r(r);
+    f_unlock(r);
+}
+MENDFUNC(1,fpsr_unfl_check_r,(FR r))
+
+MIDFUNC(1,fbsun_check_r,(FR r))
+{
+    clobber_flags();
+    r=f_readreg(r);
+    raw_fbsun_check_r(r);
+    f_unlock(r);
+}
+MENDFUNC(1,fbsun_check_r,(FR r))
+
 MIDFUNC(1,ftst_r,(FR r))
 {
     r=f_readreg(r);

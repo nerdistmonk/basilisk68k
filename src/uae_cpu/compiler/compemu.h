@@ -470,6 +470,11 @@ DECLARE_MIDFUNC(fmov_rr(FW d, FR s));
 DECLARE_MIDFUNC(fmov_nan_rr(FW d, FR s));
 DECLARE_MIDFUNC(fmov_round_rr(FW d, FR s));
 DECLARE_MIDFUNC(fldcw_m_indexed(R4 index, IMM base));
+DECLARE_MIDFUNC(fclex(void));
+DECLARE_MIDFUNC(fnstsw_m(IMM m));
+DECLARE_MIDFUNC(fsnan_check_r(FR r));
+DECLARE_MIDFUNC(fpsr_unfl_check_r(FR r));
+DECLARE_MIDFUNC(fbsun_check_r(FR r));
 DECLARE_MIDFUNC(ftst_r(FR r));
 DECLARE_MIDFUNC(dont_care_fflags(void));
 DECLARE_MIDFUNC(fsqrt_rr(FW d, FR s));
@@ -491,6 +496,8 @@ DECLARE_MIDFUNC(fcmp_rr(FR d, FR s));
 DECLARE_MIDFUNC(fcmp_result_rr(FW d, FR r, FR s));
 DECLARE_MIDFUNC(fflags_into_flags(W2 tmp));
 #undef DECLARE_MIDFUNC
+
+extern uae_u32 jit_fpu_sw, jit_fpu_nan;
 
 extern int failure;
 #define FAIL(x) do { failure|=x; } while (0)

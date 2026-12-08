@@ -74,6 +74,80 @@
 #define STATIC_INLINE static inline
 #define MAKE_FPSR(r) do { fmov_rr(FP_RESULT,r); } while (0)
 
+/* The FPSR exception status and accrued bytes for an x87 status word's IE,
+   ZE, OE, UE and PE bits (mask 0x3d), with 0x40 added if the op took its
+   NaN path: IE is then a signalling NaN, not an operand error. The status
+   replaces the old one and the accrued bits add to theirs, as each
+   interpreted op does. */
+static uae_u32 fpsr_status_of_sw[128];
+static uae_u32 fpsr_accrued_of_sw[128];
+
+static void fpsr_tables_init(void)
+{
+    for (int i = 0; i < 128; i++) {
+	uae_u32 e = 0, a = 0;
+	if (i & 0x01)
+	    e |= (i & 0x40) ? FPSR_EXCEPTION_SNAN : FPSR_EXCEPTION_OPERR;
+	if (i & 0x04)
+	    e |= FPSR_EXCEPTION_DZ;
+	if (i & 0x08)
+	    e |= FPSR_EXCEPTION_OVFL;
+	if (i & 0x10)
+	    e |= FPSR_EXCEPTION_UNFL;
+	if (i & 0x20)
+	    e |= FPSR_EXCEPTION_INEX2;
+	if (e & (FPSR_EXCEPTION_SNAN | FPSR_EXCEPTION_OPERR))
+	    a |= FPSR_ACCR_IOP;
+	if (e & FPSR_EXCEPTION_OVFL)
+	    a |= FPSR_ACCR_OVFL;
+	if ((e & FPSR_EXCEPTION_UNFL) && (e & FPSR_EXCEPTION_INEX2))
+	    a |= FPSR_ACCR_UNFL;
+	if (e & FPSR_EXCEPTION_DZ)
+	    a |= FPSR_ACCR_DZ;
+	if (e & (FPSR_EXCEPTION_OVFL | FPSR_EXCEPTION_INEX2))
+	    a |= FPSR_ACCR_INEX;
+	fpsr_status_of_sw[i] = e;
+	fpsr_accrued_of_sw[i] = a;
+    }
+}
+
+/* Starts an op whose exceptions fpsr_flags_end sets. nan is 0x40 for ops
+   whose only x87 invalid operation is a signalling NaN, else 0. Comes
+   before the source is loaded: loading a single or double signalling NaN
+   raises the invalid operation. */
+static void fpsr_flags_begin(uae_u32 nan)
+{
+    static bool tables_done = false;
+    if (!tables_done) {
+	fpsr_tables_init();
+	tables_done = true;
+    }
+    fclex();
+    mov_l_mi((uintptr)&jit_fpu_nan, nan);
+}
+
+/* mask selects the x87 exceptions the op can raise as 68k ones; r is the
+   register of the op's result, or -1 if it has none */
+static void fpsr_flags_end(uae_u32 mask, int r)
+{
+    fnstsw_m((uintptr)&jit_fpu_sw);
+    if (r >= 0)
+	fpsr_unfl_check_r(r);
+    mov_l_rm(S1, (uintptr)&jit_fpu_sw);
+    and_l_ri(S1, mask);
+    mov_l_rm(S2, (uintptr)&jit_fpu_nan);
+    or_l(S1, S2);
+    mov_l_rm_indexed(S2, (uintptr)fpsr_status_of_sw, S1, 4);
+    mov_l_mr((uintptr)&fpu.fpsr.exception_status, S2);
+    mov_l_rm_indexed(S2, (uintptr)fpsr_accrued_of_sw, S1, 4);
+    mov_l_rm(S3, (uintptr)&fpu.fpsr.accrued_exception);
+    or_l(S3, S2);
+    mov_l_mr((uintptr)&fpu.fpsr.accrued_exception, S3);
+}
+
+#define FPSR_SW_ALL 0x3d
+#define FPSR_SW_IE 0x01
+
 #define delay   nop() ;nop()  
 #define delay2  nop() ;nop()   
 
@@ -653,13 +727,14 @@ void comp_fscc_opp (uae_u32 opcode, uae_u16 extra)
 	return;
     }
 
+    if (extra & 0x10)
+	fbsun_check_r(FP_RESULT);
     fflags_into_flags(S2);
     reg=(opcode&7);
     
     mov_l_ri(S1,255);
     mov_l_ri(S4,0);
-    switch(extra&0x0f) {  /* according to fpp.c, the 0x10 bit is ignored
-			    */
+    switch(extra&0x0f) {  /* the 0x10 bit only signals BSUN */
      case 0: break;  /* set never */
      case 1: mov_l_rr(S2,S4); 
 	cmov_l_rr(S4,S1,4); 
@@ -732,12 +807,12 @@ void comp_fbcc_opp (uae_u32 opcode)
     add_l_ri(PC_P,m68k_pc_offset);
     m68k_pc_offset=0;
 
-    /* according to fpp.c, the 0x10 bit is ignored
-       (it handles exception handling, which we don't
-       do, anyway ;-) */
+    /* The 0x10 bit makes the condition signal BSUN if unordered */
     cc=opcode&0x0f;
     v1=get_const(PC_P);
     v2=get_const(S1);
+    if (opcode & 0x10)
+	fbsun_check_r(FP_RESULT);
     fflags_into_flags(S2);
 
     switch(cc) {  
@@ -1007,11 +1082,21 @@ void comp_fpp_opp (uae_u32 opcode, uae_u16 extra)
     
     switch ((extra >> 13) & 0x7) {
      case 3: /* 2nd most common */
+	/* Integer destinations go to the interpreter */
+	if (((extra >> 10) & 7) == 0 || ((extra >> 10) & 7) == 4 || ((extra >> 10) & 7) == 6) {
+	    FAIL(1);
+	    return;
+	}
+	/* The x87 does not raise an invalid operation storing an extended
+	   signalling NaN, which the 68k raises as SNAN */
+	fpsr_flags_begin(0x40);
+	fsnan_check_r((extra >> 7) & 7);
 	if (put_fp_value ((extra >> 7)&7 , opcode, extra) < 0) {
 	    FAIL(1);
 	    return;
 
 	}
+	fpsr_flags_end(FPSR_SW_ALL, -1);
 	return;
      case 6:
      case 7: 
@@ -1224,16 +1309,17 @@ void comp_fpp_opp (uae_u32 opcode, uae_u16 extra)
 			return;
 		case 0x00:		/* FMOVE */
 			dont_care_fflags();
+			fpsr_flags_begin(0);
 			src=get_fp_value (opcode, extra);
 			if (src < 0) {
 				FAIL(1);  /* Illegal instruction */
 				return;
 			}
-			if (src < 8)  /* FPn source: quiet a signalling NaN */
-				fmov_nan_rr(reg,src);
-			else
-				fmov_round_rr(reg,src);
+			/* A NaN source takes the NaN path: an FPn one is made quiet, and
+			   loading a single or double one has made it quiet already */
+			fmov_nan_rr(reg,src);
 			MAKE_FPSR (reg);
+			fpsr_flags_end(FPSR_SW_ALL, reg);
 			break;
 		case 0x01:		/* FINT */
 			FAIL(1);    
@@ -1272,6 +1358,7 @@ void comp_fpp_opp (uae_u32 opcode, uae_u16 extra)
 			break;
 		case 0x04:		/* FSQRT */
 			dont_care_fflags();
+			fpsr_flags_begin(0);
 			src=get_fp_value (opcode, extra);
 			if (src < 0) {
 				FAIL(1);  /* Illegal instruction */
@@ -1279,6 +1366,7 @@ void comp_fpp_opp (uae_u32 opcode, uae_u16 extra)
 			}
 			fsqrt_rr(reg,src);
 			MAKE_FPSR (reg);
+			fpsr_flags_end(FPSR_SW_ALL, reg);
 			break;
 		case 0x06:		/* FLOGNP1 */
 			FAIL(1);  
@@ -1312,6 +1400,7 @@ void comp_fpp_opp (uae_u32 opcode, uae_u16 extra)
 			break;
 		case 0x0e:		/* FSIN */
 			dont_care_fflags();
+			fpsr_flags_begin(0);
 			src=get_fp_value (opcode, extra);
 			if (src < 0) {
 				FAIL(1);  /* Illegal instruction */
@@ -1319,6 +1408,7 @@ void comp_fpp_opp (uae_u32 opcode, uae_u16 extra)
 			}
 			fsin_rr(reg,src);
 			MAKE_FPSR (reg);
+			fpsr_flags_end(FPSR_SW_ALL, reg);
 			break;
 		case 0x0f:		/* FTAN */
 			FAIL(1);  
@@ -1327,6 +1417,7 @@ void comp_fpp_opp (uae_u32 opcode, uae_u16 extra)
 			break;
 		case 0x10:		/* FETOX */
 			dont_care_fflags();
+			fpsr_flags_begin(0);
 			src=get_fp_value (opcode, extra);
 			if (src < 0) {
 				FAIL(1);  /* Illegal instruction */
@@ -1334,9 +1425,11 @@ void comp_fpp_opp (uae_u32 opcode, uae_u16 extra)
 			}
 			fetox_rr(reg,src);
 			MAKE_FPSR (reg);
+			fpsr_flags_end(FPSR_SW_ALL, reg);
 			break;
 		case 0x11:		/* FTWOTOX */
 			dont_care_fflags();
+			fpsr_flags_begin(0);
 			src=get_fp_value (opcode, extra);
 			if (src < 0) {
 				FAIL(1);  /* Illegal instruction */
@@ -1344,6 +1437,7 @@ void comp_fpp_opp (uae_u32 opcode, uae_u16 extra)
 			}
 			ftwotox_rr(reg,src);
 			MAKE_FPSR (reg);
+			fpsr_flags_end(FPSR_SW_ALL, reg);
 			break;
 		case 0x12:		/* FTENTOX */
 			FAIL(1);  
@@ -1362,6 +1456,7 @@ void comp_fpp_opp (uae_u32 opcode, uae_u16 extra)
 			break;
 		case 0x16:		/* FLOG2 */
 			dont_care_fflags();
+			fpsr_flags_begin(0);
 			src=get_fp_value (opcode, extra);
 			if (src < 0) {
 				FAIL(1);  /* Illegal instruction */
@@ -1369,9 +1464,11 @@ void comp_fpp_opp (uae_u32 opcode, uae_u16 extra)
 			}
 			flog2_rr(reg,src);
 			MAKE_FPSR (reg);
+			fpsr_flags_end(FPSR_SW_ALL, reg);
 			break;
 		case 0x18:		/* FABS */
 			dont_care_fflags();
+			fpsr_flags_begin(0);
 			src=get_fp_value (opcode, extra);
 			if (src < 0) {
 				FAIL(1);  /* Illegal instruction */
@@ -1379,6 +1476,7 @@ void comp_fpp_opp (uae_u32 opcode, uae_u16 extra)
 			}
 			fabs_rr(reg,src);
 			MAKE_FPSR (reg);
+			fpsr_flags_end(FPSR_SW_ALL, reg);
 			break;
 		case 0x19:		/* FCOSH */
 			FAIL(1);  
@@ -1387,6 +1485,7 @@ void comp_fpp_opp (uae_u32 opcode, uae_u16 extra)
 			break;
 		case 0x1a:		/* FNEG */
 			dont_care_fflags();
+			fpsr_flags_begin(0);
 			src=get_fp_value (opcode, extra);
 			if (src < 0) {
 				FAIL(1);  /* Illegal instruction */
@@ -1394,6 +1493,7 @@ void comp_fpp_opp (uae_u32 opcode, uae_u16 extra)
 			}
 			fneg_rr(reg,src);
 			MAKE_FPSR (reg);
+			fpsr_flags_end(FPSR_SW_ALL, reg);
 			break;
 		case 0x1c:		/* FACOS */
 			FAIL(1);  
@@ -1402,6 +1502,7 @@ void comp_fpp_opp (uae_u32 opcode, uae_u16 extra)
 			break;
 		case 0x1d:		/* FCOS */
 			dont_care_fflags();
+			fpsr_flags_begin(0);
 			src=get_fp_value (opcode, extra);
 			if (src < 0) {
 				FAIL(1);  /* Illegal instruction */
@@ -1409,6 +1510,7 @@ void comp_fpp_opp (uae_u32 opcode, uae_u16 extra)
 			}
 			fcos_rr(reg,src);
 			MAKE_FPSR (reg);
+			fpsr_flags_end(FPSR_SW_ALL, reg);
 			break;
 		case 0x1e:		/* FGETEXP */
 			FAIL(1);  
@@ -1422,6 +1524,7 @@ void comp_fpp_opp (uae_u32 opcode, uae_u16 extra)
 			break;
 		case 0x20:		/* FDIV */
 			dont_care_fflags();
+			fpsr_flags_begin(0);
 			src=get_fp_value (opcode, extra);
 			if (src < 0) {
 				FAIL(1);  /* Illegal instruction */
@@ -1429,6 +1532,7 @@ void comp_fpp_opp (uae_u32 opcode, uae_u16 extra)
 			}
 			fdiv_rr(reg,src);
 			MAKE_FPSR (reg);
+			fpsr_flags_end(FPSR_SW_ALL, reg);
 			break;
 		case 0x21:		/* FMOD */
 			/* Handled by the interpreter: the quotient byte must be computed */
@@ -1445,6 +1549,7 @@ void comp_fpp_opp (uae_u32 opcode, uae_u16 extra)
 			break;
 		case 0x22:		/* FADD */
 			dont_care_fflags();
+			fpsr_flags_begin(0);
 			src=get_fp_value (opcode, extra);
 			if (src < 0) {
 				FAIL(1);  /* Illegal instruction */
@@ -1452,9 +1557,11 @@ void comp_fpp_opp (uae_u32 opcode, uae_u16 extra)
 			}
 			fadd_rr(reg,src);
 			MAKE_FPSR (reg);
+			fpsr_flags_end(FPSR_SW_ALL, reg);
 			break;
 		case 0x23:		/* FMUL */
 			dont_care_fflags();
+			fpsr_flags_begin(0);
 			src=get_fp_value (opcode, extra);
 			if (src < 0) {
 				FAIL(1);  /* Illegal instruction */
@@ -1462,6 +1569,7 @@ void comp_fpp_opp (uae_u32 opcode, uae_u16 extra)
 			}
 			fmul_rr(reg,src);
 			MAKE_FPSR (reg);
+			fpsr_flags_end(FPSR_SW_ALL, reg);
 			break;
 		case 0x24:		/* FSGLDIV */
 			/* Handled by the interpreter: the result must be rounded to single precision */
@@ -1510,6 +1618,7 @@ void comp_fpp_opp (uae_u32 opcode, uae_u16 extra)
 			break;
 		case 0x28:		/* FSUB */
 			dont_care_fflags();
+			fpsr_flags_begin(0);
 			src=get_fp_value (opcode, extra);
 			if (src < 0) {
 				FAIL(1);  /* Illegal instruction */
@@ -1517,6 +1626,7 @@ void comp_fpp_opp (uae_u32 opcode, uae_u16 extra)
 			}
 			fsub_rr(reg,src);
 			MAKE_FPSR (reg);
+			fpsr_flags_end(FPSR_SW_ALL, reg);
 			break;
 		case 0x30:		/* FSINCOS */
 		case 0x31:
@@ -1531,20 +1641,25 @@ void comp_fpp_opp (uae_u32 opcode, uae_u16 extra)
 			dont_care_fflags();
 			break;
 		case 0x38:		/* FCMP */
+			fpsr_flags_begin(0x40);
 			src=get_fp_value (opcode, extra);
 			if (src < 0) {
 				FAIL(1);  /* Illegal instruction */
 				return;
 			}
 			fcmp_result_rr(FP_RESULT,reg,src);
+			fpsr_flags_end(FPSR_SW_IE, -1);
 			break;
 		case 0x3a:		/* FTST */
+			fpsr_flags_begin(0x40);
 			src=get_fp_value (opcode, extra);
 			if (src < 0) {
 				FAIL(1);  /* Illegal instruction */
 				return;
 			}
+			fsnan_check_r(src);
 			fmov_rr(FP_RESULT,src);
+			fpsr_flags_end(FPSR_SW_IE, -1);
 			break;
 		default:
 			FAIL(1);  

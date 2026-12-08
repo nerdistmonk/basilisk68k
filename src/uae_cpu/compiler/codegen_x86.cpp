@@ -2116,6 +2116,28 @@ static const uae_u8 m68k_default_nan[10] = {
 
 enum { FP_NAN_KEEP, FP_NAN_DEFAULT, FP_NAN_EXP };
 
+static const uae_u8 x87_plus_inf[10] = {
+    0, 0, 0, 0, 0, 0, 0, 0x80, 0xff, 0x7f
+};
+
+/* The FPSR exceptions of a compiled op come from the x87 status word, read
+   into jit_fpu_sw. An x87 invalid operation is a signalling NaN operand if
+   the op took its NaN path, which sets jit_fpu_nan to 0x40; otherwise it
+   is an operand error. */
+uae_u32 jit_fpu_sw;
+uae_u32 jit_fpu_nan;
+
+static inline void emit_fnclex(void)
+{
+    emit_byte(0xdb);
+    emit_byte(0xe2);
+}
+
+static inline void mark_fp_nan(void)
+{
+    MOVLim(0x40, (uintptr)&jit_fpu_nan, X86_NOREG, X86_NOREG, 1);
+}
+
 static inline uae_u8 *emit_jump8(uae_u8 op)
 {
     emit_byte(op);
@@ -2308,23 +2330,21 @@ static void fp1_nan_end(uae_u8 *nan, int ds, int mode)
 	    raw_fldt((uintptr)m68k_default_nan);
 	else {
 	    /* The 2^x sequence gives inf-inf for a source that is infinite
-	       or scales to infinity: +0 if it is negative, else +inf. */
+	       or scales to infinity: +0 if it is negative, else +inf. Its
+	       invalid operation is not the 68k's, which raises nothing. */
+	    emit_fnclex();
 	    emit_byte(0xd9);
 	    emit_byte(0xee);  /* fldz */
 	    emit_fucomi_st0(ds+1);
 	    done[n++]=emit_jump8(0x73);  /* jae: source <= 0 */
 	    emit_byte(0xdd);
 	    emit_byte(0xd8);
-	    emit_byte(0xd9);
-	    emit_byte(0xe8);  /* fld1 */
-	    emit_byte(0xd9);
-	    emit_byte(0xee);  /* fldz */
-	    emit_byte(0xde);
-	    emit_byte(0xf9);  /* fdivp: 1/0 = +inf */
+	    raw_fldt((uintptr)x87_plus_inf);
 	}
     }
     done[n++]=emit_jump8(0xeb);
     patch_jump32(nan);
+    mark_fp_nan();
     emit_byte(0xd8);
     emit_byte(0xc0);  /* fadd st0,st0 quiets a signalling NaN */
     while (n>0)
@@ -2355,6 +2375,7 @@ static void fp2_nan_op(int d, int s, uae_u8 op)
     raw_fldt((uintptr)m68k_default_nan);
     done2=emit_jump8(0xeb);
     patch_jump32(nan);
+    mark_fp_nan();
     emit_fucomi_st0(0);
     keep=emit_jump8(0x7a);  /* jp: the destination is a NaN, keep it */
     emit_byte(0xd9);
@@ -2367,6 +2388,86 @@ static void fp2_nan_op(int d, int s, uae_u8 op)
     patch_jump8(done1);
     patch_jump8(done2);
 }
+
+LOWFUNC(NONE,NONE,0,raw_fclex,(void))
+{
+    emit_fnclex();
+}
+LENDFUNC(NONE,NONE,0,raw_fclex,(void))
+
+LOWFUNC(NONE,WRITE,1,raw_fnstsw_m,(MEMW m))
+{
+    _FPUm(X86_FNSTSW, m, X86_NOREG, X86_NOREG, 1);
+}
+LENDFUNC(NONE,WRITE,1,raw_fnstsw_m,(MEMW m))
+
+/* Raises the x87 invalid operation if r is a signalling NaN */
+LOWFUNC(NONE,NONE,1,raw_fsnan_check_r,(FR r))
+{
+    usereg(r);
+    emit_byte(0xd9);
+    emit_byte(0xc0+stackpos(r));  /* fld r */
+    emit_fucomi_st0(0);
+    emit_byte(0xdd);
+    emit_byte(0xd8);  /* fstp st0 */
+}
+LENDFUNC(NONE,NONE,1,raw_fsnan_check_r,(FR r))
+
+/* The smallest normal 68k extended number, 2^-16383, which is an x87
+   denormal: the x87 raises underflow below 2^-16382, the 68k below it */
+static const uae_u8 m68k_min_normal[10] = {
+    0, 0, 0, 0, 0, 0, 0, 0x40, 0, 0
+};
+
+/* Drops the x87 underflow in jit_fpu_sw for a result r at extended
+   precision that is not below the 68k's smallest normal number. Single and
+   double formats have the same range on both. */
+LOWFUNC(NONE,NONE,1,raw_fpsr_unfl_check_r,(FR r))
+{
+    uae_u8 *no_unfl,*not_ext,*tiny;
+    int p;
+
+    usereg(r);
+    p=stackpos(r);
+    TESTBim(0x10, (uintptr)&jit_fpu_sw, X86_NOREG, X86_NOREG, 1);
+    no_unfl=emit_jump8(0x74);  /* je */
+    CMPLim(FPCR_PRECISION_EXTENDED, (uintptr)&fpu.fpcr.rounding_precision, X86_NOREG, X86_NOREG, 1);
+    not_ext=emit_jump8(0x75);  /* jne */
+    emit_byte(0xd9);
+    emit_byte(0xc0+p);  /* fld r */
+    emit_byte(0xd9);
+    emit_byte(0xe1);  /* fabs */
+    raw_fldt((uintptr)m68k_min_normal);
+    emit_byte(0xdf);
+    emit_byte(0xe9);  /* fucomip st1 */
+    emit_byte(0xdd);
+    emit_byte(0xd8);  /* fstp st0 */
+    tiny=emit_jump8(0x77);  /* ja: below the smallest normal */
+    ANDLim(~0x10, (uintptr)&jit_fpu_sw, X86_NOREG, X86_NOREG, 1);
+    patch_jump8(tiny);
+    patch_jump8(not_ext);
+    patch_jump8(no_unfl);
+}
+LENDFUNC(NONE,NONE,1,raw_fpsr_unfl_check_r,(FR r))
+
+/* For the IEEE-nonaware FBcc and FScc conditions: an unordered comparison
+   result r raises BSUN */
+LOWFUNC(NONE,NONE,1,raw_fbsun_check_r,(FR r))
+{
+    uae_u8 *ordered;
+
+    usereg(r);
+    emit_byte(0xd9);
+    emit_byte(0xc0+stackpos(r));  /* fld r */
+    emit_fucomi_st0(0);
+    emit_byte(0xdd);
+    emit_byte(0xd8);  /* fstp st0 */
+    ordered=emit_jump8(0x7b);  /* jnp */
+    ORLim(FPSR_EXCEPTION_BSUN, (uintptr)&fpu.fpsr.exception_status, X86_NOREG, X86_NOREG, 1);
+    ORLim(FPSR_ACCR_IOP, (uintptr)&fpu.fpsr.accrued_exception, X86_NOREG, X86_NOREG, 1);
+    patch_jump8(ordered);
+}
+LENDFUNC(NONE,NONE,1,raw_fbsun_check_r,(FR r))
 
 LOWFUNC(NONE,NONE,2,raw_fmov_nan_rr,(FW d, FR s))
 {
@@ -2574,6 +2675,7 @@ LENDFUNC(NONE,NONE,2,raw_fcmp_rr,(FR d, FR s))
 LOWFUNC(NONE,NONE,3,raw_fcmp_result_rr,(FW d, FR r, FR s))
 {
     int pr,ps;
+    uae_u8 *done[3];
 
     usereg(r);
     usereg(s);
@@ -2584,25 +2686,25 @@ LOWFUNC(NONE,NONE,3,raw_fcmp_result_rr,(FW d, FR r, FR s))
     emit_byte(0xc0+pr);   /* fld r */
     emit_byte(0xd8);
     emit_byte(0xe1+ps);   /* fsub s */
-    emit_byte(0xdb);
-    emit_byte(0xe8);      /* fucomi st(0): parity set if the result is a NaN */
-    emit_byte(0x7b);
-    emit_byte(14);        /* jnp done */
+    emit_fucomi_st0(0);   /* parity set if the result is a NaN */
+    done[0]=emit_jump8(0x7b);  /* jnp done */
     emit_byte(0xd9);
     emit_byte(0xc1+ps);   /* fld s */
     emit_byte(0xdf);
     emit_byte(0xea+pr);   /* fucomip r */
-    emit_byte(0x75);
-    emit_byte(8);         /* jne done: not equal */
-    emit_byte(0x7a);
-    emit_byte(6);         /* jp done: an operand is a NaN */
+    done[1]=emit_jump8(0x75);  /* jne done: not equal */
+    done[2]=emit_jump8(0x7a);  /* jp done: an operand is a NaN */
+    /* Equal infinities: the 68k raises nothing for inf-inf here */
+    emit_fnclex();
     emit_byte(0xdd);
     emit_byte(0xd8);      /* drop the NaN */
     emit_byte(0xd9);
     emit_byte(0xe8);      /* fld1 */
     emit_byte(0xd8);
     emit_byte(0xf1+ps);   /* fdiv s */
-    /* done: */
+    patch_jump8(done[0]);
+    patch_jump8(done[1]);
+    patch_jump8(done[2]);
     tos_make(d);
 }
 LENDFUNC(NONE,NONE,3,raw_fcmp_result_rr,(FW d, FR r, FR s))
