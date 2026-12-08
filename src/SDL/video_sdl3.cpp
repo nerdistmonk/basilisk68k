@@ -1110,18 +1110,20 @@ bool VideoInit(void)
 	}
 
 	// Find requested default mode with specified dimensions
-	uint32 default_id;
 	std::vector<VIDEO_MODE>::const_iterator i, end = VideoModes.end();
 	for (i = VideoModes.begin(); i != end; ++i) {
 		const VIDEO_MODE & mode = (*i);
-		if (VIDEO_MODE_X == (uint32)default_width && VIDEO_MODE_Y == (uint32)default_height && VIDEO_MODE_DEPTH == default_depth) {
-			default_id = VIDEO_MODE_RESOLUTION;
+		if (VIDEO_MODE_X == (uint32)default_width && VIDEO_MODE_Y == (uint32)default_height && VIDEO_MODE_DEPTH == default_depth)
 			break;
-		}
 	}
-	if (i == end) { // not found, use first available mode
-		const VIDEO_MODE & mode = VideoModes[0];
-		default_depth = VIDEO_MODE_DEPTH;
+	bool found = (i != end);
+	if (!found) // not found, use first available mode
+		i = VideoModes.begin();
+	uint32 default_id;
+	{
+		const VIDEO_MODE & mode = (*i);
+		if (!found)
+			default_depth = VIDEO_MODE_DEPTH;
 		default_id = VIDEO_MODE_RESOLUTION;
 	}
 

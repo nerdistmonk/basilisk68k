@@ -32,7 +32,6 @@ endforeach()
 
 option(ENABLE_STANDALONE_GUI "Build basilisk68kGUI, a standalone settings window" OFF)
 option(ENABLE_JIT_COMPILER "Enable the JIT compiler" ON)
-option(WITH_BINCUE "Allow CD-ROM images in bin/cue mode" OFF)
 option(ENABLE_WERROR "Treat compiler warnings in the project's own code as errors" OFF)
 set(ADDRESSING "fastest" CACHE STRING "Addressing mode: fastest, direct or banks")
 set_property(CACHE ADDRESSING PROPERTY STRINGS fastest direct banks)
@@ -277,9 +276,6 @@ endif()
 if(WANT_JIT)
   add_compile_definitions(USE_JIT USE_JIT_FPU)
 endif()
-if(WITH_BINCUE)
-  add_compile_definitions(BINCUE)
-endif()
 if(BII_HAVE_NO_PIE)
   add_link_options(-no-pie)
 endif()
@@ -299,7 +295,7 @@ set(BII_GEN_COMPSTBL "${CMAKE_CURRENT_BINARY_DIR}/compstbl.cpp")
 set(BII_MAIN_SOURCES
   ../core/main.cpp ../core/prefs.cpp ../core/prefs_items.cpp sys_unix.cpp ../core/rom_patches.cpp ../core/slot_rom.cpp
   ../core/rsrc_patches.cpp ../core/emul_op.cpp ../core/macos_util.cpp ../core/xpram.cpp xpram_unix.cpp ../core/timer.cpp ../core/cpu_speed.cpp
-  timer_unix.cpp ../core/adb.cpp ../core/serial.cpp ../core/ether.cpp ../core/sony.cpp ../core/disk.cpp ../core/cdrom.cpp
+  timer_unix.cpp ../core/adb.cpp ../core/serial.cpp ../core/ether.cpp ../core/sony.cpp ../core/disk.cpp ../core/cdrom.cpp ../core/bincue.cpp
   ../core/scsi.cpp ../core/video.cpp ../core/audio.cpp ../core/extfs.cpp
   ../core/user_strings.cpp user_strings_unix.cpp rpc_unix.cpp gdb_stub.cpp
   ../core/vm_alloc.cpp ../core/sigsegv.cpp ../core/video_blit.cpp
@@ -313,9 +309,6 @@ set(BII_MAIN_SOURCES
 if(CAN_SLIRP)
   list(APPEND BII_MAIN_SOURCES slirp_glue.cpp)
 endif()
-if(WITH_BINCUE)
-  list(APPEND BII_MAIN_SOURCES ../core/bincue.cpp)
-endif()
 if(WANT_JIT)
   list(APPEND BII_MAIN_SOURCES ${BII_GEN_COMPSTBL} ${JIT_SOURCES})
 endif()
@@ -324,10 +317,7 @@ set(BII_GUI_SOURCES
   ../core/prefs.cpp prefs_unix.cpp ../SDL/prefs_editor_imgui.cpp ../SDL/imgui_app.cpp ../SDL/gamepad_unix.cpp ../SDL/extra_screens_sdl3.cpp
   ../imgui/imgui.cpp ../imgui/imgui_draw.cpp ../imgui/imgui_tables.cpp ../imgui/imgui_widgets.cpp
   ../imgui/backends/imgui_impl_sdl3.cpp ../imgui/backends/imgui_impl_sdlrenderer3.cpp
-  ../core/prefs_items.cpp ../core/user_strings.cpp user_strings_unix.cpp xpram_unix.cpp sys_unix.cpp rpc_unix.cpp)
-if(WITH_BINCUE)
-  list(APPEND BII_GUI_SOURCES ../core/bincue.cpp)
-endif()
+  ../core/prefs_items.cpp ../core/user_strings.cpp user_strings_unix.cpp xpram_unix.cpp sys_unix.cpp ../core/bincue.cpp rpc_unix.cpp)
 
 if(CAN_SLIRP)
   set(BII_SLIRP_SOURCES

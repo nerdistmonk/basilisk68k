@@ -40,9 +40,7 @@
 #define MONITOR_INTERRUPT_STREAM 0
 #define DISPLAY_EVERY 4
 
-#if defined(BINCUE)
 #include "bincue.h"
-#endif
 
 
 #define MAC_MAX_VOLUME 0x0100
@@ -133,9 +131,7 @@ static bool open_sdl_audio(void)
 	}
 	main_open_sdl_stream = stream;
 	silence_byte = SDL_GetSilenceValueForFormat(audio_spec.format);
-#if defined(BINCUE)
 	OpenAudio_bincue(audio_spec.freq, audio_spec.format, audio_spec.channels, silence_byte, (int)(get_audio_volume()*128));
-#endif
 
 	printf("Using SDL/%s audio output\n", SDL_GetCurrentAudioDriver());
 	audio_frames_per_block = 4096 >> PrefsFindInt32("sound_buffer");
@@ -212,9 +208,6 @@ void AudioInit(void)
 
 	// Init semaphore
 	audio_irq_done_sem = SDL_CreateSemaphore(0);
-#ifdef BINCUE
-	InitBinCue();
-#endif
 	// Open and initialize audio device
 	open_audio();
 }
@@ -239,9 +232,6 @@ void AudioExit(void)
 {
 	// Close audio device
 	close_audio();
-#ifdef BINCUE
-	ExitBinCue();
-#endif
 	// Delete semaphore
 	if (audio_irq_done_sem)
 		SDL_DestroySemaphore(audio_irq_done_sem);
@@ -419,12 +409,10 @@ static void SDLCALL stream_func(void *, SDL_AudioStream *stream, int stream_len,
 		// push any extra bytes, up to the target number, right away
 		stream_len = std::min(bytes_available, target_queue_size);
 	} else if (bytes_available == 0) {
-#if defined(BINCUE)
 		if (HaveAudioToMix_bincue()) {
 			// we are driving the rate entirely on behalf of the CD audio
 			stream_len = target_queue_size;
 		}
-#endif
 	}
 
 #if MONITOR_MAIN_STREAM
@@ -442,9 +430,7 @@ static void SDLCALL stream_func(void *, SDL_AudioStream *stream, int stream_len,
 	//SDL_AudioSpec audio_spec;
 	//int r = SDL_GetAudioStreamFormat(stream, NULL, &audio_spec);// little endianが帰ってくる
 	SDL_MixAudio(dst, src, audio_spec.format, stream_len, get_audio_volume());
-#if defined(BINCUE)
 	MixAudio_bincue(dst, stream_len);
-#endif
 	SDL_PutAudioStreamData(stream, dst, stream_len);
 }
 

@@ -272,6 +272,8 @@ static bool position2msf(const cdrom_drive_info &info, uint16 postype, uint32 po
 {
 	switch (postype) {
 		case 0:
+			// Logical block: LBA 0 is MSF 00:02:00
+			pos += 150;
 			m = pos / (60 * 75);
 			s = (pos / 75) % 60;
 			f = pos % 75;
@@ -313,8 +315,6 @@ static bool position2msf(const cdrom_drive_info &info, uint16 postype, uint32 po
 
 void CDROMInit(void)
 {
-	SysAddCDROMPrefs();
-	
 	// Add drives specified in preferences
 	int index = 0;
 	const char *str;

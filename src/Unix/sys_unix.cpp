@@ -24,6 +24,7 @@
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <errno.h>
+#include <grp.h>
 #include <unistd.h>
 #include <string>
 
@@ -41,9 +42,7 @@
 #include "user_strings.h"
 #include "sys.h"
 
-#if defined(BINCUE)
 #include "bincue.h"
-#endif
 
 
 
@@ -67,10 +66,11 @@ struct mac_file_handle {
 
 	int cdrom_cap;		// CD-ROM capability flags (only valid if is_cdrom is true)
 
-#if defined(BINCUE)
 	bool is_bincue;		// Flag: BIN CUE file
 	void *bincue_fd;
-#endif
+
+	void *cdaudio;		// CD player for a real drive's audio (made on first use)
+	struct cdaudio_ctx *cdaudio_ctx;
 };
 
 // Open file handles
@@ -82,6 +82,7 @@ static open_mac_file_handle *open_mac_file_handles = NULL;
 
 // Prototypes
 static void cdrom_close(mac_file_handle *fh);
+static void close_drive_audio(mac_file_handle *fh);
 static bool cdrom_open(mac_file_handle *fh, const char *path = NULL);
 
 
@@ -257,36 +258,6 @@ void SysAddDiskPrefs(void)
 
 
 /*
- *  This gets called when no "cdrom" prefs items are found
- *  It scans for available CD-ROM drives and adds appropriate prefs items
- */
-
-void SysAddCDROMPrefs(void)
-{
-	// Don't scan for drives if nocdrom option given
-	if (PrefsFindBool("nocdrom"))
-		return;
-
-	if (access("/dev/.devfsd", F_OK) < 0)
-		PrefsAddString("cdrom", "/dev/cdrom");
-	else {
-		DIR *cd_dir = opendir("/dev/cdroms");
-		if (cd_dir) {
-			struct dirent *cdrom_dev;
-			while ((cdrom_dev = readdir(cd_dir)) != NULL) {
-				if (strcmp(cdrom_dev->d_name, ".") != 0 && strcmp(cdrom_dev->d_name, "..") != 0) {
-					char cd_dev[PATH_MAX];
-					snprintf(cd_dev, sizeof(cd_dev), "/dev/cdroms/%s", cdrom_dev->d_name);
-					PrefsAddString("cdrom", cd_dev);
-				}
-			}
-			closedir(cd_dir);
-		}
-	}
-}
-
-
-/*
  *  Open CD-ROM device and initialize internal data
  */
 
@@ -422,7 +393,6 @@ void *Sys_open(const char *name, bool read_only, bool is_cdrom)
 
 	// Open file/device
 
-#if defined(BINCUE)
 	void *binfd = open_bincue(name);
 	if (binfd) {
 		mac_file_handle *fh = open_filehandle(name);
@@ -434,7 +404,6 @@ void *Sys_open(const char *name, bool read_only, bool is_cdrom)
 		sys_add_mac_file_handle(fh);
 		return fh;
 	}
-#endif
 
 
 	int open_flags = (read_only ? O_RDONLY : O_RDWR);
@@ -481,7 +450,17 @@ void *Sys_open(const char *name, bool read_only, bool is_cdrom)
 		sys_add_mac_file_handle(fh);
 		return fh;
 	} else {
-		printf("WARNING: Cannot open %s (%s)\n", name, strerror(errno));
+		int err = errno;
+		printf("WARNING: Cannot open %s (%s)\n", name, strerror(err));
+
+		// The usual cause for a CD drive: it belongs to a group such as cdrom
+		struct stat st;
+		if (is_cdrom && err == EACCES && stat(name, &st) == 0 && st.st_gid != 0) {
+			struct group *g = getgrgid(st.st_gid);
+			if (g)
+				printf("  To use it, add yourself to the %s group (sudo usermod -aG %s $USER) and log in again.\n",
+				       g->gr_name, g->gr_name);
+		}
 		return NULL;
 	}
 }
@@ -499,10 +478,9 @@ void Sys_close(void *arg)
 
 	sys_remove_mac_file_handle(fh);
 
-#if defined(BINCUE)
 	if (fh->is_bincue)
 		close_bincue(fh->bincue_fd);
-#endif
+	close_drive_audio(fh);
 
 	if (fh->is_cdrom)
 		cdrom_close(fh);
@@ -525,10 +503,8 @@ size_t Sys_read(void *arg, void *buffer, loff_t offset, size_t length)
 	if (!fh)
 		return 0;
 
-#if defined(BINCUE)
 	if (fh->is_bincue)
 		return read_bincue(fh->bincue_fd, buffer, offset, length);
-#endif
 
 	// Seek to position
 	if (lseek(fh->fd, offset + fh->start_byte, SEEK_SET) < 0)
@@ -577,10 +553,8 @@ loff_t SysGetFileSize(void *arg)
 	if (!fh)
 		return 0;
 
-#if defined(BINCUE)
 	if (fh->is_bincue)
 		return size_bincue(fh->bincue_fd);
-#endif 
 
 	if (fh->is_file)
 		return fh->file_size;
@@ -613,6 +587,8 @@ void SysEject(void *arg)
 		}
 		fh->fd = open(fh->name, fh->read_only ? O_RDONLY : O_RDWR);
 	} else if (fh->is_cdrom) {
+		if (fh->cdaudio)
+			CDStop_bincue(fh->cdaudio);
 		ioctl(fh->fd, CDROMEJECT);
 		close(fh->fd);	// Close and reopen so the driver will see the media change
 		fh->fd = open(fh->name, O_RDONLY | O_NONBLOCK);
@@ -763,52 +739,26 @@ void SysAllowRemoval(void *arg)
  *  Read CD-ROM TOC (binary MSF format, 804 bytes max.)
  */
 
-bool SysCDReadTOC(void *arg, uint8 *toc)
+static bool read_drive_toc(int fd, uint8 *toc)
 {
-	mac_file_handle *fh = (mac_file_handle *)arg;
-	if (!fh)
+	uint8 *p = toc + 2;
+
+	// Header
+	cdrom_tochdr header;
+	if (ioctl(fd, CDROMREADTOCHDR, &header) < 0)
 		return false;
+	// The drive reports the track range; the TOC buffer holds at most 99 tracks plus the lead-out
+	if (header.cdth_trk1 >= header.cdth_trk0 && header.cdth_trk1 - header.cdth_trk0 >= 99)
+		return false;
+	*p++ = header.cdth_trk0;
+	*p++ = header.cdth_trk1;
 
-#if defined(BINCUE)
-	if (fh->is_bincue)
-		return readtoc_bincue(fh->bincue_fd, toc);
-#endif
-
-	if (fh->is_cdrom) {
-
-		uint8 *p = toc + 2;
-
-		// Header
-		cdrom_tochdr header;
-		if (ioctl(fh->fd, CDROMREADTOCHDR, &header) < 0)
-			return false;
-		// The drive reports the track range; the TOC buffer holds at most 99 tracks plus the lead-out
-		if (header.cdth_trk1 >= header.cdth_trk0 && header.cdth_trk1 - header.cdth_trk0 >= 99)
-			return false;
-		*p++ = header.cdth_trk0;
-		*p++ = header.cdth_trk1;
-
-		// Tracks
-		cdrom_tocentry entry;
-		for (int i=header.cdth_trk0; i<=header.cdth_trk1; i++) {
-			entry.cdte_track = i;
-			entry.cdte_format = CDROM_MSF;
-			if (ioctl(fh->fd, CDROMREADTOCENTRY, &entry) < 0)
-				return false;
-			*p++ = 0;
-			*p++ = (entry.cdte_adr << 4) | entry.cdte_ctrl;
-			*p++ = entry.cdte_track;
-			*p++ = 0;
-			*p++ = 0;
-			*p++ = entry.cdte_addr.msf.minute;
-			*p++ = entry.cdte_addr.msf.second;
-			*p++ = entry.cdte_addr.msf.frame;
-		}
-
-		// Leadout track
-		entry.cdte_track = CDROM_LEADOUT;
+	// Tracks
+	cdrom_tocentry entry;
+	for (int i=header.cdth_trk0; i<=header.cdth_trk1; i++) {
+		entry.cdte_track = i;
 		entry.cdte_format = CDROM_MSF;
-		if (ioctl(fh->fd, CDROMREADTOCENTRY, &entry) < 0)
+		if (ioctl(fd, CDROMREADTOCENTRY, &entry) < 0)
 			return false;
 		*p++ = 0;
 		*p++ = (entry.cdte_adr << 4) | entry.cdte_ctrl;
@@ -818,14 +768,123 @@ bool SysCDReadTOC(void *arg, uint8 *toc)
 		*p++ = entry.cdte_addr.msf.minute;
 		*p++ = entry.cdte_addr.msf.second;
 		*p++ = entry.cdte_addr.msf.frame;
+	}
 
-		// TOC size
-		int toc_size = p - toc;
-		*toc++ = toc_size >> 8;
-		*toc++ = toc_size & 0xff;
-		return true;
-	} else
+	// Leadout track
+	entry.cdte_track = CDROM_LEADOUT;
+	entry.cdte_format = CDROM_MSF;
+	if (ioctl(fd, CDROMREADTOCENTRY, &entry) < 0)
 		return false;
+	*p++ = 0;
+	*p++ = (entry.cdte_adr << 4) | entry.cdte_ctrl;
+	*p++ = entry.cdte_track;
+	*p++ = 0;
+	*p++ = 0;
+	*p++ = entry.cdte_addr.msf.minute;
+	*p++ = entry.cdte_addr.msf.second;
+	*p++ = entry.cdte_addr.msf.frame;
+
+	// TOC size
+	int toc_size = p - toc;
+	*toc++ = toc_size >> 8;
+	*toc++ = toc_size & 0xff;
+	return true;
+}
+
+bool SysCDReadTOC(void *arg, uint8 *toc)
+{
+	mac_file_handle *fh = (mac_file_handle *)arg;
+	if (!fh)
+		return false;
+
+	if (fh->is_bincue)
+		return readtoc_bincue(fh->bincue_fd, toc);
+
+	if (fh->is_cdrom)
+		return read_drive_toc(fh->fd, toc);
+	else
+		return false;
+}
+
+
+/*
+ *  CD audio. Images and real drives both play through the CD player in
+ *  bincue.cpp, which mixes the audio into the Mac's sound output. A drive's
+ *  audio is read digitally (CDROMREADAUDIO), not played through its analogue
+ *  output, which modern computers do not connect.
+ */
+
+struct cdaudio_ctx {
+	mac_file_handle *fh;	// for the TOC, read on the emulator's thread
+	char *path;
+	int fd;					// for audio, read on the player's thread only
+};
+
+static bool cdaudio_toc(void *ctx, uint8 *toc)
+{
+	return read_drive_toc(((cdaudio_ctx *)ctx)->fh->fd, toc);
+}
+
+static bool cdaudio_read(void *ctx, unsigned lba, int frames, uint8 *buf)
+{
+	cdaudio_ctx *c = (cdaudio_ctx *)ctx;
+	for (int attempt = 0; attempt < 2; attempt++) {
+		if (c->fd < 0)
+			c->fd = open(c->path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+		if (c->fd < 0)
+			return false;
+		cdrom_read_audio ra;
+		ra.addr.lba = lba;
+		ra.addr_format = CDROM_LBA;
+		ra.nframes = frames;
+		ra.buf = buf;
+		if (ioctl(c->fd, CDROMREADAUDIO, &ra) == 0)
+			return true;
+		// After a disc change the old descriptor may no longer read: open the drive again
+		close(c->fd);
+		c->fd = -1;
+	}
+	return false;
+}
+
+// The player for a drive's audio, or NULL for anything else
+static void *drive_audio(mac_file_handle *fh)
+{
+	if (!fh->is_cdrom || fh->is_file || fh->is_bincue)
+		return NULL;
+	if (!fh->cdaudio) {
+		cdaudio_ctx *c = new cdaudio_ctx;
+		c->fh = fh;
+		c->path = strdup(fh->name);
+		c->fd = -1;
+		fh->cdaudio_ctx = c;
+		fh->cdaudio = open_cdaudio(cdaudio_toc, cdaudio_read, c);
+	}
+	return fh->cdaudio;
+}
+
+static void close_drive_audio(mac_file_handle *fh)
+{
+	if (fh->cdaudio)
+		close_bincue(fh->cdaudio);	// stops its reader thread
+	fh->cdaudio = NULL;
+	if (cdaudio_ctx *c = fh->cdaudio_ctx) {
+		if (c->fd >= 0)
+			close(c->fd);
+		free(c->path);
+		delete c;
+	}
+	fh->cdaudio_ctx = NULL;
+}
+
+// The player for an image's or a drive's audio, or NULL
+static void *cd_player(mac_file_handle *fh)
+{
+	if (!fh)
+		return NULL;
+	if (fh->is_bincue)
+		return fh->bincue_fd;
+	return drive_audio(fh);
 }
 
 
@@ -835,39 +894,8 @@ bool SysCDReadTOC(void *arg, uint8 *toc)
 
 bool SysCDGetPosition(void *arg, uint8 *pos)
 {
-	mac_file_handle *fh = (mac_file_handle *)arg;
-	if (!fh)
-		return false;
-
-#if defined(BINCUE)
-	if (fh->is_bincue)
-		return GetPosition_bincue(fh->bincue_fd, pos);
-#endif
-
-	if (fh->is_cdrom) {
-		cdrom_subchnl chan;
-		chan.cdsc_format = CDROM_MSF;
-		if (ioctl(fh->fd, CDROMSUBCHNL, &chan) < 0)
-			return false;
-		*pos++ = 0;
-		*pos++ = chan.cdsc_audiostatus;
-		*pos++ = 0;
-		*pos++ = 12;	// Sub-Q data length
-		*pos++ = 0;
-		*pos++ = (chan.cdsc_adr << 4) | chan.cdsc_ctrl;
-		*pos++ = chan.cdsc_trk;
-		*pos++ = chan.cdsc_ind;
-		*pos++ = 0;
-		*pos++ = chan.cdsc_absaddr.msf.minute;
-		*pos++ = chan.cdsc_absaddr.msf.second;
-		*pos++ = chan.cdsc_absaddr.msf.frame;
-		*pos++ = 0;
-		*pos++ = chan.cdsc_reladdr.msf.minute;
-		*pos++ = chan.cdsc_reladdr.msf.second;
-		*pos++ = chan.cdsc_reladdr.msf.frame;
-		return true;
-	} else
-		return false;
+	void *player = cd_player((mac_file_handle *)arg);
+	return player && GetPosition_bincue(player, pos);
 }
 
 
@@ -877,26 +905,8 @@ bool SysCDGetPosition(void *arg, uint8 *pos)
 
 bool SysCDPlay(void *arg, uint8 start_m, uint8 start_s, uint8 start_f, uint8 end_m, uint8 end_s, uint8 end_f)
 {
-	mac_file_handle *fh = (mac_file_handle *)arg;
-	if (!fh)
-		return false;
-
-#if defined(BINCUE)
-	if (fh->is_bincue)
-		return CDPlay_bincue(fh->bincue_fd, start_m, start_s, start_f, end_m, end_s, end_f);
-#endif
-
-	if (fh->is_cdrom) {
-		cdrom_msf play;
-		play.cdmsf_min0 = start_m;
-		play.cdmsf_sec0 = start_s;
-		play.cdmsf_frame0 = start_f;
-		play.cdmsf_min1 = end_m;
-		play.cdmsf_sec1 = end_s;
-		play.cdmsf_frame1 = end_f;
-		return ioctl(fh->fd, CDROMPLAYMSF, &play) == 0;
-	} else
-		return false;
+	void *player = cd_player((mac_file_handle *)arg);
+	return player && CDPlay_bincue(player, start_m, start_s, start_f, end_m, end_s, end_f);
 }
 
 
@@ -906,19 +916,8 @@ bool SysCDPlay(void *arg, uint8 start_m, uint8 start_s, uint8 start_f, uint8 end
 
 bool SysCDPause(void *arg)
 {
-	mac_file_handle *fh = (mac_file_handle *)arg;
-	if (!fh)
-		return false;
-
-#if defined(BINCUE)
-	if (fh->is_bincue)
-		return CDPause_bincue(fh->bincue_fd);
-#endif
-
-	if (fh->is_cdrom) {
-		return ioctl(fh->fd, CDROMPAUSE) == 0;
-	} else
-		return false;
+	void *player = cd_player((mac_file_handle *)arg);
+	return player && CDPause_bincue(player);
 }
 
 
@@ -928,20 +927,8 @@ bool SysCDPause(void *arg)
 
 bool SysCDResume(void *arg)
 {
-	mac_file_handle *fh = (mac_file_handle *)arg;
-	if (!fh)
-		return false;
-
-#if defined(BINCUE)
-	if (fh->is_bincue)
-		return CDResume_bincue(fh->bincue_fd);
-#endif
-
-
-	if (fh->is_cdrom) {
-		return ioctl(fh->fd, CDROMRESUME) == 0;
-	} else
-		return false;
+	void *player = cd_player((mac_file_handle *)arg);
+	return player && CDResume_bincue(player);
 }
 
 
@@ -951,20 +938,8 @@ bool SysCDResume(void *arg)
 
 bool SysCDStop(void *arg, [[maybe_unused]] uint8 lead_out_m, [[maybe_unused]] uint8 lead_out_s, [[maybe_unused]] uint8 lead_out_f)
 {
-	mac_file_handle *fh = (mac_file_handle *)arg;
-	if (!fh)
-		return false;
-
-#if defined(BINCUE)
-	if (fh->is_bincue)
-		return CDStop_bincue(fh->bincue_fd);
-#endif
-
-
-	if (fh->is_cdrom) {
-		return ioctl(fh->fd, CDROMSTOP) == 0;
-	} else
-		return false;
+	void *player = cd_player((mac_file_handle *)arg);
+	return player && CDStop_bincue(player);
 }
 
 
@@ -972,19 +947,10 @@ bool SysCDStop(void *arg, [[maybe_unused]] uint8 lead_out_m, [[maybe_unused]] ui
  *  Perform CD audio fast-forward/fast-reverse operation starting from specified address
  */
 
-bool SysCDScan(void *arg, [[maybe_unused]] uint8 start_m, [[maybe_unused]] uint8 start_s, [[maybe_unused]] uint8 start_f, [[maybe_unused]] bool reverse)
+bool SysCDScan(void *arg, uint8 start_m, uint8 start_s, uint8 start_f, bool reverse)
 {
-	mac_file_handle *fh = (mac_file_handle *)arg;
-	if (!fh)
-		return false;
-	
-#if defined(BINCUE)
-	if (fh->is_bincue)
-		return CDScan_bincue(fh->bincue_fd,start_m,start_s,start_f,reverse);
-#endif
-	
-	// Not supported outside bincue
-	return false;
+	void *player = cd_player((mac_file_handle *)arg);
+	return player && CDScan_bincue(player, start_m, start_s, start_f, reverse);
 }
 
 
@@ -994,21 +960,8 @@ bool SysCDScan(void *arg, [[maybe_unused]] uint8 start_m, [[maybe_unused]] uint8
 
 void SysCDSetVolume(void *arg, uint8 left, uint8 right)
 {
-	mac_file_handle *fh = (mac_file_handle *)arg;
-	if (!fh)
-		return;
-	
-#if defined(BINCUE)
-	if (fh->is_bincue)
-		CDSetVol_bincue(fh->bincue_fd,left,right);
-#endif
-
-	if (fh->is_cdrom) {
-		cdrom_volctrl vol;
-		vol.channel0 = vol.channel2 = left;
-		vol.channel1 = vol.channel3 = right;
-		ioctl(fh->fd, CDROMVOLCTRL, &vol);
-	}
+	if (void *player = cd_player((mac_file_handle *)arg))
+		CDSetVol_bincue(player, left, right);
 }
 
 
@@ -1018,21 +971,7 @@ void SysCDSetVolume(void *arg, uint8 left, uint8 right)
 
 void SysCDGetVolume(void *arg, uint8 &left, uint8 &right)
 {
-	mac_file_handle *fh = (mac_file_handle *)arg;
-	if (!fh)
-		return;
-
 	left = right = 0;
-	
-#if defined(BINCUE)
-	if (fh->is_bincue)
-		CDGetVol_bincue(fh->bincue_fd,&left,&right);
-#endif
-	
-	if (fh->is_cdrom) {
-		cdrom_volctrl vol;
-		ioctl(fh->fd, CDROMVOLREAD, &vol);
-		left = vol.channel0;
-		right = vol.channel1;
-	}
+	if (void *player = cd_player((mac_file_handle *)arg))
+		CDGetVol_bincue(player, &left, &right);
 }

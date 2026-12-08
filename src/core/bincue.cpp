@@ -17,13 +17,19 @@
  */
 
 /* Geoffrey Brown 2010
- * Includes ideas from dosbox src/dos/cdrom_image.cpp 
+ * Includes ideas from dosbox src/dos/cdrom_image.cpp
  *
- * Limitations:	1) cue files must reference single bin file
- *              2) only supports raw mode1 data and audio
- *              3) no support for audio flags
- *              4) requires SDL audio
- *              5) limited cue file keyword support
+ * Disc layout and player rewritten for Basilisk68k (2026): every disc frame maps to
+ * a sector of the bin file or to silence (PREGAP, POSTGAP); addresses follow real
+ * discs (LBA 0 is MSF 00:02:00); a reader thread per image reads audio ahead, so the
+ * audio callback only copies frames already read.
+ *
+ * The player also plays a real drive's audio (open_cdaudio): the drive's TOC and
+ * raw frames come from callbacks, so its audio is read digitally, like an image's.
+ *
+ * Limitations:	1) one FILE per cue sheet (BINARY, or MOTOROLA for big-endian audio)
+ *              2) data tracks MODE1/2352, MODE1/2048 or MODE2/2352
+ *              3) audio plays only with the Mac's sound on (it is mixed into it)
  *
  * Creating cue/bin files:
  * 	cdrdao read-cd --read-raw --paranoia 3 foo.toc
@@ -33,15 +39,19 @@
 #include "sysdeps.h"
 #include <stdio.h>
 #include <stdlib.h>
-#include <ctype.h>
 #include <libgen.h>
 #include <string.h>
 #include <fcntl.h>
 #include <unistd.h>
 #include <sys/stat.h>
-#include <errno.h>
 
+#include <algorithm>
+#include <condition_variable>
 #include <list>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <vector>
 
 #include "my_sdl.h"
 
@@ -49,11 +59,16 @@
 #define DEBUG 0
 #include "debug.h"
 
-#define MAXTRACK 99		// Red Book maximum; toc[804] in cdrom.cpp holds 99 tracks plus the lead-out
-#define MAXLINE 512
+#define MAXTRACK 99			// Red Book maximum; toc[804] in cdrom.cpp holds 99 tracks plus the lead-out
+#define MAX_CUE_SIZE (1 << 20)	// a larger file is not taken for a cue sheet
 #define CD_FRAMES 75
-//#define RAW_SECTOR_SIZE		2352
-//#define COOKED_SECTOR_SIZE	2048
+#define RAW_FRAME 2352			// bytes in an audio frame (588 stereo 16-bit samples)
+#define MSF_OFFSET 150			// LBA 0 is MSF 00:02:00
+#define RING_FRAMES 150			// audio read ahead: 2 s
+#define READ_FRAMES 8			// frames per read
+#define SCAN_PLAY 6				// AudioScan plays 6 frames, then jumps (these values are from the
+#define SCAN_FORWARD 190		// "ATA Packet Interface for CD-ROMs" SCAN command's "Request to
+#define SCAN_REVERSE 150		// the implementer")
 
 // Bits of Track Control Field -- These are standard for scsi cd players
 
@@ -72,63 +87,64 @@
 #define CDROM_AUDIO_ERROR      0x14
 #define CDROM_AUDIO_NO_STATUS  0x15
 
-typedef unsigned char uint8;
-
-// cuefiles can be challenging as some information is
-// implied.  For example, there may a pregap (also postgap)
-// of silence that must be generated.  Here we implement
-// only the pregap.
-
 typedef struct {
 	int number;
-	unsigned int start;	// Track start in frames
-	unsigned int length;	// Track length in frames
-	loff_t fileoffset;		// Track frame start within file
-	unsigned int pregap;	// Silence in frames to generate
-	unsigned int postgap;	// Silence in frames to generate at end
 	unsigned char tcf;		// Track control field
+	int raw_size;			// Bytes per sector in the file
+	int cooked_size;		// Data bytes per sector
+	int header_size;		// Bytes before the data in each sector
+	int index0, index1;		// INDEX 00 (-1: none) and INDEX 01, in sectors of the file
+	unsigned pregap;		// Silence before the track that is not in the file, in frames
+	unsigned postgap;		// Silence after the track that is not in the file, in frames
+	// Layout, from the above
+	loff_t file_byte;		// File offset of the track's first sector in the file
+	unsigned file_frames;	// Sectors of the track in the file
+	unsigned begin;			// First disc frame (LBA) of the track: its pregap or INDEX 00
+	unsigned data_begin;	// Disc frame of the track's first sector from the file
+	unsigned start;			// INDEX 01, the track's address in the TOC
+	unsigned end;			// First disc frame after the track
 } Track;
 
 typedef struct {
 	char *binfile;			// Binary file name
-	unsigned int length;	// file length in frames
-	int binfh;				// binary file handle
-	int tcnt;				// number of tracks
-	Track tracks[MAXTRACK]; // Track management
-	int raw_sector_size;	// Raw bytes to read per sector
-	int cooked_sector_size; // Actual data bytes per sector (depends on Mode)
-	int header_size;		// Number of bytes used in header
-	int big_endian_audio;   // Expect raw audio samples in big-endian format
+	int binfh;				// Binary file handle
+	bool big_endian_audio;	// Raw audio samples are big-endian (MOTOROLA)
+	int tcnt;				// Number of tracks
+	Track tracks[MAXTRACK];
+	unsigned leadout;		// Disc frame of the lead-out
+	// A real drive instead of a bin file (open_cdaudio)
+	cdaudio_toc_func toc_func;
+	cdaudio_read_func read_func;
+	void *ctx;
 } CueSheet;
 
 typedef struct CDPlayer {
 	CueSheet *cs;				// cue sheet to play from
-	int audiofh;				// file handle for audio data
-	unsigned int audioposition; // current position from audiostart (bytes)
-	unsigned int audiostart;	// start position if playing (frame)
-	unsigned int audioend;		// end position if playing (frames)
-	unsigned int silence;		// pregap (silence) bytes
 	unsigned char audiostatus;	// See defines above for status
-	uint8 volume_left;			// CD player volume (left)
-	uint8 volume_right;			// CD player volume (right)
-	uint8 volume_mono;			// CD player single-channel volume
-	loff_t fileoffset;			// offset from file beginning to audiostart
 	bool audio_enabled;			// audio initialized for this player?
+	bool volume_set;			// has the Mac set the volume?
+	uint8 volume_left;			// CD player volume as the Mac sets it, 0-255
+	uint8 volume_right;
+	unsigned cur;				// disc frame being heard (or last heard)
+	unsigned next;				// next disc frame for the reader
+	unsigned end;				// play stops before this frame
 	bool scanning;				// is there currently scanning in progress
-	int reverse;                // for scanning, 0=forward, 1=reverse
+	bool reverse;				// for scanning: backwards
+	unsigned scan_begin;		// for scanning: first frame of the audio tracks being scanned
+	int scan_count;				// for scanning: frames read since the last jump
+	bool scan_done;				// for scanning: a reverse scan reached scan_begin
+	std::vector<uint8> ring;	// frames read ahead
+	std::vector<unsigned> ring_lba;	// their disc frames
+	int ring_head, ring_count;	// first frame held, frames held
+	int ring_off;				// bytes of the first frame already played
+	unsigned generation;		// changed when a command moves the play position
+	bool quit;					// for the reader thread
+	std::condition_variable wake;	// for the reader thread
+	std::thread reader;
+	std::vector<uint8> mixbuf;	// for MixAudio_bincue
+	std::vector<uint8> converted;
 	SDL_AudioStream *stream;
 } CDPlayer;
-
-// Minute,Second,Frame data type
-
-typedef struct {
-	int m, s, f; // note size matters since we scan for %d !
-} MSF;
-
-// Parser State
-
-static unsigned int totalPregap;
-static unsigned int prestart;
 
 // Current audio output settings
 
@@ -136,34 +152,20 @@ struct OutputSettings {
 	int freq;
 	int format; // SDL format
 	int channels;
-	int default_cd_player_volume;
+	int default_cd_player_volume;	// 0-128
 };
 
 static bool have_current_output_settings = false;
 static OutputSettings current_output_settings;
 
-// Audio System Variables
+// CD Player state; multiple players supported through list. player_lock guards
+// all of it, the players' fields and the settings above.
 
-static uint8 silence_byte;
-
-// CD Player state; multiple players supported through list
-
+static std::mutex player_lock;
 static std::list<CDPlayer*> players;
-CDPlayer* currently_playing = NULL;
+static CDPlayer* currently_playing = NULL;
 
-static SDL_Mutex *player_lock;
-#define LOCK_PLAYER		SDL_LockMutex(player_lock)
-#define UNLOCK_PLAYER	SDL_UnlockMutex(player_lock)
-
-void InitBinCue() {
-	player_lock = SDL_CreateMutex();
-}
-
-void ExitBinCue() {
-	SDL_DestroyMutex(player_lock);
-}
-
-CDPlayer* CSToPlayer(CueSheet* cs)
+static CDPlayer* CSToPlayer(CueSheet* cs)
 {
 	for (std::list<CDPlayer*>::iterator it = players.begin(); it != players.end(); ++it)
 		if (cs == (*it)->cs) // look for cuesheet matching existing player
@@ -171,455 +173,380 @@ CDPlayer* CSToPlayer(CueSheet* cs)
 	return NULL; // if no player with the cuesheet found, return null player
 }
 
-static void FramesToMSF(unsigned int frames, MSF *msf)
+// MSF address to disc frame (LBA); addresses in the 2 s before LBA 0 give 0
+static unsigned MSFToLBA(uint8 m, uint8 s, uint8 f)
 {
-	msf->m = frames/(60 * CD_FRAMES);
-	frames = frames%(60 * CD_FRAMES);
-	msf->s = frames/CD_FRAMES;
-	msf->f = frames%CD_FRAMES;
+	int frames = (m * 60 + s) * CD_FRAMES + f - MSF_OFFSET;
+	return frames < 0 ? 0 : frames;
 }
 
-static int MSFToFrames(MSF msf)
+static void FramesToMSF(unsigned frames, uint8 *msf)
 {
-	return (msf.m * 60 * CD_FRAMES) + (msf.s * CD_FRAMES) + msf.f;
+	msf[0] = frames / (60 * CD_FRAMES);
+	msf[1] = (frames / CD_FRAMES) % 60;
+	msf[2] = frames % CD_FRAMES;
+}
+
+// Track holding a disc frame (its pregap included), -1 for the lead-out and beyond
+static int LBAToTrack(const CueSheet *cs, unsigned lba)
+{
+	for (int i = 0; i < cs->tcnt; i++)
+		if (lba >= cs->tracks[i].begin && lba < cs->tracks[i].end)
+			return i;
+	return -1;
 }
 
 
-static int PositionToTrack(CueSheet *cs, unsigned int position)
+/*
+ *  Cue sheet parsing
+ */
+
+// Next word of a line, or a "quoted string"; NULL at the end
+static char *next_token(char **p)
 {
-	int i;
-	MSF msf;
-
-	FramesToMSF(position, &msf);
-
-	for (i = 0; i < cs->tcnt; i++) {
-		if ((position >= cs->tracks[i].start) &&
-			(position <= (cs->tracks[i].start + cs->tracks[i].length)))
-			break;
+	char *s = *p;
+	while (*s == ' ' || *s == '\t')
+		s++;
+	if (!*s) {
+		*p = s;
+		return NULL;
 	}
-	return i;
+	char *tok;
+	if (*s == '"') {
+		tok = ++s;
+		while (*s && *s != '"')
+			s++;
+	} else {
+		tok = s;
+		while (*s && *s != ' ' && *s != '\t')
+			s++;
+	}
+	if (*s)
+		*s++ = 0;
+	*p = s;
+	return tok;
 }
 
-static bool AddTrack(CueSheet *cs)
+// mm:ss:ff in frames
+static bool parse_msf(const char *s, int *frames)
 {
-	unsigned int skip = prestart;
-	Track *prev;
-	Track *curr = &(cs->tracks[cs->tcnt]);
-
-	prestart = 0;
-
-	if (skip > 0) {
-		if (skip > curr->start) {
-			D(bug("AddTrack: prestart > start\n"));
-			return false;
-		}
-	}
-
-	curr->fileoffset = curr->start * cs->raw_sector_size;
-
-	// now we patch up the indicated time
-
-	curr->start += totalPregap;
-
-	// curr->pregap is supposed to be part of this track, but it
-	// must be generated as silence
-
-	totalPregap += curr->pregap;
-
-	if (cs->tcnt == 0) {
-		if (curr->number != 1) {
-			D(bug("AddTrack: number != 1\n"));
-			return false;
-		}
-		cs->tcnt++;
-		return true;
-	}
-
-	prev = &(cs->tracks[cs->tcnt - 1]);
-
-	if (prev->start < skip)
-		prev->length = skip - prev->start - curr->pregap;
-	else
-		prev->length = curr->start - prev->start - curr->pregap;
-
-	// error checks
-
-	if (curr->number <= 1) {
-		D(bug("Bad track number %d\n", curr->number));
+	int m, sec, f;
+	char extra;
+	if (!s || sscanf(s, "%d:%d:%d%c", &m, &sec, &f, &extra) != 3 || m < 0 || sec < 0 || sec > 59 || f < 0 || f >= CD_FRAMES)
 		return false;
-	}
-	if ((prev->number + 1 != curr->number) && (curr->number != 0xAA)) {
-		D(bug("Bad track number %d\n", curr->number));
-		return false;
-	}
-	if (curr->start < prev->start + prev->length) {
-		D(bug("unexpected start %d\n", curr->start));
-		return false;
-	}
-
-	cs->tcnt++;
+	*frames = (m * 60 + sec) * CD_FRAMES + f;
 	return true;
 }
 
-static bool ParseCueSheet(FILE *fh, CueSheet *cs, const char *cuefile)
+// Keywords that say nothing about the layout. Rippers put them anywhere, FILE lines included.
+static bool ignored_keyword(const char *k)
 {
-	bool seen1st = false;
-	char line[MAXLINE];
-	unsigned int i_line=0;
-	char *keyword;
-	
-	totalPregap = 0;
-	prestart = 0;
-	
-	// Use Audio CD settings by default, otherwise data mode will be specified
-	cs->raw_sector_size = 2352;
-	cs->cooked_sector_size = 2352;
-	cs->header_size = 0;
-	cs->big_endian_audio = false;
-
-	while (fgets(line, MAXLINE, fh) != NULL) {
-		Track *curr = &cs->tracks[cs->tcnt];
-
-		// check for CUE file
-
-		if (!i_line && (strncmp("FILE", line, 4) != 0)) {
-			return false;
-		}
-		i_line++;
-
-		// extract keyword
-
-		if (NULL != (keyword = strtok(line, " \t\n\t"))) {
-			if (!strcmp("FILE", keyword)) {
-				char *filename;
-				char *filetype;
-
-				if (i_line > 1) {
-					D(bug("More than one FILE token\n"));
-					goto fail;	
-				}	
-				filename = strtok(NULL, "\"\t\n\r");
-				filetype = strtok(NULL, " \"\t\n\r");
-				if (!filename || !filetype) {
-					D(bug("Truncated FILE line\n"));
-					goto fail;
-				}
-				if (strcmp("BINARY", filetype) && strcmp("MOTOROLA", filetype)) {
-					D(bug("Not binary file %s\n", filetype));
-					goto fail;
-				}
-				else {
-					if (!strcmp("MOTOROLA", filetype))
-						cs->big_endian_audio = true;
-					char *tmp = strdup(cuefile);
-					char *b = dirname(tmp);
-					cs->binfile = (char *) malloc(strlen(b) + strlen(filename) + 2);
-					sprintf(cs->binfile, "%s/%s", b, filename);
-					free(tmp);
-				}
-			} else if (!strcmp("TRACK", keyword)) {
-				char *field;
-				int i_track;
-
-				if (seen1st) {
-					if (cs->tcnt + 1 >= MAXTRACK) {
-						D(bug("More than %d tracks\n", MAXTRACK));
-						goto fail;
-					}
-					if (!AddTrack(cs)){
-						D(bug("AddTrack failed \n"));
-						goto fail;
-					}
-					curr = &cs->tracks[cs->tcnt];
-				}
-
-				seen1st = true;
-
-				// parse track number
-
-				field = strtok(NULL, " \t\n\r");
-				if (!field || 1 != sscanf(field, "%d", &i_track)) {
-					D(bug("Expected  track number\n"));
-					goto fail;		
-				}
-				curr->number = i_track;
-
-				// parse track type and update sector size for data discs if applicable
-
-				field = strtok(NULL, " \t\n\r");
-				if (!field) {
-					D(bug("Expected track type\n"));
-					goto fail;
-				}
-				if (!strcmp("MODE1/2352", field)) { // red-book CD-ROM standard
-					curr->tcf = DATA;
-					cs->raw_sector_size = 2352;
-					cs->cooked_sector_size = 2048;
-					cs->header_size = 16; // remaining 288 bytes for error detection
-				} else if (!strcmp("MODE2/2352", field)) { // yellow-book CD-ROM standard
-					curr->tcf = DATA;
-					cs->raw_sector_size = 2352;
-					cs->cooked_sector_size = 2336; // no error bytes at end
-					cs->header_size = 16;
-				} else if (!strcmp("MODE1/2048", field)) { // pure data CD-ROM
-					curr->tcf = DATA;
-					cs->raw_sector_size = 2048;
-					cs->cooked_sector_size = 2048;
-					cs->header_size = 0; // no header or error bytes
-				} else if (!strcmp("AUDIO", field)) {
-					curr->tcf = AUDIO;
-				} else {
-					D(bug("Unexpected track type %s", field));
-					goto fail;
-				}
-
-			} else if (!strcmp("INDEX", keyword)) {
-				char *field;
-				int i_index;
-				MSF msf;
-
-				// parse INDEX number
-
-				field = strtok(NULL, " \t\n\r");
-				if (!field || 1 != sscanf(field, "%d", &i_index)) {
-					D(bug("Expected index number"));
-					goto fail;
-				}
-
-				// parse INDEX start
-
-				field = strtok(NULL, " \t\n\r");
-				if (!field || 3 != sscanf(field, "%d:%d:%d", 
-								 &msf.m, &msf.s, &msf.f)) {
-					D(bug("Expected index start frame\n"));
-					goto fail;
-				}
-
-				if (i_index == 1)
-					curr->start = MSFToFrames(msf);
-				else if (i_index == 0)
-					prestart = MSFToFrames(msf);
-			} else if (!strcmp("PREGAP", keyword)) {
-				MSF msf;
-				char *field = strtok(NULL, " \t\n\r");
-				if (!field || 3 != sscanf(field, "%d:%d:%d", 
-								 &msf.m, &msf.s, &msf.f)) {
-					D(bug("Expected pregap frame\n"));
-					goto fail;	
-				}
-				curr->pregap = MSFToFrames(msf);
-
-			} else if (!strcmp("POSTGAP", keyword)) {
-				MSF msf;
-				char *field = strtok(NULL, " \t\n\r");
-				if (!field || 3 != sscanf(field, "%d:%d:%d",
-								&msf.m, &msf.s, &msf.f)) {
-					D(bug("Expected postgap frame\n"));
-					goto fail;
-				}
-				curr->postgap = MSFToFrames(msf);
-				
-				// Ignored directives
-				
-			} else if (!strcmp("TITLE", keyword)) {
-			} else if (!strcmp("PERFORMER", keyword)) {
-			} else if (!strcmp("REM", keyword)) {
-			} else if (!strcmp("ISRC", keyword)) {
-			} else if (!strcmp("SONGWRITER", keyword)) {
-			} else {
-				D(bug("Unexpected keyword %s\n", keyword));
-				goto fail;		
-			}
-		}
-	}
-
-	AddTrack(cs); // add final track
-	return true;
-  fail:
+	static const char *const ignored[] = { "REM", "TITLE", "PERFORMER", "SONGWRITER", "CATALOG", "CDTEXTFILE", "ISRC" };
+	for (size_t i = 0; i < sizeof(ignored) / sizeof(ignored[0]); i++)
+		if (!strcmp(k, ignored[i]))
+			return true;
 	return false;
+}
+
+static bool ParseCueSheet(char *text, CueSheet *cs, const char *cuefile)
+{
+	bool seen_file = false;
+	Track *curr = NULL;
+
+	if ((uint8)text[0] == 0xef && (uint8)text[1] == 0xbb && (uint8)text[2] == 0xbf)
+		text += 3;	// UTF-8 byte order mark
+
+	char *next;
+	for (char *line = text; line; line = next) {
+		next = strchr(line, '\n');
+		if (next)
+			*next++ = 0;
+		char *p = line;
+		char *e = line + strlen(line);
+		while (e > line && (e[-1] == '\r' || e[-1] == ' ' || e[-1] == '\t'))
+			*--e = 0;
+
+		char *keyword = next_token(&p);
+		if (!keyword || ignored_keyword(keyword))
+			continue;
+
+		// Anything else before FILE: not a cue sheet
+		if (!seen_file && strcmp("FILE", keyword)) {
+			D(bug("Not a cue sheet: %s before FILE\n", keyword));
+			return false;
+		}
+
+		if (!strcmp("FILE", keyword)) {
+			if (seen_file) {
+				D(bug("More than one FILE\n"));
+				return false;
+			}
+			char *filename = next_token(&p);
+			char *filetype = next_token(&p);
+			if (!filename || !*filename || !filetype) {
+				D(bug("Truncated FILE line\n"));
+				return false;
+			}
+			if (strcmp("BINARY", filetype) && strcmp("MOTOROLA", filetype)) {
+				D(bug("Not binary file %s\n", filetype));
+				return false;
+			}
+			cs->big_endian_audio = !strcmp("MOTOROLA", filetype);
+			if (filename[0] == '/')
+				cs->binfile = strdup(filename);
+			else {
+				char *tmp = strdup(cuefile);
+				std::string path = std::string(dirname(tmp)) + "/" + filename;
+				free(tmp);
+				cs->binfile = strdup(path.c_str());
+			}
+			seen_file = true;
+
+		} else if (!strcmp("TRACK", keyword)) {
+			int number;
+			char *field = next_token(&p);
+			if (!field || 1 != sscanf(field, "%d", &number) || number < 1 || number > MAXTRACK) {
+				D(bug("Expected track number\n"));
+				return false;
+			}
+			if (cs->tcnt >= MAXTRACK || (cs->tcnt > 0 && number != cs->tracks[cs->tcnt - 1].number + 1)) {
+				D(bug("Bad track number %d\n", number));
+				return false;
+			}
+			curr = &cs->tracks[cs->tcnt++];
+			curr->number = number;
+			curr->index0 = curr->index1 = -1;
+
+			// track type and sector sizes
+			field = next_token(&p);
+			if (!field) {
+				D(bug("Expected track type\n"));
+				return false;
+			}
+			if (!strcmp("AUDIO", field)) {
+				curr->tcf = AUDIO;
+				curr->raw_size = curr->cooked_size = RAW_FRAME;
+				curr->header_size = 0;
+			} else if (!strcmp("MODE1/2352", field)) { // red-book CD-ROM standard
+				curr->tcf = DATA;
+				curr->raw_size = 2352;
+				curr->cooked_size = 2048;
+				curr->header_size = 16; // remaining 288 bytes for error detection
+			} else if (!strcmp("MODE2/2352", field)) { // yellow-book CD-ROM standard
+				curr->tcf = DATA;
+				curr->raw_size = 2352;
+				curr->cooked_size = 2336; // no error bytes at end
+				curr->header_size = 16;
+			} else if (!strcmp("MODE1/2048", field)) { // pure data CD-ROM
+				curr->tcf = DATA;
+				curr->raw_size = 2048;
+				curr->cooked_size = 2048;
+				curr->header_size = 0; // no header or error bytes
+			} else {
+				D(bug("Unexpected track type %s\n", field));
+				return false;
+			}
+
+		} else if (!strcmp("INDEX", keyword)) {
+			int index, frames;
+			char *field = next_token(&p);
+			if (!curr || !field || 1 != sscanf(field, "%d", &index) || !parse_msf(next_token(&p), &frames)) {
+				D(bug("Bad INDEX line\n"));
+				return false;
+			}
+			if (index == 0)
+				curr->index0 = frames;
+			else if (index == 1)
+				curr->index1 = frames;
+
+		} else if (!strcmp("PREGAP", keyword) || !strcmp("POSTGAP", keyword)) {
+			int frames;
+			if (!curr || !parse_msf(next_token(&p), &frames)) {
+				D(bug("Bad %s line\n", keyword));
+				return false;
+			}
+			if (keyword[1] == 'R')
+				curr->pregap = frames;
+			else
+				curr->postgap = frames;
+
+		} else if (!strcmp("FLAGS", keyword)) {
+			if (!curr) {
+				D(bug("FLAGS before TRACK\n"));
+				return false;
+			}
+			for (char *flag; (flag = next_token(&p)) != NULL; ) {
+				if (!strcmp("DCP", flag))
+					curr->tcf |= COPY;
+				else if (!strcmp("PRE", flag))
+					curr->tcf |= PREMPHASIS;
+				else if (!strcmp("4CH", flag))
+					curr->tcf |= FOURTRACK;
+			}
+
+		} else {
+			D(bug("Ignoring keyword %s\n", keyword));
+		}
+	}
+
+	if (!seen_file || cs->tcnt == 0) {
+		D(bug("No FILE or no TRACK\n"));
+		return false;
+	}
+	for (int i = 0; i < cs->tcnt; i++) {
+		const Track &t = cs->tracks[i];
+		if (t.index1 < 0 || (t.index0 >= 0 && t.index0 > t.index1)) {
+			D(bug("Track %d: no INDEX 01, or INDEX 00 after it\n", t.number));
+			return false;
+		}
+	}
+	return true;
+}
+
+// Places the tracks on the disc. A track's sectors in the file run from its
+// first index to the next track's; the last track's to the end of the file.
+static bool LayOutTracks(CueSheet *cs, loff_t file_size)
+{
+	for (int i = 0; i < cs->tcnt; i++) {
+		Track &t = cs->tracks[i];
+		int first = t.index0 >= 0 ? t.index0 : t.index1;
+		if (i == 0)
+			t.file_byte = (loff_t)first * t.raw_size;
+		else {
+			Track &p = cs->tracks[i - 1];
+			int pfirst = p.index0 >= 0 ? p.index0 : p.index1;
+			if (first <= p.index1) {
+				D(bug("Track %d starts before track %d's INDEX 01\n", t.number, p.number));
+				return false;
+			}
+			p.file_frames = first - pfirst;
+			t.file_byte = p.file_byte + (loff_t)p.file_frames * p.raw_size;
+		}
+	}
+	Track &last = cs->tracks[cs->tcnt - 1];
+	if (file_size < last.file_byte) {
+		D(bug("Binary file too short\n"));
+		return false;
+	}
+	last.file_frames = (file_size - last.file_byte) / last.raw_size;
+
+	unsigned lba = 0;
+	for (int i = 0; i < cs->tcnt; i++) {
+		Track &t = cs->tracks[i];
+		int first = t.index0 >= 0 ? t.index0 : t.index1;
+		if ((unsigned)(t.index1 - first) >= t.file_frames) {
+			D(bug("Track %d has no sectors after INDEX 01\n", t.number));
+			return false;
+		}
+		t.begin = lba;
+		lba += t.pregap;
+		t.data_begin = lba;
+		t.start = lba + (t.index1 - first);
+		lba += t.file_frames + t.postgap;
+		t.end = lba;
+	}
+	cs->leadout = lba;
+	return true;
 }
 
 static bool LoadCueSheet(const char *cuefile, CueSheet *cs)
 {
-	FILE *fh = NULL;
-	int binfh = -1;
-	struct stat buf;
-	Track *tlast = NULL;
-
-	if (cs) {
-		bzero(cs, sizeof(*cs));
-		if (!(fh = fopen(cuefile, "r")))
-			return false;
-
-		if (!ParseCueSheet(fh, cs, cuefile)) goto fail;
-
-		// Open bin file and find length
-		binfh = open(cs->binfile,O_RDONLY);
-		if (binfh < 0) {
-			D(bug("Can't read bin file %s\n", cs->binfile));
-			goto fail;
-		}
-
-		if (fstat(binfh, &buf)) {
-			D(bug("fstat returned error\n"));
-			goto fail;
-		}
-
-		// compute length of final track
-
-
-		tlast = &cs->tracks[cs->tcnt - 1];
-		{
-			// Signed, so a last track starting past the end of the file is caught
-			off_t last_length = buf.st_size/cs->raw_sector_size
-								- (off_t)tlast->start + totalPregap;
-
-			if (last_length < 0) {
-				D(bug("Binary file too short \n"));
-				goto fail;
-			}
-			tlast->length = last_length;
-		}
-
-		// save bin file length and pointer
-
-		cs->length = buf.st_size/cs->raw_sector_size;
-		cs->binfh = binfh;
-
-		fclose(fh);
-		return true;
-
-	  fail:
-		if (binfh >= 0)
-			close(binfh);	
-		fclose(fh);
-		free(cs->binfile);
+	// Only small regular files are looked at, so disk images and devices are not read
+	struct stat st;
+	if (stat(cuefile, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size > MAX_CUE_SIZE)
 		return false;
+	FILE *fh = fopen(cuefile, "rb");
+	if (!fh)
+		return false;
+	std::vector<char> text(st.st_size + 1);
+	size_t n = fread(text.data(), 1, st.st_size, fh);
+	fclose(fh);
+	text[n] = 0;
+	if (memchr(text.data(), 0, n))
+		return false;	// binary
 
-    }
+	cs->binfh = -1;
+	if (!ParseCueSheet(text.data(), cs, cuefile))
+		goto fail;
+
+	cs->binfh = open(cs->binfile, O_RDONLY | O_CLOEXEC);
+	if (cs->binfh < 0) {
+		D(bug("Can't read bin file %s\n", cs->binfile));
+		goto fail;
+	}
+	if (fstat(cs->binfh, &st) || !LayOutTracks(cs, st.st_size))
+		goto fail;
+	return true;
+
+  fail:
+	if (cs->binfh >= 0)
+		close(cs->binfh);
+	free(cs->binfile);
 	return false;
 }
 
-static void OpenPlayerStream(CDPlayer * player);
-static void ClosePlayerStream(CDPlayer * player);
 
+/*
+ *  Reading
+ */
 
-void *open_bincue(const char *name)
+// Audio frames from the disc; silence for gaps, data tracks and frames past the end
+static void read_audio(CueSheet *cs, unsigned lba, int n, uint8 *buf)
 {
-	CueSheet *cs = (CueSheet *) malloc(sizeof(CueSheet));
-	if (!cs) {
-		D(bug("malloc failed\n"));
-		return NULL;
-	}
-	if (LoadCueSheet(name, cs)) {
-		CDPlayer *player = (CDPlayer *) malloc(sizeof(CDPlayer));
-		player->cs = cs;
-		player->volume_left = 0;
-		player->volume_right = 0;
-		player->volume_mono = 0;
-		player->audio_enabled = false;
-		player->scanning = false;
-		if (player->audio_enabled)
-			player->audiostatus = CDROM_AUDIO_NO_STATUS;
-		else
-			player->audiostatus = CDROM_AUDIO_INVALID;
-		player->audiofh = dup(cs->binfh);
-
-		OpenPlayerStream(player);
-
-		// add to list of available CD players
-		players.push_back(player);
-
-		return cs;
-	}
-	else
-		free(cs);
-
-	return NULL;
-}
-
-void close_bincue(void *fh)
-{
-	CueSheet *cs = (CueSheet *) fh;
-	CDPlayer *player = CSToPlayer(cs);
-
-	if (cs && player) {
-		if (player == currently_playing) {
-			CDStop_bincue(fh);
-			assert(currently_playing == NULL);
-		}
-
-		players.remove(player);
-
-		free(cs);
-		ClosePlayerStream(player);
-		free(player);
+	for (int i = 0; i < n; i++, lba++, buf += RAW_FRAME) {
+		int k = LBAToTrack(cs, lba);
+		const Track *t = k >= 0 ? &cs->tracks[k] : NULL;
+		ssize_t got = 0;
+		if (t && !(t->tcf & DATA) && lba >= t->data_begin && lba < t->data_begin + t->file_frames)
+			got = pread(cs->binfh, buf, RAW_FRAME, t->file_byte + (loff_t)(lba - t->data_begin) * RAW_FRAME);
+		if (got < 0)
+			got = 0;
+		if (got < RAW_FRAME)
+			memset(buf + got, 0, RAW_FRAME - got);
 	}
 }
 
 /*
  * File read (cooked)
- * Data are stored in raw sectors of which only COOKED_SECTOR_SIZE
- * bytes are valid -- the remaining include header bytes at the beginning
- * of each raw sector and RAW_SECTOR_SIZE - COOKED_SECTOR_SIZE - bytes
- * at the end for error correction
+ * Data are stored in raw sectors of which only cooked_size bytes are valid --
+ * the remaining include header bytes at the beginning of each raw sector and
+ * error correction bytes at the end. The sizes depend on the track's mode.
+ * Offsets count in blocks of the first track's cooked size.
  *
- * The actual number of bytes used for header, raw, cooked, error depend
- * on mode specified in the cuesheet
- *
- * We assume that a read request can land in the middle of
- * sector.  We compute the byte address of that sector (sec)
- * and the offset of the first byte we want within that sector (secoff)
- *
- * Reading is performed one raw sector at a time, extracting as many
- * valid bytes as possible from that raw sector (available)
+ * A read request can land in the middle of a sector, so each sector is read
+ * whole and the bytes wanted copied out of it.
  */
 
 size_t read_bincue(void *fh, void *b, loff_t offset, size_t len)
 {
 	CueSheet *cs = (CueSheet *) fh;
-	
+	if (cs == NULL)
+		return 0;
+
 	size_t bytes_read = 0;						// bytes read so far
 	unsigned char *buf = (unsigned char *) b;	// target buffer
-	unsigned char secbuf[cs->raw_sector_size];		// temporary buffer
+	unsigned char secbuf[RAW_FRAME];			// one raw sector
+	const int block = cs->tracks[0].cooked_size;
 
-	off_t sec = ((offset/cs->cooked_sector_size) * cs->raw_sector_size);
-	off_t secoff = offset % cs->cooked_sector_size;
-
-	// sec contains location (in bytes) of next raw sector to read
-	// secoff contains offset within that sector at which to start
-	// reading since we can request a read that starts in the middle
-	// of a sector
-
-	if (cs == NULL || lseek(cs->binfh, sec, SEEK_SET) < 0) {
-		return -1;
-	}
 	while (len) {
+		unsigned lba = offset / block;
+		size_t secoff = offset % block;
+		int k = LBAToTrack(cs, lba);
+		if (k < 0)
+			break;
+		const Track &t = cs->tracks[k];
+		if (lba < t.data_begin || lba >= t.data_begin + t.file_frames)
+			break;	// in a gap: no sector in the file
 
-		// bytes available in next raw sector or len (bytes)
-		// we want whichever is less
-
-		size_t available = cs->cooked_sector_size - secoff;
-		available = (available > len) ? len : available;
-
-		// read the next raw sector
-
-		if (read(cs->binfh, secbuf, cs->raw_sector_size) != cs->raw_sector_size) {
-			return bytes_read;
-		}
-
-		// copy cooked sector bytes (skip header if needed, typically 16 bytes)
-		// we want out of those available
-
-		bcopy(&secbuf[cs->header_size+secoff], &buf[bytes_read], available);
-
-		// next sector we start at the beginning
-
-		secoff = 0;
-
-		// increment running count decrement request
+		size_t available = std::min(block - secoff, len);
+		if (t.header_size + secoff + available > (size_t)t.raw_size)
+			break;
+		if (pread(cs->binfh, secbuf, t.raw_size, t.file_byte + (loff_t)(lba - t.data_begin) * t.raw_size) != t.raw_size)
+			break;
+		memcpy(&buf[bytes_read], &secbuf[t.header_size + secoff], available);
 
 		bytes_read += available;
+		offset += available;
 		len -= available;
 	}
 	return bytes_read;
@@ -628,7 +555,8 @@ size_t read_bincue(void *fh, void *b, loff_t offset, size_t len)
 loff_t size_bincue(void *fh)
 {
 	if (fh) {
-		return ((CueSheet *)fh)->length * ((CueSheet *)fh)->cooked_sector_size;
+		CueSheet *cs = (CueSheet *) fh;
+		return (loff_t)cs->leadout * cs->tracks[0].cooked_size;
 	}
 	return 0;
 }
@@ -637,32 +565,25 @@ bool readtoc_bincue(void *fh, unsigned char *toc)
 {
 	CueSheet *cs = (CueSheet *) fh;
 	if (cs) {
-
-		MSF msf;
 		unsigned char *p = toc + 2;
 		*p++ = cs->tracks[0].number;
 		*p++ = cs->tracks[cs->tcnt - 1].number;
 		for (int i = 0; i < cs->tcnt; i++) {
-
-			FramesToMSF(cs->tracks[i].start, &msf);
 			*p++ = 0;
 			*p++ = 0x10 | cs->tracks[i].tcf;
 			*p++ = cs->tracks[i].number;
 			*p++ = 0;
 			*p++ = 0;
-			*p++ = msf.m;
-			*p++ = msf.s;
-			*p++ = msf.f;
+			FramesToMSF(cs->tracks[i].start + MSF_OFFSET, p);
+			p += 3;
 		}
-		FramesToMSF(cs->length, &msf);
 		*p++ = 0;
-		*p++ = 0x14;
+		*p++ = 0x10 | cs->tracks[cs->tcnt - 1].tcf;
 		*p++ = 0xAA;
 		*p++ = 0;
 		*p++ = 0;
-		*p++ = msf.m;
-		*p++ = msf.s;
-		*p++ = msf.f;
+		FramesToMSF(cs->leadout + MSF_OFFSET, p);
+		p += 3;
 
 		int toc_size = p - toc;
 		*toc++ = toc_size >> 8;
@@ -672,76 +593,222 @@ bool readtoc_bincue(void *fh, unsigned char *toc)
 	return false;
 }
 
-bool GetPosition_bincue(void *fh, uint8 *pos)
+
+// A drive's tracks from its TOC (SysCDReadTOC format). Read unlocked, since the
+// drive may have to spin up; put in place under the lock.
+static bool LoadDriveTOC(CueSheet *cs)
 {
-	CueSheet *cs = (CueSheet *) fh;
-	CDPlayer *player = CSToPlayer(cs);
-	
-	if (cs && player) {
-		MSF abs, rel;
-		int fpos = player->audioposition / cs->raw_sector_size + player->audiostart;
-		int trackno = PositionToTrack(cs, fpos);
-
-		if (!(player->audio_enabled))
-			return false;
-
-		FramesToMSF(fpos, &abs);
-		if (trackno < cs->tcnt) {
-			// compute position relative to start of frame
-
-			unsigned int position =  player->audioposition/cs->raw_sector_size +
-				player->audiostart - player->cs->tracks[trackno].start;
-
-			FramesToMSF(position, &rel);
-		}
-		else
-			FramesToMSF(0, &rel);
-
-		*pos++ = 0;
-		*pos++ = player->audiostatus;
-		*pos++ = 0;
-		*pos++ = 12; // Sub-Q data length
-		*pos++ = 0;
-		if (trackno < cs->tcnt)
-			*pos++ = 0x10 | cs->tracks[trackno].tcf;
-		*pos++ = (trackno < cs->tcnt) ? cs->tracks[trackno].number : 0xAA;
-		*pos++ = 1;  // track index
-		*pos++ = 0;
-		*pos++ = abs.m;
-		*pos++ = abs.s;
-		*pos++ = abs.f;
-		*pos++ = 0;
-		*pos++ = rel.m;
-		*pos++ = rel.s;
-		*pos++ = rel.f;
-//		*pos++ = 0;
-//		D(bug("CDROM position %02d:%02d:%02d track %02d\n", abs.m, abs.s, abs.f, trackno));
-		return true;
-	}
-	else
+	uint8 toc[804];
+	if (!cs->toc_func(cs->ctx, toc))
 		return false;
+	Track tracks[MAXTRACK];
+	int n = 0;
+	unsigned leadout = 0;
+	int len = std::min(toc[0] << 8 | toc[1], (int)sizeof(toc));
+	for (int i = 4; i + 8 <= len; i += 8) {
+		unsigned lba = MSFToLBA(toc[i + 5], toc[i + 6], toc[i + 7]);
+		if (toc[i + 2] == 0xaa) {
+			leadout = lba;
+			break;
+		}
+		if (n == MAXTRACK || (n > 0 && lba <= tracks[n - 1].start))
+			return false;
+		Track &t = tracks[n++];
+		t = Track();
+		t.number = toc[i + 2];
+		t.tcf = toc[i + 1] & 0x0f;
+		t.raw_size = t.cooked_size = RAW_FRAME;
+		t.index0 = -1;
+		t.begin = t.data_begin = t.start = lba;
+	}
+	if (n == 0 || leadout <= tracks[n - 1].start)
+		return false;
+	for (int i = 0; i < n; i++) {
+		tracks[i].end = i + 1 < n ? tracks[i + 1].start : leadout;
+		tracks[i].file_frames = tracks[i].end - tracks[i].begin;
+	}
+	std::lock_guard<std::mutex> lock(player_lock);
+	memcpy(cs->tracks, tracks, sizeof(Track) * n);
+	cs->tcnt = n;
+	cs->leadout = leadout;
+	return true;
 }
 
-void CDPause_playing(CDPlayer* player) {
+
+/*
+ *  Player
+ */
+
+// Reader thread: keeps the ring filled while the player plays
+static void reader_main(CDPlayer *player)
+{
+	std::vector<uint8> tmp(READ_FRAMES * RAW_FRAME);
+	std::unique_lock<std::mutex> lock(player_lock);
+	while (!player->quit) {
+		int room = RING_FRAMES - player->ring_count;
+		if (player->audiostatus != CDROM_AUDIO_PLAY || room == 0 || player->next >= player->end || player->scan_done) {
+			player->wake.wait(lock);
+			continue;
+		}
+		CueSheet *cs = player->cs;
+		unsigned lba = player->next, generation = player->generation;
+		int n = std::min({READ_FRAMES, room, (int)(player->end - lba)});
+		if (player->scanning)
+			n = std::min(n, SCAN_PLAY - player->scan_count);
+		// One track at a time, decided here: a drive's TOC can change while unlocked
+		int k = LBAToTrack(cs, lba);
+		bool audio = k >= 0 && !(cs->tracks[k].tcf & DATA);
+		if (k >= 0)
+			n = std::min(n, (int)(cs->tracks[k].end - lba));
+
+		lock.unlock();
+		if (!cs->read_func)
+			read_audio(cs, lba, n, tmp.data());
+		else if (!audio || !cs->read_func(cs->ctx, lba, n, tmp.data()))
+			memset(tmp.data(), 0, n * RAW_FRAME);
+		lock.lock();
+		if (generation != player->generation)
+			continue;	// a command moved the position meanwhile
+
+		for (int i = 0; i < n; i++) {
+			int slot = (player->ring_head + player->ring_count) % RING_FRAMES;
+			memcpy(&player->ring[slot * RAW_FRAME], &tmp[i * RAW_FRAME], RAW_FRAME);
+			player->ring_lba[slot] = lba + i;
+			player->ring_count++;
+		}
+		player->next = lba + n;
+
+		// In a scan we alternate playing frames and jumping frames
+		if (player->scanning && (player->scan_count += n) >= SCAN_PLAY) {
+			player->scan_count = 0;
+			if (!player->reverse)
+				player->next += SCAN_FORWARD;	// past the end ends the scan
+			else if (player->next >= player->scan_begin + SCAN_REVERSE)
+				player->next -= SCAN_REVERSE;
+			else
+				player->scan_done = true;
+		}
+	}
+}
+
+// Moves the play position: drops the frames read ahead
+static void seek_player(CDPlayer *player, unsigned start, unsigned end)
+{
+	player->generation++;
+	player->ring_head = player->ring_count = player->ring_off = 0;
+	player->cur = player->next = start;
+	player->end = end;
+	player->scan_count = 0;
+	player->scan_done = false;
+}
+
+// Takes len bytes from the ring; silence where nothing has been read yet or play has ended
+static void take_audio(CDPlayer *player, uint8 *out, int len)
+{
+	int done = 0;
+	while (done < len) {
+		if (player->ring_count == 0) {
+			if (player->next >= player->end || player->scan_done)
+				player->audiostatus = CDROM_AUDIO_COMPLETED;
+			break;
+		}
+		int slot = player->ring_head;
+		player->cur = player->ring_lba[slot];
+		int n = std::min(len - done, RAW_FRAME - player->ring_off);
+		memcpy(out + done, &player->ring[slot * RAW_FRAME + player->ring_off], n);
+		done += n;
+		player->ring_off += n;
+		if (player->ring_off == RAW_FRAME) {
+			player->ring_off = 0;
+			player->ring_head = (slot + 1) % RING_FRAMES;
+			player->ring_count--;
+		}
+	}
+	memset(out + done, 0, len - done);
+	player->wake.notify_one();
+}
+
+// The Mac's left and right volume, on 16-bit stereo samples
+static void apply_volume(CDPlayer *player, uint8 *buf, int len)
+{
+	int vol[2] = { player->volume_left, player->volume_right };
+	if (vol[0] == 255 && vol[1] == 255)
+		return;
+	bool be = player->cs->big_endian_audio;
+	for (int i = 0; i + 2 <= len; i += 2) {
+		uint8 *s = buf + i;
+		int16 v = be ? (int16)(s[0] << 8 | s[1]) : (int16)(s[1] << 8 | s[0]);
+		v = v * vol[(i >> 1) & 1] / 255;
+		if (be) {
+			s[0] = v >> 8;
+			s[1] = v;
+		} else {
+			s[0] = v;
+			s[1] = v >> 8;
+		}
+	}
+}
+
+// Pauses another player if needed
+static void CDPause_playing(CDPlayer* player)
+{
 	if (currently_playing && currently_playing != player) {
 		currently_playing->audiostatus = CDROM_AUDIO_PAUSED;
 		currently_playing = NULL;
 	}
 }
 
+static void start_playing(CDPlayer *player)
+{
+	CDPause_playing(player);
+	player->audiostatus = CDROM_AUDIO_PLAY;
+	currently_playing = player;
+	player->wake.notify_one();
+}
+
+bool GetPosition_bincue(void *fh, uint8 *pos)
+{
+	CueSheet *cs = (CueSheet *) fh;
+	if (cs && cs->read_func && cs->tcnt == 0)
+		LoadDriveTOC(cs);
+	std::lock_guard<std::mutex> lock(player_lock);
+	CDPlayer *player = CSToPlayer(cs);
+	if (!cs || !player || !player->audio_enabled || cs->tcnt == 0)
+		return false;
+
+	unsigned lba = player->cur;
+	int k = LBAToTrack(cs, lba);
+	const Track &t = cs->tracks[k >= 0 ? k : cs->tcnt - 1];
+	unsigned rel = k < 0 ? lba - cs->leadout : lba >= t.start ? lba - t.start : t.start - lba;
+
+	*pos++ = 0;
+	*pos++ = player->audiostatus;
+	*pos++ = 0;
+	*pos++ = 12; // Sub-Q data length
+	*pos++ = 0;
+	*pos++ = 0x10 | t.tcf;
+	*pos++ = k >= 0 ? t.number : 0xAA;
+	*pos++ = (k >= 0 && lba < t.start) ? 0 : 1;  // track index: 0 in the pregap
+	*pos++ = 0;
+	FramesToMSF(lba + MSF_OFFSET, pos);
+	pos += 3;
+	*pos++ = 0;
+	FramesToMSF(rel, pos);	// in the pregap, the time left to INDEX 01
+	return true;
+}
+
 bool CDPause_bincue(void *fh)
 {
 	CueSheet *cs = (CueSheet *) fh;
+	std::lock_guard<std::mutex> lock(player_lock);
 	CDPlayer *player = CSToPlayer(cs);
-	
 	if (cs && player) {
-		// Pause another player if needed
 		CDPause_playing(player);
-
 		player->scanning = false;
 		// doesn't matter if it was playing, just ensure it's now paused
 		player->audiostatus = CDROM_AUDIO_PAUSED;
-		currently_playing = NULL;
+		if (currently_playing == player)
+			currently_playing = NULL;
 		return true;
 	}
 	return false;
@@ -750,16 +817,17 @@ bool CDPause_bincue(void *fh)
 bool CDStop_bincue(void *fh)
 {
 	CueSheet *cs = (CueSheet *) fh;
+	std::lock_guard<std::mutex> lock(player_lock);
 	CDPlayer *player = CSToPlayer(cs);
-	
 	if (cs && player) {
-		// Pause another player if needed
 		CDPause_playing(player);
-		
+		player->scanning = false;
 		if (player->audiostatus != CDROM_AUDIO_INVALID)
 			player->audiostatus = CDROM_AUDIO_NO_STATUS;
-
-		currently_playing = NULL;
+		if (currently_playing == player)
+			currently_playing = NULL;
+		// A later resume carries on from what was heard last
+		seek_player(player, player->cur, player->end);
 		return true;
 	}
 	return false;
@@ -768,363 +836,163 @@ bool CDStop_bincue(void *fh)
 bool CDResume_bincue(void *fh)
 {
 	CueSheet *cs = (CueSheet *) fh;
+	std::lock_guard<std::mutex> lock(player_lock);
 	CDPlayer *player = CSToPlayer(cs);
-	
 	if (cs && player) {
-		// Pause another player if needed
-		CDPause_playing(player);
 		player->scanning = false;
-
 		// doesn't matter if it was paused, just ensure this one plays now
-		player->audiostatus = CDROM_AUDIO_PLAY;
-		currently_playing = player;
+		start_playing(player);
 		return true;
 	}
 	return false;
-}
-
-bool static PreparePlayOrScanAudio(CDPlayer *player) {
-	if (player->audio_enabled) {
-		player->audiostatus = CDROM_AUDIO_PLAY;
-		currently_playing = player;
-		return true;
-	} else {
-		D(bug("play but player audio not enabled\n"));
-		return false;
-	}
 }
 
 bool CDPlay_bincue(void *fh, uint8 start_m, uint8 start_s, uint8 start_f,
 				   uint8 end_m, uint8 end_s, uint8 end_f)
 {
 	CueSheet *cs = (CueSheet *) fh;
+	if (cs && cs->read_func && !LoadDriveTOC(cs))
+		return false;
+	std::lock_guard<std::mutex> lock(player_lock);
 	CDPlayer *player = CSToPlayer(cs);
-	bool result = false;
-	if (cs && player) {
-		LOCK_PLAYER;
+	if (!cs || !player)
+		return false;
 
-		// Pause another player if needed
-		CDPause_playing(player);
-		player->scanning = false;
+	unsigned start = MSFToLBA(start_m, start_s, start_f);
+	unsigned end = std::min(MSFToLBA(end_m, end_s, end_f), cs->leadout);
+	int track = LBAToTrack(cs, start);
+	D(bug("CDPlay_bincue %u-%u, track %d\n", start, end, track));
+	player->scanning = false;
 
-		int track;
-		MSF msf;
-
-		player->audiostatus = CDROM_AUDIO_NO_STATUS;
-
-		int cur_position_frames = (player->audioposition / cs->raw_sector_size) + player->audiostart;
-
-		player->audiostart = MSFToFrames((MSF){start_m, start_s, start_f});
-		player->audioend   = MSFToFrames((MSF){end_m, end_s, end_f});
-
-		track = PositionToTrack(player->cs, player->audiostart);
-
-		[[maybe_unused]] int cur_track = PositionToTrack(player->cs, cur_position_frames);
-		MSF cur_msf;
-		FramesToMSF(cur_position_frames, &cur_msf);
-		D(bug("Track position check: requested play start %d m %d s %d f == track %d, current pos %d m %d s %d f == track %d\n",
-			start_m, start_s, start_f, track, cur_msf.m, cur_msf.s, cur_msf.f, cur_track));
-
-		if (track < player->cs->tcnt) {
-			player->audioposition = 0;
-
-			// here we need to compute silence
-
-			if (player->audiostart - player->cs->tracks[track].start >
-				player->cs->tracks[track].pregap)
-				player->silence = 0;
-			else
-				player->silence = (player->cs->tracks[track].pregap -
-								   player->audiostart +
-								   player->cs->tracks[track].start) * cs->raw_sector_size;
-
-			player->fileoffset = player->cs->tracks[track].fileoffset;
-
-			D(bug("file offset %d\n", (unsigned int) player->fileoffset));
-
-			// fix up file offset if beyond the silence bytes
-
-			if (!player->silence) // not at the beginning
-				player->fileoffset += (player->audiostart -
-									   player->cs->tracks[track].start -
-									   player->cs->tracks[track].pregap) * cs->raw_sector_size;
-
-			FramesToMSF(player->cs->tracks[track].start, &msf);
-			D(bug("CDPlay_bincue track %02d start %02d:%02d:%02d silence %d",
-				player->cs->tracks[track].number, msf.m, msf.s, msf.f,
-				player->silence/cs->raw_sector_size));
-			D(bug(" Stop %02u:%02u:%02u\n", end_m, end_s, end_f));
-		}
-		else {
-			D(bug("CDPlay_bincue: play beyond last track !\n"));
-		}
-
-		if (cs->tracks[track].tcf != AUDIO) {
-			D(bug("CDPlay_bincue: not playing data track %d!\n", track));
-		} else if (PreparePlayOrScanAudio(player)) {
-			result = true;
-		}
-		UNLOCK_PLAYER;
+	if (track < 0 || (cs->tracks[track].tcf & DATA) || !player->audio_enabled) {
+		D(bug("CDPlay_bincue: past the end, a data track or no audio\n"));
+		if (player->audio_enabled)
+			player->audiostatus = CDROM_AUDIO_NO_STATUS;
+		if (currently_playing == player)
+			currently_playing = NULL;
+		return false;
 	}
-	return result;
+	// A start at or after the end completes at once, as before
+	seek_player(player, start, end);
+	start_playing(player);
+	return true;
 }
 
-bool CDScan_bincue(void *fh, uint8 start_m, uint8 start_s, uint8 start_f, bool reverse) {
-	CueSheet *cs = (CueSheet *) fh;
-	CDPlayer *player = CSToPlayer(cs);
-	
-	if (cs && player) {
-		int goto_frame = MSFToFrames((MSF){start_m, start_s, start_f});
-
-		int scan_starting_track = PositionToTrack(cs, goto_frame);
-		if (cs->tracks[scan_starting_track].tcf != AUDIO) {
-			D(bug(" scan starting from non-audio track\n"));
-			return false;
-		}
-
-		/* Figure out the bounds of this audio region */
-		int first_audio_track = scan_starting_track;
-		int last_audio_track = scan_starting_track;
-
-		for (int track = scan_starting_track - 1; track >= 0               && cs->tracks[track].tcf == AUDIO; track--)
-			first_audio_track--;
-		for (int track = scan_starting_track + 1; track < player->cs->tcnt && cs->tracks[track].tcf == AUDIO; track++)
-			last_audio_track++;
-
-		player->audiostart = cs->tracks[first_audio_track].start;
-		player->fileoffset = cs->tracks[first_audio_track].fileoffset;
-		player->audioend = cs->tracks[last_audio_track].start + cs->tracks[last_audio_track].length;
-
-		player->silence = 0;
-
-		player->audioposition = (goto_frame - player->audiostart) * player->cs->raw_sector_size;
-		player->reverse = reverse;
-		player->scanning = true;
-
-
-		if (PreparePlayOrScanAudio(player)) {
-			return true;
-		}
-	}
-    return false;
-}
-
-void CDSetVol_bincue(void* fh, uint8 left, uint8 right) {
-	CueSheet *cs = (CueSheet *) fh;
-	CDPlayer *player = CSToPlayer(cs);
-	
-	if (cs && player) {
-		// Convert from classic Mac's 0-255 to 0-128;
-		// calculate mono mix as well in place of panning
-		player->volume_left = (left*128)/255;
-		player->volume_right = (right*128)/255;
-		player->volume_mono = (player->volume_left + player->volume_right)/2; // use avg
-	}
-}
-
-void CDGetVol_bincue(void* fh, uint8* left, uint8* right) {
-	CueSheet *cs = (CueSheet *) fh;
-	CDPlayer *player = CSToPlayer(cs);
-	
-	if (cs && player) {		// Convert from 0-128 to 0-255 scale
-		*left = (player->volume_left*255)/128;
-		*right = (player->volume_right*255)/128;
-	}
-}
-
-static uint8 *fill_buffer(int stream_len, CDPlayer* player)
+bool CDScan_bincue(void *fh, uint8 start_m, uint8 start_s, uint8 start_f, bool reverse)
 {
-	static uint8 *buf = 0;
-	static int bufsize = 0;
-	int offset = 0;
+	CueSheet *cs = (CueSheet *) fh;
+	if (cs && cs->read_func && !LoadDriveTOC(cs))
+		return false;
+	std::lock_guard<std::mutex> lock(player_lock);
+	CDPlayer *player = CSToPlayer(cs);
+	if (!cs || !player || !player->audio_enabled)
+		return false;
 
-	if (bufsize < stream_len) {
-		free(buf);
-		buf = (uint8 *) malloc(stream_len);
-		if (buf) {
-			bufsize = stream_len;
-		}
-		else {
-			D(bug("malloc failed \n"));
-			return NULL;
-		}
+	unsigned start = MSFToLBA(start_m, start_s, start_f);
+	int track = LBAToTrack(cs, start);
+	if (track < 0 || (cs->tracks[track].tcf & DATA)) {
+		D(bug(" scan starting from non-audio track\n"));
+		return false;
 	}
 
-	memset(buf, silence_byte, stream_len);
-		
-	if (player->audiostatus == CDROM_AUDIO_PLAY) {
-		int remaining_silence = player->silence - player->audioposition;
+	/* Figure out the bounds of this audio region */
+	int first = track, last = track;
+	while (first > 0 && !(cs->tracks[first - 1].tcf & DATA))
+		first--;
+	while (last + 1 < cs->tcnt && !(cs->tracks[last + 1].tcf & DATA))
+		last++;
 
-		int current_read_bytes_limit = -1;
-		int full_read_bytes_limit = -1;
-		int jump_bytes_after = 0;
-
-		if (player->scanning) {
-			/* In a scan we alternate playing frames and jumping frames */
-
-			/* These values are from the "ATA Packet Interface for CD-ROMs"
-			   SCAN command's "Request to the implementer" */
-			int play_frames = 6;
-			int jump_frames = player->reverse? -150 : 190;
-
-			/* For testing, use some big values so you can tell what's going on: */
-			/*
-			int play_frames = 75*2;
-			int jump_frames = player->reverse? -75*5 : 75*5;
-			*/
-
-			/* Let's call one block of frames to play and one gap in the direction we're seeking a cycle */
-			int cycle_size_frames = std::abs(play_frames + jump_frames);
-
-			full_read_bytes_limit = play_frames * player->cs->raw_sector_size;
-			jump_bytes_after = jump_frames * player->cs->raw_sector_size;
-
-			/* Let's make the cycles aligned to audiostart for convenience.
-			   Handle where we are in the cycle */
-			int cycle_size_bytes = cycle_size_frames * player->cs->raw_sector_size;
-			int cycle_bytes_offset = player->audioposition % cycle_size_bytes;
-			if (cycle_bytes_offset < full_read_bytes_limit) {
-				// in a play block
-				current_read_bytes_limit = full_read_bytes_limit - cycle_bytes_offset;
-			} else {
-				// currently in a gap, move to the start of the next play block
-				int delta = - cycle_bytes_offset + full_read_bytes_limit + jump_bytes_after;
-				if ((int)player->audioposition + delta < 0) {
-					player->audiostatus = CDROM_AUDIO_COMPLETED;
-					return buf;
-				}
-				player->audioposition += delta;
-				current_read_bytes_limit = full_read_bytes_limit;
-			}
-		}
-
-		int available;
-		do {
-			if (player->audiostart + player->audioposition/player->cs->raw_sector_size >= player->audioend) {
-				player->audiostatus = CDROM_AUDIO_COMPLETED;
-				return buf;
-			}
-
-			if (remaining_silence >= stream_len) {
-				player->audioposition += stream_len;
-				return buf;
-			}
-
-			if (remaining_silence > 0) {
-				offset += remaining_silence;
-				player->audioposition += remaining_silence;
-			}
-
-			available = ((player->audioend - player->audiostart) *
-						player->cs->raw_sector_size) - player->audioposition;
-			if (available > (stream_len - offset))
-				available = stream_len - offset;
-
-			bool hit_read_limit = false;
-			if (current_read_bytes_limit != -1) {
-				if (available >= current_read_bytes_limit) {
-					available = current_read_bytes_limit;
-					hit_read_limit = true;
-				}
-			}
-			current_read_bytes_limit = full_read_bytes_limit;
-
-			if (lseek(player->audiofh,
-					  player->fileoffset + player->audioposition - player->silence,
-						  SEEK_SET) < 0)
-				return NULL;
-
-			if (available < 0) {
-				player->audioposition += available; // correct end !;
-				available = 0;
-			}
-
-			ssize_t ret = 0;
-			if ((ret = read(player->audiofh, &buf[offset], available)) >= 0) {
-				player->audioposition += ret;
-				offset += ret;
-				available -= ret;
-			}
-
-			if ((int)player->audioposition + jump_bytes_after < 0) {
-				player->audiostatus = CDROM_AUDIO_COMPLETED;
-				return buf;
-			}
-			if (hit_read_limit)
-				player->audioposition += jump_bytes_after;
-		} while (player->scanning && offset < stream_len);
-
-		while (offset < stream_len) {
-			buf[offset++] = silence_byte;
-			if (available-- > 0){
-				player->audioposition++;
-			}
-		}
-	}
-	return buf;
+	seek_player(player, start, cs->tracks[last].end);
+	player->scan_begin = cs->tracks[first].begin;
+	player->scanning = true;
+	player->reverse = reverse;
+	start_playing(player);
+	return true;
 }
 
+void CDSetVol_bincue(void* fh, uint8 left, uint8 right)
+{
+	CueSheet *cs = (CueSheet *) fh;
+	std::lock_guard<std::mutex> lock(player_lock);
+	CDPlayer *player = CSToPlayer(cs);
+	if (cs && player) {
+		player->volume_left = left;
+		player->volume_right = right;
+		player->volume_set = true;
+	}
+}
 
-bool HaveAudioToMix_bincue() {
+void CDGetVol_bincue(void* fh, uint8* left, uint8* right)
+{
+	CueSheet *cs = (CueSheet *) fh;
+	std::lock_guard<std::mutex> lock(player_lock);
+	CDPlayer *player = CSToPlayer(cs);
+	if (cs && player) {
+		*left = player->volume_left;
+		*right = player->volume_right;
+	}
+}
+
+bool HaveAudioToMix_bincue()
+{
+	std::lock_guard<std::mutex> lock(player_lock);
 	return currently_playing != NULL;
 }
 
 void MixAudio_bincue(uint8 *stream, int dest_stream_len)
 {
-	if (!dest_stream_len) return;
+	if (!dest_stream_len)
+		return;
+	std::lock_guard<std::mutex> lock(player_lock);
+	CDPlayer *player = currently_playing;
+	if (!player || player->audiostatus != CDROM_AUDIO_PLAY || !player->stream)
+		return;
 
-	if (currently_playing) {
-		LOCK_PLAYER;
+	OutputSettings & o = current_output_settings;
 
-		CDPlayer *player = currently_playing;
+	/** How many bytes do we need in terms of source data (CD audio)? Whole sample frames. */
+	int source_channels_sample = 44100 * 2 * 2;
+	int dest_format_bytes = SDL_AUDIO_BYTESIZE((SDL_AudioFormat) o.format);
+	int dest_channels_sample = o.freq * o.channels * dest_format_bytes;
+	int src_stream_len = (int)((uint64) dest_stream_len * source_channels_sample / dest_channels_sample) & ~3;
 
-		OutputSettings & o = current_output_settings;
+	if (player->mixbuf.size() < (size_t)src_stream_len)
+		player->mixbuf.resize(src_stream_len);
+	take_audio(player, player->mixbuf.data(), src_stream_len);
+	apply_volume(player, player->mixbuf.data(), src_stream_len);
+	SDL_PutAudioStreamData(player->stream, player->mixbuf.data(), src_stream_len);
 
-		/** How many bytes do we need in terms of source data (CD audio)? */
-		int source_channels_sample = 44100 * 2 * 2;
-		int dest_format_bytes = SDL_AUDIO_BYTESIZE((SDL_AudioFormat) o.format);
-		int dest_channels_sample = o.freq * o.channels * dest_format_bytes;
-		int src_stream_len = (int)((uint64) dest_stream_len * source_channels_sample / dest_channels_sample);
-
-		if (player->audiostatus == CDROM_AUDIO_PLAY) {
-			//D(bug("MixAudio cd playing, player=0x%p\n", player));
-			uint8 *buf = fill_buffer(src_stream_len, player);
-			if (buf)
-				SDL_PutAudioStreamData(player->stream, buf, src_stream_len);
-			int avail = SDL_GetAudioStreamAvailable(player->stream);
-			if (avail >= dest_stream_len) {
-				//D(bug("have bytes avail %d stream len %d\n", avail, dest_stream_len));
-				uint8 converted[dest_stream_len];
-				SDL_GetAudioStreamData(player->stream, converted, dest_stream_len);
-				float volume = (float)player->volume_mono/128;
-				// Apply 60% volume while scanning (ff/reverse)
-				if (player->scanning) volume *= 0.6;
-				SDL_MixAudio(stream, converted, (SDL_AudioFormat) o.format, dest_stream_len, volume);
-			}
-		}
-		UNLOCK_PLAYER;
+	if (SDL_GetAudioStreamAvailable(player->stream) >= dest_stream_len) {
+		if (player->converted.size() < (size_t)dest_stream_len)
+			player->converted.resize(dest_stream_len);
+		SDL_GetAudioStreamData(player->stream, player->converted.data(), dest_stream_len);
+		// Apply 60% volume while scanning (ff/reverse)
+		SDL_MixAudio(stream, player->converted.data(), (SDL_AudioFormat) o.format, dest_stream_len, player->scanning ? 0.6f : 1.0f);
 	}
 }
 
-static void OpenPlayerStream(CDPlayer * player) {
+static void OpenPlayerStream(CDPlayer * player)
+{
 	if (!have_current_output_settings) {
 		player->stream = NULL;
 		return;
 	}
 	OutputSettings & o = current_output_settings;
 
-	// set player volume based on SDL volume
-	player->volume_left = player->volume_right = player->volume_mono = o.default_cd_player_volume;
+	// Until the Mac sets one, the volume follows the emulator's
+	if (!player->volume_set)
+		player->volume_left = player->volume_right = std::min(o.default_cd_player_volume * 255 / 128, 255);
 	// audio stream handles converting cd audio to destination output
-	D(bug("Opening player stream\n"))
+	D(bug("Opening player stream\n"));
 	SDL_AudioSpec src = { player->cs->big_endian_audio? SDL_AUDIO_S16BE : SDL_AUDIO_S16LE, 2, 44100 };
 	SDL_AudioSpec dst = { (SDL_AudioFormat)o.format, o.channels, o.freq };
 	player->stream = SDL_CreateAudioStream(&src, &dst);
 	if (player->stream == NULL) {
 		D(bug("Failed to open CD player audio stream using SDL!\n"));
-	}
-	else {
+	} else {
 		player->audio_enabled = true;
+		if (player->audiostatus == CDROM_AUDIO_INVALID)
+			player->audiostatus = CDROM_AUDIO_NO_STATUS;
 	}
 }
 
@@ -1133,33 +1001,90 @@ static void ClosePlayerStream(CDPlayer * player)
 	if (player->stream) // if audiostream has been opened, free it as well
 		SDL_DestroyAudioStream(player->stream);
 	player->stream = NULL;
+	player->audio_enabled = false;
 }
 
-void OpenAudio_bincue(int freq, int format, int channels, uint8 silence, int volume)
+static void *new_player(CueSheet *cs)
 {
+	CDPlayer *player = new CDPlayer();
+	player->cs = cs;
+	player->audiostatus = CDROM_AUDIO_INVALID;
+	player->ring.resize(RING_FRAMES * RAW_FRAME);
+	player->ring_lba.resize(RING_FRAMES);
+	{
+		std::lock_guard<std::mutex> lock(player_lock);
+		OpenPlayerStream(player);
+		players.push_back(player);
+	}
+	player->reader = std::thread(reader_main, player);
+	return cs;
+}
+
+void *open_bincue(const char *name)
+{
+	CueSheet *cs = new CueSheet();
+	if (!LoadCueSheet(name, cs)) {
+		delete cs;
+		return NULL;
+	}
+	return new_player(cs);
+}
+
+void *open_cdaudio(cdaudio_toc_func toc, cdaudio_read_func read, void *ctx)
+{
+	CueSheet *cs = new CueSheet();
+	cs->binfh = -1;
+	cs->toc_func = toc;
+	cs->read_func = read;
+	cs->ctx = ctx;
+	return new_player(cs);	// the TOC is read when play starts
+}
+
+void close_bincue(void *fh)
+{
+	CueSheet *cs = (CueSheet *) fh;
+	CDPlayer *player;
+	{
+		std::lock_guard<std::mutex> lock(player_lock);
+		player = CSToPlayer(cs);
+		if (!cs || !player)
+			return;
+		if (currently_playing == player)
+			currently_playing = NULL;
+		players.remove(player);
+		player->quit = true;
+		player->wake.notify_one();
+	}
+	player->reader.join();
+	ClosePlayerStream(player);
+	delete player;
+	if (cs->binfh >= 0)
+		close(cs->binfh);
+	free(cs->binfile);
+	delete cs;
+}
+
+void OpenAudio_bincue(int freq, int format, int channels, [[maybe_unused]] uint8 silence, int volume)
+{
+	std::lock_guard<std::mutex> lock(player_lock);
 	// save output audio params
 	current_output_settings = (OutputSettings){freq, format, channels, volume};
 	have_current_output_settings = true;
 	D(bug("OpenAudio_bincue freq %d format %s channels %d volume %d\n",
 		current_output_settings.freq, SDL_GetAudioFormatName((SDL_AudioFormat)current_output_settings.format),
 		current_output_settings.channels, current_output_settings.default_cd_player_volume));
-	// setup silence at init
-	silence_byte = silence;
 
 	// init players for these settings
-	for (std::list<CDPlayer*>::iterator it = players.begin(); it != players.end(); ++it)
-	{
-		CDPlayer *player = *it;
-		OpenPlayerStream(player);
+	for (std::list<CDPlayer*>::iterator it = players.begin(); it != players.end(); ++it) {
+		ClosePlayerStream(*it);
+		OpenPlayerStream(*it);
 	}
 }
 
-void CloseAudio_bincue() {
+void CloseAudio_bincue()
+{
+	std::lock_guard<std::mutex> lock(player_lock);
 	have_current_output_settings = false;
 	for (std::list<CDPlayer*>::iterator it = players.begin(); it != players.end(); ++it)
-	{
-		CDPlayer *player = *it;
-		ClosePlayerStream(player);
-	}
+		ClosePlayerStream(*it);
 }
-

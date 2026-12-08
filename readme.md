@@ -32,7 +32,7 @@
 - From the repository root, run `cmake -S src/Unix -B build` and then `cmake --build build -j$(nproc)`. The emulator is `build/basilisk68k`.
 - Options are set with `-D`, for example `-DENABLE_STANDALONE_GUI=ON`:
   - `ENABLE_STANDALONE_GUI` (OFF): also build `basilisk68kGUI`, the settings window on its own.
-  - `ENABLE_JIT_COMPILER` (ON), `WITH_BINCUE` (OFF).
+  - `ENABLE_JIT_COMPILER` (ON).
   - `ENABLE_WERROR` (OFF): stop the build on any compiler warning. The project's own code builds with `-Wall -Wextra -Wshadow` and no warnings; the bundled libslirp keeps its upstream settings and is not affected.
   - `ADDRESSING` (fastest): `fastest`, `direct` or `banks`. The JIT needs direct addressing, so `banks` turns it off.
 - Install with `cmake --install build`. The default prefix is `/usr/local`.
@@ -50,6 +50,11 @@ If you run Docker and a bridged Mac gets no network: Docker's firewall blocks tr
 ## Serial Ports
 - The Modem and Printer ports (Ports tab) can be connected to a USB serial adapter, a built-in serial port, or a program (`|command`, for example `|socat - TCP:bbs.example.com:23` for a telnet BBS). New setups start with both set to None.
 - Serial devices usually need you in the `dialout` group; the emulator tells you which group when it can't open a port. See [docs/serial.md](docs/serial.md).
+
+## CD-ROM
+- CD images (`.iso`, `.toast`, and `.cue` with its `.bin`, audio tracks included) go in the Volumes list with CD-ROM ticked. Real drives are added with **Add CD Drive...** on the Volumes tab; new setups have none.
+- CD audio, from images and real drives, is read digitally and played through the emulator's sound output, so it needs sound on.
+- CD drives usually need you in the `cdrom` group; the emulator tells you which group when it can't open a drive. See [docs/cdrom.md](docs/cdrom.md).
 
 ## Gamepads
 - In the Input tab, **Remap Controller** assigns each button, D-pad direction, stick direction and trigger to a Mac key. Bindings are saved per controller, and a change takes effect the next time the emulator starts.

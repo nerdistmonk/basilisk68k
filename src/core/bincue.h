@@ -1,5 +1,6 @@
 /*
- *  bincue.h -- support for cdrom image files in bin/cue format
+ *  bincue.h -- support for cdrom image files in bin/cue format, and the
+ *  CD audio player for them and for real drives
  *
  *  (C) 2010 Geoffrey Brown
  *
@@ -21,10 +22,15 @@
 #ifndef BINCUE_H
 #define BINCUE_H
 
-extern void InitBinCue();
-extern void ExitBinCue();
-
 extern void *open_bincue(const char *name);
+
+// A real drive's audio, read digitally and played by the same player. The
+// player calls toc() (SysCDReadTOC format) from the caller's thread when play
+// starts, and read() (raw 2352-byte frames from an LBA) from its reader thread.
+// Use the returned handle with the GetPosition/CD*_bincue calls and close_bincue.
+typedef bool (*cdaudio_toc_func)(void *ctx, uint8 *toc);
+typedef bool (*cdaudio_read_func)(void *ctx, unsigned lba, int frames, uint8 *buf);
+extern void *open_cdaudio(cdaudio_toc_func toc, cdaudio_read_func read, void *ctx);
 extern bool readtoc_bincue(void *, uint8 *);
 extern size_t read_bincue(void *, void *, loff_t,  size_t);
 extern loff_t size_bincue(void *);

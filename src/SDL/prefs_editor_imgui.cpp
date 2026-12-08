@@ -266,11 +266,7 @@ static bool has_ext(const std::string &path, const char *ext)
 
 static bool guess_if_cdrom(const std::string &path)
 {
-	return has_ext(path, ".iso") ||
-#ifdef BINCUE
-		has_ext(path, ".cue") ||
-#endif
-		has_ext(path, ".toast");
+	return has_ext(path, ".iso") || has_ext(path, ".cue") || has_ext(path, ".toast");
 }
 
 static std::string file_size_text(const std::string &path)
@@ -369,6 +365,94 @@ static void ask_create_volume(const std::string &path)
 	});
 }
 
+// CD drives for Add CD Drive: /dev/srN, by their /dev/disk/by-id name when
+// they have one (as the serial port lists do for USB adapters), leaving out
+// drives already in the volume list. found is set to the number of drives.
+static std::vector<preset_t> cd_drive_names(int &found)
+{
+	// Drives already listed, by the device they lead to (/dev/cdrom is a link to sr0)
+	std::vector<std::string> listed;
+	for (size_t i = 0; i < ed.volumes.size(); i++) {
+		char target[PATH_MAX];
+		if (realpath(ed.volumes[i].path.c_str(), target) != NULL)
+			listed.push_back(target);
+	}
+
+	std::vector<std::string> drives;
+	DIR *d = opendir("/dev");
+	if (d) {
+		struct dirent *de;
+		while ((de = readdir(d)) != NULL) {
+			const char *n = de->d_name;
+			if (strncmp(n, "sr", 2) != 0 || !isdigit((unsigned char)n[2]))
+				continue;
+			struct stat st;
+			if (stat(("/dev/" + std::string(n)).c_str(), &st) == 0 && S_ISBLK(st.st_mode))
+				drives.push_back(n);
+		}
+		closedir(d);
+	}
+	std::sort(drives.begin(), drives.end(), [](const std::string &x, const std::string &y) {
+		return strverscmp(x.c_str(), y.c_str()) < 0;
+	});
+	found = (int)drives.size();
+
+	// by-id links, sorted so the choice is stable; a wwn- name says nothing about the drive, so it comes last
+	std::vector<std::string> links;
+	d = opendir("/dev/disk/by-id");
+	if (d) {
+		struct dirent *de;
+		while ((de = readdir(d)) != NULL) {
+			if (de->d_name[0] != '.')
+				links.push_back(de->d_name);
+		}
+		closedir(d);
+	}
+	std::sort(links.begin(), links.end(), [](const std::string &x, const std::string &y) {
+		bool wx = x.compare(0, 4, "wwn-") == 0, wy = y.compare(0, 4, "wwn-") == 0;
+		return wx != wy ? wy : x < y;
+	});
+
+	std::vector<preset_t> names;
+	for (size_t i = 0; i < drives.size(); i++) {
+		std::string dev = "/dev/" + drives[i];
+		if (std::find(listed.begin(), listed.end(), dev) != listed.end())
+			continue;
+		preset_t p;
+		p.value = dev;
+		p.label = dev;
+		for (size_t j = 0; j < links.size(); j++) {
+			std::string link = "/dev/disk/by-id/" + links[j];
+			char target[PATH_MAX];
+			if (realpath(link.c_str(), target) != NULL && dev == target) {
+				p.value = link;
+				p.label = drives[i] + ": " + links[j];
+				break;
+			}
+		}
+		names.push_back(p);
+	}
+	return names;
+}
+
+static void ask_add_cd_drive(void)
+{
+	int found = 0;
+	std::vector<preset_t> drives = cd_drive_names(found);
+	imgui_modal_open("Add CD Drive", [drives, found]() {
+		if (drives.empty())
+			ImGui::TextUnformatted(found ? "Every CD drive is already in the list." : "No CD drives found.");
+		for (size_t i = 0; i < drives.size(); i++) {
+			if (ImGui::Selectable(drives[i].label.c_str(), false, ImGuiSelectableFlags_NoAutoClosePopups)) {
+				add_volume(drives[i].value, true);
+				return true;
+			}
+		}
+		ImGui::Spacing();
+		return ImGui::Button("Cancel", ImVec2(100, 0));
+	});
+}
+
 static void move_volume(int from, int to)
 {
 	if (from < 0 || from >= (int)ed.volumes.size() || from == to)
@@ -451,6 +535,9 @@ static void draw_volumes_pane(void)
 			add_volume(p, guess_if_cdrom(p));
 		});
 	}
+	ImGui::SameLine();
+	if (ImGui::Button("Add CD Drive...", ImVec2(120, 0)))
+		ask_add_cd_drive();
 	ImGui::SameLine();
 	if (ImGui::Button("Create...", ImVec2(120, 0))) {
 		imgui_browse_open(IMGUI_BROWSE_SAVE_FILE, GetString(STR_CREATE_VOLUME_TITLE), NULL,
