@@ -30,7 +30,12 @@
 #include <termios.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <grp.h>
+#include <limits.h>
 #include <poll.h>
+#include <pty.h>
+#include <signal.h>
+#include <spawn.h>
 
 #include <linux/lp.h>
 #include <linux/major.h>
@@ -42,10 +47,7 @@
 #include "prefs.h"
 #include "serial.h"
 #include "serial_defs.h"
-
-extern "C" {
-#include "sshpty.h"
-}
+#include "serial_termios2.h"
 
 
 #define DEBUG 0
@@ -92,15 +94,54 @@ static void close_wake_pipe(int p[2])
 	}
 }
 
+// Speed in bits per second of a baud rate code in the Mac's config word, or 0
+static uint32 mac_baud_rate(uint16 code)
+{
+	switch (code) {
+		case baud150: return 150;
+		case baud300: return 300;
+		case baud600: return 600;
+		case baud1200: return 1200;
+		case baud1800: return 1800;
+		case baud2400: return 2400;
+		case baud3600: return 3600;
+		case baud4800: return 4800;
+		case baud7200: return 7200;
+		case baud9600: return 9600;
+		case baud14400: return 14400;
+		case baud19200: return 19200;
+		case baud28800: return 28800;
+		case baud38400: return 38400;
+		case baud57600: return 57600;
+		default: return 0;
+	}
+}
+
+// Waits up to ms milliseconds for a child to exit; true once it has been reaped
+static bool wait_child(pid_t pid, int ms)
+{
+	for (int t = 0; ; t += 20) {
+		pid_t r = waitpid(pid, NULL, WNOHANG);
+		if (r == pid || (r < 0 && errno == ECHILD))
+			return true;
+		if (t >= ms)
+			return false;
+		usleep(20000);
+	}
+}
+
 // Driver private variables
 class XSERDPort : public SERDPort {
 public:
-	XSERDPort(const char *dev)
+	XSERDPort(const char *label, const char *dev)
 	{
+		port_label = label;
 		device_name = dev;
 		protocol = serial;
 		fd = -1;
 		pid = 0;
+		speed = 9600;
+		open_warned = false;
 		input_thread_active = output_thread_active = false;
 		input_wake[0] = input_wake[1] = output_wake[0] = output_wake[1] = -1;
 
@@ -125,6 +166,12 @@ public:
 		}
 		close_wake_pipe(input_wake);
 		close_wake_pipe(output_wake);
+
+		// Quitting with the port open: hang up and stop a |command
+		if (fd >= 0)
+			::close(fd);
+		fd = -1;
+		stop_child();
 	}
 
 	virtual int16 open(uint16 config);
@@ -136,16 +183,22 @@ public:
 
 private:
 	bool open_pty(void);
+	void stop_child(void);
+	void warn_open(const char *what, const char *name, int err);
+	uint32 apply(bool flush);
 	bool configure(uint16 config);
 	void set_handshake(uint32 s, bool with_dtr);
 	static void *input_func(void *arg);
 	static void *output_func(void *arg);
 
+	const char *port_label;				// "Modem port" or "Printer port", for messages
 	const char *device_name;			// Device name
-	enum {serial, parallel, pty, midi}
+	enum {serial, parallel, pty}
 		protocol;						// Type of device
 	int fd;								// FD of device
 	pid_t pid;							// PID of child process
+	uint32 speed;						// Speed in bits per second
+	bool open_warned;					// Flag: a failed open was already reported
 
 	volatile bool io_killed;			// Flag: KillIO called, I/O threads must not call deferred tasks
 	volatile bool quitting;				// Flag: Quit threads
@@ -177,8 +230,8 @@ private:
 void SerialInit(void)
 {
 	// Read serial preferences and create structs for both ports
-	the_serd_port[0] = new XSERDPort(PrefsFindString("seriala"));
-	the_serd_port[1] = new XSERDPort(PrefsFindString("serialb"));
+	the_serd_port[0] = new XSERDPort("Modem port", PrefsFindString("seriala"));
+	the_serd_port[1] = new XSERDPort("Printer port", PrefsFindString("serialb"));
 }
 
 
@@ -200,7 +253,7 @@ void SerialExit(void)
 int16 XSERDPort::open(uint16 config)
 {
 	// Don't open NULL name devices
-	if (device_name == NULL)
+	if (device_name == NULL || device_name[0] == 0)
 		return openErr;
 
 	// Init variables
@@ -213,15 +266,13 @@ int16 XSERDPort::open(uint16 config)
 		if (!open_pty())
 			goto open_error;
 	}
-	else if (!strcmp(device_name, "midi")) {
-		// MIDI:  not yet implemented
-		return openErr;
-	}
 	else {
 		// Device special file
-		fd = ::open(device_name, O_RDWR);
-		if (fd < 0)
+		fd = ::open(device_name, O_RDWR | O_CLOEXEC);
+		if (fd < 0) {
+			warn_open("cannot open", device_name, errno);
 			goto open_error;
+		}
 
 		// Parallel port?
 		struct stat st;
@@ -238,7 +289,10 @@ int16 XSERDPort::open(uint16 config)
 		mode.c_cflag |= HUPCL;
 		mode.c_cc[VMIN] = 1;
 		mode.c_cc[VTIME] = 0;
-		tcsetattr(fd, TCSAFLUSH, &mode);
+		speed = serial_get_speed(fd);
+		if (speed == 0)
+			speed = 9600;
+		apply(true);
 	}
 	configure(config);
 
@@ -274,10 +328,11 @@ open_error:
 		sem_destroy(&output_signal);
 		output_thread_active = false;
 	}
-	if (fd > 0) {
+	if (fd >= 0) {
 		::close(fd);
 		fd = -1;
 	}
+	stop_child();
 	close_wake_pipe(input_wake);
 	close_wake_pipe(output_wake);
 	return openErr;
@@ -358,48 +413,15 @@ int16 XSERDPort::control(uint32 pb, [[maybe_unused]] uint32 dce, uint16 code)
 		case kSERDBaudRate: {
 			if (protocol != serial)
 				return noErr;
+			// Any speed the port can do: most USB adapters set it exactly
 			uint16 rate = ReadMacInt16(pb + csParam);
-			speed_t baud_rate;
-			if (rate <= 50) {
-				rate = 50; baud_rate = B50;
-			} else if (rate <= 75) {
-				rate = 75; baud_rate = B75;
-			} else if (rate <= 110) {
-				rate = 110; baud_rate = B110;
-			} else if (rate <= 134) {
-				rate = 134; baud_rate = B134;
-			} else if (rate <= 150) {
-				rate = 150; baud_rate = B150;
-			} else if (rate <= 200) {
-				rate = 200; baud_rate = B200;
-			} else if (rate <= 300) {
-				rate = 300; baud_rate = B300;
-			} else if (rate <= 600) {
-				rate = 600; baud_rate = B600;
-			} else if (rate <= 1200) {
-				rate = 1200; baud_rate = B1200;
-			} else if (rate <= 1800) {
-				rate = 1800; baud_rate = B1800;
-			} else if (rate <= 2400) {
-				rate = 2400; baud_rate = B2400;
-			} else if (rate <= 4800) {
-				rate = 4800; baud_rate = B4800;
-			} else if (rate <= 9600) {
-				rate = 9600; baud_rate = B9600;
-			} else if (rate <= 19200) {
-				rate = 19200; baud_rate = B19200;
-			} else if (rate <= 38400) {
-				rate = 38400; baud_rate = B38400;
-			} else if (rate <= 57600) {
-				rate = 57600; baud_rate = B57600;
-			} else {
-				// Just for safety in case someone wants a rate between 57600 and 65535
-				rate = 57600; baud_rate = B57600;
-			}
+			if (rate < 50)
+				rate = 50;
+			speed = rate;
+			uint32 actual = apply(false);
+			if (actual != 0 && actual <= 0xffff)
+				rate = actual;
 			WriteMacInt16(pb + csParam, rate);
-			cfsetispeed(&mode, baud_rate);
-			cfsetospeed(&mode, baud_rate);
-			tcsetattr(fd, TCSANOW, &mode);
 			return noErr;
 		}
 
@@ -415,7 +437,7 @@ int16 XSERDPort::control(uint32 pb, [[maybe_unused]] uint32 dce, uint16 code)
 				mode.c_cflag &= ~HUPCL;
 			else
 				mode.c_cflag |= HUPCL;
-			tcsetattr(fd, TCSANOW, &mode);
+			apply(false);
 			return noErr;
 
 		case kSERDAssertDTR: {
@@ -462,18 +484,16 @@ int16 XSERDPort::control(uint32 pb, [[maybe_unused]] uint32 dce, uint16 code)
 		case kSERD115KBaud:
 			if (protocol != serial)
 				return noErr;
-			cfsetispeed(&mode, B115200);
-			cfsetospeed(&mode, B115200);
-			tcsetattr(fd, TCSANOW, &mode);
+			speed = 115200;
+			apply(false);
 			return noErr;
 
 		case kSERD230KBaud:
 		case kSERDSetHighSpeed:
 			if (protocol != serial)
 				return noErr;
-			cfsetispeed(&mode, B230400);
-			cfsetospeed(&mode, B230400);
-			tcsetattr(fd, TCSANOW, &mode);
+			speed = 230400;
+			apply(false);
 			return noErr;
 
 		default:
@@ -556,73 +576,129 @@ int16 XSERDPort::close()
 	close_wake_pipe(input_wake);
 	close_wake_pipe(output_wake);
 
-	// Close port
-	if (fd > 0)
+	// Close port; for a |command this hangs up its terminal
+	if (fd >= 0)
 		::close(fd);
 	fd = -1;
-
-	// Wait for the subprocess to exit
-	if (pid)
-		waitpid(pid, NULL, 0);
-	pid = 0;
+	stop_child();
 
 	return noErr;
 }
 
 
 /*
- * Open a process via ptys
+ *  Open a process via ptys: "|command" runs command with /bin/sh, with the
+ *  port as its terminal
  */
 
 bool XSERDPort::open_pty(void)
 {
-	// Talk to a process via a pty
-	char slave[128];
-	int slavefd;
-
 	protocol = pty;
-	if (!pty_allocate(&fd, &slavefd, slave, sizeof(slave)))
+	const char *command = device_name + 1;
+	int slavefd;
+	if (openpty(&fd, &slavefd, NULL, NULL, NULL) < 0) {
+		warn_open("cannot make a terminal for", command, errno);
+		fd = -1;
 		return false;
-		
-	fflush(stdout);
-	fflush(stderr);
-	switch (pid = fork()) {
-	case -1:				// error
-		return false;
-		break;
-	case 0:					// child
-		::close(fd);
-
-		/* Make the pseudo tty our controlling tty. */
-		pty_make_controlling_tty(&slavefd, slave);
-
-		// Use the slave fd for stdin, stdout, and stderr
-		for (int target = 0; target <= 2; target++) {
-			::close(target);
-			if (dup(slavefd) < 0) {
-				printf("serial_open:  could not dup pty: %s\n", strerror(errno));
-				exit(1);
-			}
-		}
-
-		// <should we be more paranoid about closing unused fds?>
-		// <should we drop privileges if running setuid?>
-
-		// Let the shell do the dirty work
-		execlp("/bin/sh", "/bin/sh", "-c", ++device_name, (char *)NULL);
-
-		// exec failed!
-		printf("serial_open:  could not exec %s: %s\n",
-			   "/bin/sh", strerror(errno));
-		exit(1);
-		break;
-	default:				// parent
-		// Pid was stored above
+	}
+	fcntl(fd, F_SETFD, FD_CLOEXEC);
+	char slave[PATH_MAX];
+	int err = ttyname_r(slavefd, slave, sizeof slave);
+	if (err != 0) {
+		warn_open("cannot make a terminal for", command, err);
 		::close(slavefd);
-		break;
+		return false;
 	}
 
+	// The command gets default signal handling, none of our open files, and its
+	// own session with the terminal as the controlling one: opening the terminal
+	// by name after setsid() makes it so, and a hangup then reaches the command.
+	posix_spawnattr_t attr;
+	posix_spawn_file_actions_t actions;
+	posix_spawnattr_init(&attr);
+	posix_spawn_file_actions_init(&actions);
+	sigset_t sigdef, sigmask;
+	sigfillset(&sigdef);	// The emulator ignores some signals; the command starts with none ignored
+	sigemptyset(&sigmask);
+	posix_spawnattr_setsigdefault(&attr, &sigdef);
+	posix_spawnattr_setsigmask(&attr, &sigmask);
+	posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSID);
+	posix_spawn_file_actions_addopen(&actions, 0, slave, O_RDWR, 0);
+	posix_spawn_file_actions_adddup2(&actions, 0, 1);
+	posix_spawn_file_actions_adddup2(&actions, 0, 2);
+#if defined(__GLIBC__)
+#if __GLIBC_PREREQ(2, 34)
+	posix_spawn_file_actions_addclosefrom_np(&actions, 3);
+#endif
+#endif
+
+	char *args[4] = { (char *)"/bin/sh", (char *)"-c", (char *)command, NULL };
+	err = posix_spawn(&pid, "/bin/sh", &actions, &attr, args, environ);
+	posix_spawn_file_actions_destroy(&actions);
+	posix_spawnattr_destroy(&attr);
+	::close(slavefd);
+	if (err != 0) {
+		pid = 0;
+		warn_open("cannot run", command, err);
+		return false;
+	}
 	return true;
+}
+
+
+/*
+ *  Wait for a |command to exit after its hangup. One that is still running
+ *  after 2 s, or ignores hangups, is stopped with its whole session, so
+ *  closing the port can't hang the emulator.
+ */
+
+void XSERDPort::stop_child(void)
+{
+	if (pid <= 0)
+		return;
+	if (!wait_child(pid, 2000)) {
+		kill(-pid, SIGTERM);
+		if (!wait_child(pid, 1000)) {
+			kill(-pid, SIGKILL);
+			while (waitpid(pid, NULL, 0) < 0 && errno == EINTR)
+				;
+		}
+	}
+	pid = 0;
+}
+
+
+/*
+ *  Report a port that can't be opened, once per launch
+ */
+
+void XSERDPort::warn_open(const char *what, const char *name, int err)
+{
+	if (open_warned)
+		return;
+	open_warned = true;
+	printf("WARNING: %s: %s %s: %s\n", port_label, what, name, strerror(err));
+
+	// The usual cause: the device belongs to a group such as dialout
+	struct stat st;
+	if (err == EACCES && stat(name, &st) == 0 && st.st_gid != 0) {
+		struct group *g = getgrgid(st.st_gid);
+		if (g)
+			printf("  To use it, add yourself to the %s group (sudo usermod -aG %s $USER) and log in again.\n",
+			       g->gr_name, g->gr_name);
+	}
+}
+
+
+/*
+ *  Send the terminal settings in "mode" and the speed in "speed" to the port.
+ *  Returns the speed the port reports, or 0.
+ */
+
+uint32 XSERDPort::apply(bool flush)
+{
+	return serial_set_termios2(fd, flush, mode.c_iflag, mode.c_oflag, mode.c_cflag, mode.c_lflag,
+	                           mode.c_cc, sizeof mode.c_cc, speed);
 }
 
 
@@ -636,13 +712,16 @@ bool XSERDPort::configure(uint16 config)
 	if (protocol != serial)
 		return true;
 
+	// Build the new settings in a copy, so a config word that is rejected changes nothing
+	struct termios m = mode;
+
 	// Set number of stop bits
 	switch (config & 0xc000) {
 		case stop10:
-			mode.c_cflag &= ~CSTOPB;
+			m.c_cflag &= ~CSTOPB;
 			break;
 		case stop20:
-			mode.c_cflag |= CSTOPB;
+			m.c_cflag |= CSTOPB;
 			break;
 		default:
 			return false;
@@ -651,18 +730,16 @@ bool XSERDPort::configure(uint16 config)
 	// Set parity mode
 	switch (config & 0x3000) {
 		case noParity:
-			mode.c_iflag &= ~INPCK;
-			mode.c_oflag &= ~PARENB;
+			m.c_iflag &= ~INPCK;
+			m.c_cflag &= ~(PARENB | PARODD);
 			break;
 		case oddParity:
-			mode.c_iflag |= INPCK;
-			mode.c_oflag |= PARENB;
-			mode.c_oflag |= PARODD;
+			m.c_iflag |= INPCK;
+			m.c_cflag |= PARENB | PARODD;
 			break;
 		case evenParity:
-			mode.c_iflag |= INPCK;
-			mode.c_oflag |= PARENB;
-			mode.c_oflag &= ~PARODD;
+			m.c_iflag |= INPCK;
+			m.c_cflag = (m.c_cflag | PARENB) & ~PARODD;
 			break;
 		default:
 			return false;
@@ -671,39 +748,27 @@ bool XSERDPort::configure(uint16 config)
 	// Set number of data bits
 	switch (config & 0x0c00) {
 		case data5:
-			mode.c_cflag = (mode.c_cflag & ~CSIZE) | CS5;
+			m.c_cflag = (m.c_cflag & ~CSIZE) | CS5;
 			break;
 		case data6:
-			mode.c_cflag = (mode.c_cflag & ~CSIZE) | CS6;
+			m.c_cflag = (m.c_cflag & ~CSIZE) | CS6;
 			break;
 		case data7:
-			mode.c_cflag = (mode.c_cflag & ~CSIZE) | CS7;
+			m.c_cflag = (m.c_cflag & ~CSIZE) | CS7;
 			break;
 		case data8:
-			mode.c_cflag = (mode.c_cflag & ~CSIZE) | CS8;
+			m.c_cflag = (m.c_cflag & ~CSIZE) | CS8;
 			break;
 	}
 
 	// Set baud rate
-	speed_t baud_rate;
-	switch (config & 0x03ff) {
-		case baud150: baud_rate = B150; break;
-		case baud300: baud_rate = B300; break;
-		case baud600: baud_rate = B600; break;
-		case baud1200: baud_rate = B1200; break;
-		case baud1800: baud_rate = B1800; break;
-		case baud2400: baud_rate = B2400; break;
-		case baud4800: baud_rate = B4800; break;
-		case baud9600: baud_rate = B9600; break;
-		case baud19200: baud_rate = B19200; break;
-		case baud38400: baud_rate = B38400; break;
-		case baud57600: baud_rate = B57600; break;
-		default:
-			return false;
-	}
-	cfsetispeed(&mode, baud_rate);
-	cfsetospeed(&mode, baud_rate);
-	tcsetattr(fd, TCSANOW, &mode);
+	uint32 rate = mac_baud_rate(config & 0x03ff);
+	if (rate == 0)
+		return false;
+
+	mode = m;
+	speed = rate;
+	apply(false);
 	return true;
 }
 
@@ -733,7 +798,7 @@ void XSERDPort::set_handshake(uint32 s, bool with_dtr)
 	}
 
 	D(bug(" %sware flow control\n", mode.c_cflag & CRTSCTS ? "hard" : "soft"));
-	tcsetattr(fd, TCSANOW, &mode);
+	apply(false);
 }
 
 

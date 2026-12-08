@@ -35,7 +35,6 @@ extern void SysExit(void);
 extern void SysAddFloppyPrefs(void);
 extern void SysAddDiskPrefs(void);
 extern void SysAddCDROMPrefs(void);
-extern void SysAddSerialPrefs(void);
 
 /*
  *  These routines are used for reading from and writing to disk files

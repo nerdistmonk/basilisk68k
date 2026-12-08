@@ -287,22 +287,6 @@ void SysAddCDROMPrefs(void)
 
 
 /*
- *  Add default serial prefs (must be added, even if no ports present)
- */
-
-void SysAddSerialPrefs(void)
-{
-	if (access("/dev/.devfsd", F_OK) < 0) {
-		PrefsAddString("seriala", "/dev/ttyS0");
-		PrefsAddString("serialb", "/dev/ttyS1");
-	} else {
-		PrefsAddString("seriala", "/dev/tts/0");
-		PrefsAddString("serialb", "/dev/tts/1");
-	}
-}
-
-
-/*
  *  Open CD-ROM device and initialize internal data
  */
 

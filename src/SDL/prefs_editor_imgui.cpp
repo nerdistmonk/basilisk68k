@@ -201,7 +201,8 @@ static void combo_str_pref(const char *id, const char *pref, const str_item_t *i
 }
 
 // Text entry with a drop-down of presets.
-static bool edit_combo(const char *id, std::string &text, const std::vector<preset_t> &presets, float width, bool enabled = true)
+static bool edit_combo(const char *id, std::string &text, const std::vector<preset_t> &presets, float width, bool enabled = true,
+                       const char *hint = NULL)
 {
 	bool changed = false;
 	std::string arrow_id = std::string("##arrow") + id;
@@ -211,7 +212,7 @@ static bool edit_combo(const char *id, std::string &text, const std::vector<pres
 	ImGui::SetNextItemWidth(width - arrow - ImGui::GetStyle().ItemInnerSpacing.x);
 	char buf[256];
 	snprintf(buf, sizeof buf, "%s", text.c_str());
-	if (ImGui::InputText(id, buf, sizeof buf)) {
+	if (hint ? ImGui::InputTextWithHint(id, hint, buf, sizeof buf) : ImGui::InputText(id, buf, sizeof buf)) {
 		text = buf;
 		changed = true;
 	}
@@ -1071,11 +1072,11 @@ static void draw_tap_mac(void)
 static void draw_ports_pane(void)
 {
 	label("Modem port:");
-	if (edit_combo("##seriala", ed.seriala, ed.serial_presets, 260))
-		PrefsReplaceString("seriala", ed.seriala.c_str());
+	if (edit_combo("##seriala", ed.seriala, ed.serial_presets, 260, true, "None"))
+		set_string_pref("seriala", ed.seriala);
 	label("Printer port:");
-	if (edit_combo("##serialb", ed.serialb, ed.serial_presets, 260))
-		PrefsReplaceString("serialb", ed.serialb.c_str());
+	if (edit_combo("##serialb", ed.serialb, ed.serial_presets, 260, true, "None"))
+		set_string_pref("serialb", ed.serialb);
 	label("Ethernet interface:");
 	if (edit_combo("##ether", ed.ether, ed.ether_presets, 260, ethernet_usable()))
 		PrefsReplaceString("ether", ed.ether.c_str());
@@ -1486,27 +1487,80 @@ static bool prefs_frame(void *)
  *  Loading state from the prefs
  */
 
+// Ports for the Modem and Printer port lists: None, then USB serial adapters
+// (by their /dev/serial/by-id name when they have one, as it stays the same
+// when replugged), then built-in ports with hardware behind them
 static std::vector<preset_t> serial_port_names(void)
 {
 	std::vector<preset_t> names;
-	DIR *d = opendir("/dev");
+	preset_t none;
+	none.label = "None";
+	names.push_back(none);
+
+	// Device name (ttyUSB0) and its /dev/serial/by-id link
+	std::vector<std::pair<std::string, std::string>> by_id;
+	DIR *d = opendir("/dev/serial/by-id");
 	if (d) {
 		struct dirent *de;
 		while ((de = readdir(d)) != NULL) {
-			if (strncmp(de->d_name, "ttyS", 4) == 0 || strncmp(de->d_name, "lp", 2) == 0) {
-				preset_t p;
-				p.value = std::string("/dev/") + de->d_name;
-				p.label = p.value;
-				names.push_back(p);
+			if (de->d_name[0] == '.')
+				continue;
+			std::string link = std::string("/dev/serial/by-id/") + de->d_name;
+			char target[PATH_MAX];
+			if (realpath(link.c_str(), target) != NULL) {
+				const char *base = strrchr(target, '/');
+				by_id.push_back(std::make_pair(std::string(base ? base + 1 : target), link));
 			}
 		}
 		closedir(d);
 	}
-	if (names.empty()) {
-		preset_t none;
-		none.value = "<none>";
-		none.label = none.value;
-		names.push_back(none);
+
+	// USB adapters' devices exist only while plugged in
+	std::vector<std::string> usb, builtin;
+	d = opendir("/dev");
+	if (d) {
+		struct dirent *de;
+		while ((de = readdir(d)) != NULL) {
+			std::string name = de->d_name;
+			if (name.compare(0, 6, "ttyUSB") == 0 || name.compare(0, 6, "ttyACM") == 0)
+				usb.push_back(name);
+			else if (name.compare(0, 4, "ttyS") == 0) {
+				// Linux makes several ttyS devices whether or not the hardware exists; type 0 means none
+				FILE *f = fopen(("/sys/class/tty/" + name + "/type").c_str(), "r");
+				int type = 0;
+				if (f) {
+					if (fscanf(f, "%d", &type) != 1)
+						type = 0;
+					fclose(f);
+				}
+				if (type != 0)
+					builtin.push_back(name);
+			}
+		}
+		closedir(d);
+	}
+	auto by_number = [](const std::string &x, const std::string &y) { return strverscmp(x.c_str(), y.c_str()) < 0; };
+	std::sort(usb.begin(), usb.end(), by_number);
+	std::sort(builtin.begin(), builtin.end(), by_number);
+
+	for (size_t i = 0; i < usb.size(); i++) {
+		preset_t p;
+		p.value = "/dev/" + usb[i];
+		p.label = p.value;
+		for (size_t j = 0; j < by_id.size(); j++) {
+			if (by_id[j].first == usb[i]) {
+				p.value = by_id[j].second;
+				p.label = usb[i] + ": " + by_id[j].second.substr(strlen("/dev/serial/by-id/"));
+				break;
+			}
+		}
+		names.push_back(p);
+	}
+	for (size_t i = 0; i < builtin.size(); i++) {
+		preset_t p;
+		p.value = "/dev/" + builtin[i];
+		p.label = p.value;
+		names.push_back(p);
 	}
 	return names;
 }

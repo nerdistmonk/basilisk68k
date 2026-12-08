@@ -109,7 +109,6 @@ prefs_desc common_prefs_items[] = {
 
 void AddPrefsDefaults(void)
 {
-	SysAddSerialPrefs();
 	PrefsAddBool("udptunnel", false);
 	PrefsAddInt32("udpport", 6066);
 	PrefsAddBool("udpappletalkonly", false);

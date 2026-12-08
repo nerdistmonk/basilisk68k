@@ -93,7 +93,7 @@ check_include_file(linux/if.h HAVE_LINUX_IF_H)
 check_include_file(linux/if_tun.h HAVE_LINUX_IF_TUN_H)
 unset(CMAKE_EXTRA_INCLUDE_FILES)
 
-# openpty is in libc from glibc 2.34 and in libutil before that.
+# openpty (serial port "|command") is in libc from glibc 2.34 and in libutil before that.
 check_function_exists(openpty HAVE_OPENPTY)
 
 check_library_exists(m cos "" HAVE_LIBM)
@@ -301,9 +301,9 @@ set(BII_MAIN_SOURCES
   ../core/rsrc_patches.cpp ../core/emul_op.cpp ../core/macos_util.cpp ../core/xpram.cpp xpram_unix.cpp ../core/timer.cpp ../core/cpu_speed.cpp
   timer_unix.cpp ../core/adb.cpp ../core/serial.cpp ../core/ether.cpp ../core/sony.cpp ../core/disk.cpp ../core/cdrom.cpp
   ../core/scsi.cpp ../core/video.cpp ../core/audio.cpp ../core/extfs.cpp
-  ../core/user_strings.cpp user_strings_unix.cpp sshpty.c rpc_unix.cpp gdb_stub.cpp
+  ../core/user_strings.cpp user_strings_unix.cpp rpc_unix.cpp gdb_stub.cpp
   ../core/vm_alloc.cpp ../core/sigsegv.cpp ../core/video_blit.cpp
-  ../SDL/video_sdl3.cpp ../SDL/extra_screens_sdl3.cpp extfs_unix.cpp serial_unix.cpp ether_unix.cpp scsi_linux.cpp
+  ../SDL/video_sdl3.cpp ../SDL/extra_screens_sdl3.cpp extfs_unix.cpp serial_unix.cpp serial_termios2.cpp ether_unix.cpp scsi_linux.cpp
   ../SDL/audio_sdl3.cpp ../SDL/gamepad_sdl3.cpp ../SDL/gamepad_unix.cpp ../SDL/prefs_editor_imgui.cpp ../SDL/imgui_app.cpp
   ../imgui/imgui.cpp ../imgui/imgui_draw.cpp ../imgui/imgui_tables.cpp ../imgui/imgui_widgets.cpp
   ../imgui/backends/imgui_impl_sdl3.cpp ../imgui/backends/imgui_impl_sdlrenderer3.cpp
