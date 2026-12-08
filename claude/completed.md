@@ -27,6 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
+- `dc1bf5cc`: Create dialog: **1.44MB**, **800KB** and **400KB** buttons write an empty, formatted HFS floppy image and add it with Floppy ticked.
 - `56105dd4`: 400K disk images (under 800K) go in after start-up, so the ROM never starts up from them; the SIGSEGV skipper decodes ALU and TEST reads (a bad read no longer kills the emulator with `ignoresegv`).
 - `1f90d518`: settings window: a dialog closed with its title bar X no longer blocks every later dialog.
 - `4a4e3478`: floppy: no phantom `/dev/fd0`/`/dev/fd1` drives, read-only flag no longer uninitialised, Floppy column in the volume list (and the CD-ROM checkbox clickable), Show device files in Add... (goes to `/dev/disk/by-id`).
