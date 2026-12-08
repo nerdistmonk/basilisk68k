@@ -3,7 +3,7 @@
 set -e
 K=$(cd "$(dirname "$0")" && pwd); OUT=${1:-/tmp/cputest}
 mkdir -p "$OUT"
-for p in "cputest CPUTest" "cputest2 CPUTest2" "cputest3 CPUTest3" "cputest4 CPUTest4" "cputest5 CPUTest5" "fputest2 FPUTest2" "fputest3 FPUTest3" "fputest4 FPUTest4 2048" "fputest5 FPUTest5 2048" "fputest6 FPUTest6 2048" "cliptest ClipTest"; do
+for p in "cputest CPUTest" "cputest2 CPUTest2" "cputest3 CPUTest3" "cputest4 CPUTest4" "cputest5 CPUTest5" "cputest6 CPUTest6" "fputest2 FPUTest2" "fputest3 FPUTest3" "fputest4 FPUTest4 2048" "fputest5 FPUTest5 2048" "fputest6 FPUTest6 2048" "cliptest ClipTest"; do
 	set -- $p
 	m68k-linux-gnu-as -m68040 -o "$OUT/$1.o" "$K/$1.s"
 	m68k-linux-gnu-objcopy -O binary "$OUT/$1.o" "$OUT/$1.code"

@@ -1364,12 +1364,16 @@ static __inline__ void raw_reg_to_flags_FLAGREG(int r)
 #define FLAG_NREG3_FLAGREG 0  /* Set to -1 if any register will do */
 static __inline__ void raw_flags_set_zero_FLAGREG(int s, int tmp)
 {
+    /* s is EAX (FLAG_NREG3). The and/xor/or below clear OF and SAHF does not
+       load it, so keep V in AL and set it again before the SAHF (as fs-uae). */
     raw_mov_l_rr(tmp,s);
     raw_lahf(s); /* flags into ah */
+    raw_setcc(0,0); /* V flag into al */
     raw_and_l_ri(s,0xffffbfff);
     raw_and_l_ri(tmp,0x00004000);
     raw_xor_l_ri(tmp,0x00004000);
     raw_or_l(s,tmp);
+    raw_cmp_b_ri(0,-127); /* set V */
     raw_sahf(s);
 }
 
