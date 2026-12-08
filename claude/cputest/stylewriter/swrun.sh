@@ -1,6 +1,6 @@
 #!/bin/sh
 # swrun.sh <emulator> <disk.img> <label>
-#   env: ROM (Q650.ROM), MODEL (14), CPU (4), JIT (true), JITFPU (same as JIT),
+#   env: ROM (Q650.ROM), MODEL (30), CPU (4), JIT (true), JITFPU (same as JIT),
 #        LAZY (jitlazyflush, unset: the default), OUT (/tmp/cputest),
 #        BOOT (60: seconds to wait for the Finder), PRINTY (525), SHUTY (391)
 # Prints from the Finder to a fake StyleWriter (fakesw.py) on the Printer port.
@@ -17,7 +17,7 @@
 [ $# -eq 3 ] || { echo "usage: swrun.sh <emulator> <disk.img> <label>"; exit 2; }
 BIN=$1; DISK=$2; LABEL=$3
 K=$(cd "$(dirname "$0")" && pwd); OUT=${OUT:-/tmp/cputest}; mkdir -p "$OUT"
-ROM=${ROM:-Q650.ROM}; MODEL=${MODEL:-14}; CPU=${CPU:-4}; JIT=${JIT:-true}; JITFPU=${JITFPU:-$JIT}
+ROM=${ROM:-Q650.ROM}; MODEL=${MODEL:-30}; CPU=${CPU:-4}; JIT=${JIT:-true}; JITFPU=${JITFPU:-$JIT}
 PRINTY=${PRINTY:-525}; SHUTY=${SHUTY:-391}
 if pgrep -f '^/home/macemutest/b68k/swrun-bin' >/dev/null; then echo "an swrun emulator is still running"; exit 1; fi
 IMG=/home/macemutest/bii-hdd/swrun.img

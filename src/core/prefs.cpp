@@ -121,6 +121,11 @@ void PrefsInit(const char *vmdir, int &argc, char **&argv)
 			argc -= k;
 		}
 	}
+
+	// Settings saved before the Quadra 650 reported itself as one used modelid 14
+	// (the Quadra 900's ID) for it; the Quadra 650 is modelid 30 (Gestalt 36)
+	if (PrefsFindInt32("modelid") == 14)
+		PrefsReplaceInt32("modelid", 30);
 }
 
 

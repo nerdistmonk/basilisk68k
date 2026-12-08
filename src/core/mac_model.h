@@ -29,7 +29,7 @@ inline int ModelCPUType(int modelid)
 {
 	switch (modelid) {
 		case 5:  return 3;	// Mac IIci
-		case 14: return 4;	// Quadra 900
+		case 30: return 4;	// Quadra 650
 		default: return -1;
 	}
 }
