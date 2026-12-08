@@ -1110,7 +1110,7 @@ The final release binary is byte-identical to the one built from `4804f787` and 
 
 ### Version 2.4 (`223b5ca1`)
 
-- The version is now 2.4 by the user's request (2026-12-04). `VERSION_MINOR` is 4 and `VERSION_STRING` reads "Basilisk68k V2.4 SDL3" (`src/core/version.h`). `project(basilisk68k VERSION 2.4)` is in `src/Unix/CMakeLists.txt`. Not tagged or released.
+- The version is now 2.4 by the user's request (2026-12-04). `VERSION_MINOR` is 4 and `VERSION_STRING` reads "Basilisk68k V2.4 SDL3" (`src/core/version.h`). `project(basilisk68k VERSION 2.4)` is in `src/Unix/CMakeLists.txt`. Later tagged `v2.4` at `efd71093` and released as the Latest GitHub release (2026-12-05).
 - The banner, the About dialog and the slot ROM board revision ("V2.4", the same length as before) take the version from `VERSION_MAJOR` and `VERSION_MINOR`.
 - Verified: `./build_release` and the three warning-check builds give 0 warnings; `--help` prints "Basilisk68k V2.4" in all four, and CMake reports project version 2.4.
 
