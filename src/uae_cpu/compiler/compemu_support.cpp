@@ -1884,7 +1884,10 @@ static void fflags_into_flags_internal(uae_u32 tmp)
 	else
     raw_fflags_into_flags(r);
     f_unlock(r);
-    live_flags();
+    /* The FPU condition is in the host flags only for the FBcc or FScc being
+       compiled. Those leave the 68k CCR alone, so it stays where clobber_flags()
+       saved it rather than being replaced by the FPU condition. */
+    live.flags_in_flags=TRASH;
 }
 
 
