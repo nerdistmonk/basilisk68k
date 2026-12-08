@@ -32,7 +32,6 @@ enum {
 extern void SysInit(void);
 extern void SysExit(void);
 
-extern void SysAddFloppyPrefs(void);
 extern void SysAddDiskPrefs(void);
 
 /*

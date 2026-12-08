@@ -90,6 +90,7 @@ struct volume_t {
 	std::string path;
 	std::string size;
 	bool cdrom;
+	bool floppy;	// in the Mac's floppy drive (prefs "floppy"): ejectable, like a real floppy
 };
 
 struct editor_t {
@@ -272,35 +273,41 @@ static std::string file_size_text(const std::string &path)
 {
 	struct stat st;
 	if (stat(path.c_str(), &st) == 0)
-		return imgui_format_size((uint64_t)st.st_size);
+		return S_ISBLK(st.st_mode) ? "Device" : imgui_format_size((uint64_t)st.st_size);
 	return "Not Found";
 }
 
-static void add_volume(const std::string &path, bool cdrom)
+static void add_volume(const std::string &path, bool cdrom, bool floppy = false)
 {
 	volume_t v;
 	v.path = path;
 	v.size = file_size_text(path);
 	v.cdrom = cdrom;
+	v.floppy = floppy;
 	ed.volumes.push_back(v);
 }
 
-// Saves the volume list to the disk and cdrom prefs
+// Saves the volume list to the disk, cdrom and floppy prefs
 static void save_volumes(void)
 {
 	while (PrefsFindString("disk"))
 		PrefsRemoveItem("disk");
 	while (PrefsFindString("cdrom"))
 		PrefsRemoveItem("cdrom");
+	while (PrefsFindString("floppy"))
+		PrefsRemoveItem("floppy");
 	for (size_t i = 0; i < ed.volumes.size(); i++) {
 		if (ed.volumes[i].cdrom)
 			PrefsAddString("cdrom", ed.volumes[i].path.c_str());
+		else if (ed.volumes[i].floppy)
+			PrefsAddString("floppy", ed.volumes[i].path.c_str());
 		else
 			PrefsAddString("disk", ed.volumes[i].path.c_str());
 	}
 }
 
-// Loads the disk and cdrom prefs. A '*' prefix marks a disk as a CD-ROM.
+// Loads the disk, cdrom and floppy prefs. A '*' prefix marks a disk as a CD-ROM
+// (for a floppy it means read-only, and is kept as part of the path).
 static void load_volumes(void)
 {
 	const char *str;
@@ -312,6 +319,9 @@ static void load_volumes(void)
 	index = 0;
 	while ((str = PrefsFindString("cdrom", index++)) != NULL)
 		add_volume(str, true);
+	index = 0;
+	while ((str = PrefsFindString("floppy", index++)) != NULL)
+		add_volume(str, false, true);
 }
 
 static bool create_volume_file(const std::string &path, int size_mb)
@@ -466,11 +476,12 @@ static void move_volume(int from, int to)
 static void draw_volume_table(void)
 {
 	int move_from = -1, move_to = -1;
-	if (ImGui::BeginTable("volumes", 3, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY,
+	if (ImGui::BeginTable("volumes", 4, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY,
 	                      ImVec2(0, 220))) {
 		ImGui::TableSetupScrollFreeze(0, 1);
 		ImGui::TableSetupColumn("Location");
 		ImGui::TableSetupColumn("CD-ROM", ImGuiTableColumnFlags_WidthFixed, 70);
+		ImGui::TableSetupColumn("Floppy", ImGuiTableColumnFlags_WidthFixed, 70);
 		ImGui::TableSetupColumn("Size", ImGuiTableColumnFlags_WidthFixed, 130);
 		ImGui::TableHeadersRow();
 		for (int i = 0; i < (int)ed.volumes.size(); i++) {
@@ -480,7 +491,9 @@ static void draw_volume_table(void)
 			std::string row = v.path + "##volume" + std::to_string(i);
 			// Selectable pads half the item spacing above and below, so a frame-height size fills the row beside the checkbox.
 			ImGui::PushStyleVar(ImGuiStyleVar_SelectableTextAlign, ImVec2(0.0f, 0.5f));
-			bool row_clicked = ImGui::Selectable(row.c_str(), ed.selected_volume == i, ImGuiSelectableFlags_SpanAllColumns,
+			// AllowOverlap lets the checkboxes drawn over the row take their own clicks
+			bool row_clicked = ImGui::Selectable(row.c_str(), ed.selected_volume == i,
+			                                     ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowOverlap,
 			                                     ImVec2(0, ImGui::GetFrameHeight()));
 			ImGui::PopStyleVar();
 			if (row_clicked)
@@ -499,8 +512,13 @@ static void draw_volume_table(void)
 			}
 			ImGui::TableSetColumnIndex(1);
 			std::string cd_id = "##cdrom" + std::to_string(i);
-			ImGui::Checkbox(cd_id.c_str(), &v.cdrom);
+			if (ImGui::Checkbox(cd_id.c_str(), &v.cdrom) && v.cdrom)
+				v.floppy = false;	// a volume goes in one kind of drive
 			ImGui::TableSetColumnIndex(2);
+			std::string fd_id = "##floppy" + std::to_string(i);
+			if (ImGui::Checkbox(fd_id.c_str(), &v.floppy) && v.floppy)
+				v.cdrom = false;
+			ImGui::TableSetColumnIndex(3);
 			ImGui::TextUnformatted(v.size.c_str());
 		}
 		ImGui::EndTable();
@@ -532,7 +550,7 @@ static void draw_volumes_pane(void)
 		imgui_browse_open(IMGUI_BROWSE_OPEN_FILE, GetString(STR_ADD_VOLUME_TITLE), NULL,
 		                  GetString(STR_SELECT_BUTTON), [](const std::string &p) {
 			add_volume(p, guess_if_cdrom(p));
-		});
+		}, true);
 	}
 	ImGui::SameLine();
 	if (ImGui::Button("Add CD Drive...", ImVec2(120, 0)))

@@ -215,6 +215,7 @@ namespace {
 struct entry_t {
 	std::string name;
 	bool is_dir;
+	bool is_device;		// block device (only listed with show_devices)
 	uint64_t size;
 };
 
@@ -227,6 +228,9 @@ struct browse_t {
 	std::function<void(const std::string &)> on_accept;
 	std::vector<entry_t> entries;
 	bool dirty;
+	bool device_option;			// offer "Show device files"
+	bool show_devices;			// list block devices too
+	std::string dir_before_devices;	// folder to go back to when show_devices is cleared
 	char path_buf[1024];
 	char name_buf[256];
 };
@@ -264,8 +268,9 @@ void read_directory(browse_t *b)
 		if (stat(full.c_str(), &st) != 0)
 			continue;
 		e.is_dir = S_ISDIR(st.st_mode);
+		e.is_device = S_ISBLK(st.st_mode);
 		e.size = (uint64_t)st.st_size;
-		if (e.is_dir || S_ISREG(st.st_mode))
+		if (e.is_dir || S_ISREG(st.st_mode) || (e.is_device && b->show_devices))
 			b->entries.push_back(e);
 	}
 	closedir(d);
@@ -318,13 +323,30 @@ bool draw_browser(browse_t *b)
 		b->selected.clear();
 		b->dirty = true;
 	}
+	if (b->device_option) {
+		ImGui::SameLine();
+		if (ImGui::Checkbox("Show device files", &b->show_devices)) {
+			// Drives are best picked by their stable /dev/disk/by-id name, so go there
+			if (b->show_devices) {
+				b->dir_before_devices = b->dir;
+				struct stat st;
+				b->dir = (stat("/dev/disk/by-id", &st) == 0 && S_ISDIR(st.st_mode)) ? "/dev/disk/by-id" : "/dev";
+			} else if (!b->dir_before_devices.empty())
+				b->dir = b->dir_before_devices;
+			strncpy(b->path_buf, b->dir.c_str(), sizeof b->path_buf - 1);
+			b->selected.clear();
+			b->dirty = true;
+		}
+	}
 
 	if (ImGui::BeginChild("browse-list", ImVec2(520, 320), ImGuiChildFlags_Borders)) {
 		for (size_t i = 0; i < b->entries.size(); i++) {
 			const entry_t &e = b->entries[i];
 			std::string full = join_path(b->dir, e.name);
 			std::string label = e.is_dir ? e.name + "/" : e.name;
-			if (!e.is_dir)
+			if (e.is_device)
+				label += "    device";
+			else if (!e.is_dir)
 				label += "    " + imgui_format_size(e.size);
 			label += "###" + full;
 			bool is_selected = (b->selected == full);
@@ -389,13 +411,16 @@ bool draw_browser(browse_t *b)
 } // namespace
 
 void imgui_browse_open(imgui_browse_mode mode, const char *title, const char *start_path,
-                       const char *accept_label, std::function<void(const std::string &)> on_accept)
+                       const char *accept_label, std::function<void(const std::string &)> on_accept,
+                       bool device_option)
 {
 	std::shared_ptr<browse_t> b = std::make_shared<browse_t>();
 	b->mode = mode;
 	b->accept_label = accept_label;
 	b->on_accept = on_accept;
 	b->dirty = true;
+	b->device_option = device_option;
+	b->show_devices = false;
 	b->name_buf[0] = 0;
 	b->path_buf[0] = 0;
 

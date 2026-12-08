@@ -146,11 +146,7 @@ static drive_vec::iterator get_drive_info(int num)
 
 void SonyInit(void)
 {
-	// No drives specified in prefs? Then add defaults
-	if (PrefsFindString("floppy", 0) == NULL)
-		SysAddFloppyPrefs();
-
-	// Add drives specified in preferences
+	// Add drives specified in preferences (none by default)
 	int index = 0;
 	const char *str;
 	while ((str = PrefsFindString("floppy", index++)) != NULL) {

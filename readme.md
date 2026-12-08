@@ -56,6 +56,10 @@ If you run Docker and a bridged Mac gets no network: Docker's firewall blocks tr
 - CD audio, from images and real drives, is read digitally and played through the emulator's sound output, so it needs sound on.
 - CD drives usually need you in the `cdrom` group; the emulator tells you which group when it can't open a drive. See [docs/cdrom.md](docs/cdrom.md).
 
+## Floppy Disks
+- Tick **Floppy** next to a volume on the Volumes tab to put it in one of the Mac's floppy drives instead of attaching it as a hard disk: the Mac sees it as a floppy, and can eject it. This works for floppy images and for a floppy drive itself: to add a drive, tick **Show device files** in the **Add...** browser, which goes to `/dev/disk/by-id` (a USB floppy drive is a `usb-...` entry there; clearing the box goes back), pick it, then tick Floppy. New setups have no floppy drives.
+- The disk must be in place when the Mac starts; one inserted later is not noticed. PC floppy drives, USB ones included, read only 1.4 MB disks, not the Mac's 400K and 800K disks.
+
 ## Gamepads
 - In the Input tab, **Remap Controller** assigns each button, D-pad direction, stick direction and trigger to a Mac key. Bindings are saved per controller, and a change takes effect the next time the emulator starts.
 - A controller with no saved bindings uses the default layout: the D-pad sends the arrow keys, and A, B, X and Y send Space, Return, Z and X.

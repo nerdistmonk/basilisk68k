@@ -202,31 +202,6 @@ void SysMediaRemoved(const char *path, int type)
 
 
 /*
- *  This gets called when no "floppy" prefs items are found
- *  It scans for available floppy drives and adds appropriate prefs items
- */
-
-void SysAddFloppyPrefs(void)
-{
-	DIR *fd_dir = opendir("/dev/floppy");
-	if (fd_dir) {
-		struct dirent *floppy_dev;
-		while ((floppy_dev = readdir(fd_dir)) != NULL) {
-			if (strstr(floppy_dev->d_name, "u1440") != NULL) {
-				char fd_dev[PATH_MAX];
-				snprintf(fd_dev, sizeof(fd_dev), "/dev/floppy/%s", floppy_dev->d_name);
-				PrefsAddString("floppy", fd_dev);
-			}
-		}
-		closedir(fd_dir);
-	} else {
-		PrefsAddString("floppy", "/dev/fd0");
-		PrefsAddString("floppy", "/dev/fd1");
-	}
-}
-
-
-/*
  *  This gets called when no "disk" prefs items are found
  *  It scans for available HFS volumes and adds appropriate prefs items
  */
@@ -625,8 +600,9 @@ bool SysIsReadOnly(void *arg)
 	if (fh->is_floppy) {
 		if (fh->fd >= 0) {
 			struct floppy_drive_struct stat;
-			ioctl(fh->fd, FDGETDRVSTAT, &stat);
-			return !(stat.flags & FD_DISK_WRITABLE);
+			if (ioctl(fh->fd, FDGETDRVSTAT, &stat) == 0)
+				return !(stat.flags & FD_DISK_WRITABLE);
+			return fh->read_only;	// not a floppy controller after all (e.g. a /dev/fd/N descriptor)
 		} else
 			return true;
 	} else

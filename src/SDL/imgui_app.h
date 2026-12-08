@@ -46,7 +46,10 @@ enum imgui_browse_mode {
 	IMGUI_BROWSE_SELECT_FOLDER,
 	IMGUI_BROWSE_SAVE_FILE
 };
+// device_option: offer a "Show device files" checkbox that also lists block devices
+// (disks, floppy and CD drives), for picking a drive rather than an image file.
 void imgui_browse_open(imgui_browse_mode mode, const char *title, const char *start_path,
-                       const char *accept_label, std::function<void(const std::string &)> on_accept);
+                       const char *accept_label, std::function<void(const std::string &)> on_accept,
+                       bool device_option = false);
 
 #endif

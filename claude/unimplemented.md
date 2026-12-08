@@ -5,7 +5,7 @@
 - **Sony and Disk driver codes.** These driver calls are not handled, so they return an error to the guest:
   - `SonyStatus(43)` and `SonyControl(100)` come from emulops `0x710f` and `0x710e` (`SONY_STATUS` and `SONY_CONTROL`). The calls come from the ROM Sony driver near `0x0406c3fc`.
   - `DiskControl(100)` is not seen in the traced run, but comes from the same unknown-code path.
-  - Source: `src/core/sony.cpp:485` and `:556`, `src/core/disk.cpp:433`.
+  - Source: `src/core/sony.cpp:481` and `:552`, `src/core/disk.cpp:433`.
   - The meaning of codes 43 and 100 is unknown.
   - No problems were seen in daily use. They are reported in debug builds only (user's choice, 2026-12-04); any other unknown code still prints a warning. The guest still gets `statusErr` (-18) or `controlErr` (-17).
 
@@ -38,6 +38,7 @@
   - Moving the cache below RAM would not help, because the wrap reaches there too. A fix would drop the wrap in the JIT's guest memory paths (`ADDR32`, the 32-bit `lea_l_brr` in `get_n_addr`) and audit every path for clean upper register bits.
 - **FPU exception traps.** The FPCR exception enable byte is dropped (`get_fpcr`/`set_fpcr`, `src/uae_cpu/fpu/impl.h`), so an enabled FPU exception (BSUN, SNAN, OPERR, OVFL, UNFL, DZ, INEX) never traps. The FPSR exception and accrued flags are still set, and the result is the IEEE default (infinity, NaN and so on), so the program carries on. Only a program that enables traps and relies on its handler running notices, for example one that wants to stop on a divide by zero. Traps would need the enable byte kept, a check after every FPU op, the 68881/68882 and 68040 trap timing, FSAVE/FRESTORE frames holding the exceptional operand, and the JIT handing FPU code to the interpreter while traps are on. fs-uae supports them only with its SoftFloat FPU; its host FPU mode and its JIT FPU do not. Kept by user choice (2026-12-04), as part of keeping the x87 FPU.
 - **CPU flags the 68k manuals call undefined.** Motorola leaves some condition flags undefined after a few instructions, but real chips leave specific values that differ between the 68030 and 68040. fs-uae copies them per CPU model from hardware tests; our core does not, so those flags may not match a real Mac. The cases are DIVU and DIVS on overflow and divide by zero, CHK and CHK2, the BCD V flag on the 68030, and which half MULL writes on the 020/030 when Dh and Dl are the same register. Judged not worth implementing (2026-12-03), with the user's agreement: Mac software should not rely on undefined flags, and no real hardware is available to check fs-uae's values. Left out of the fs-uae CPU fixes.
+- **Floppy disks inserted after start-up are not noticed** (`src/core/sony.cpp:51`, `DISK_INSERT_CHECK` 0; `SysMediaArrived` in `src/Unix/sys_unix.cpp` has no callers). A floppy drive's disk, image or real, must be there when the Mac starts. Checking regularly would read the disk each time, which on a real PC floppy drive moves the head every check. Left as is by the user's choice (2026-12-08). CD drives are checked, so a CD inserted later is noticed.
 
 ## Untested
 
