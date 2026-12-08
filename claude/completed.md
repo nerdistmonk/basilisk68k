@@ -1488,3 +1488,12 @@ User report: the StyleWriter II stopped printing ("error type 4") right after th
 - **New guest test `fputest7`** (`claude/cputest/fputest7.s`/`.py`): FCMP (less, then equal), MOVE to CCR, then "FBSF; FNOP; FSNE D4; SEQ; SMI; SCS", 1000 calls per CCR value, 40 checks. Unfixed build, Quadra 650 JIT on: 16 BAD (CCR came back as the FPU condition: less as C, equal as Z; FSNE itself right). Fixed: 0 BAD; also 0 on the IIci with the JIT on and the Quadra 650 with it off.
 - **Verified:** release build and wb-1 to wb-4, 0 warnings. The user's print on the release build, Quadra 650 ROM, JIT, JIT FPU and lazy flush on: the driver went on to send page data, and the Mac shut down from the menu. Quadra 650 JIT on, old and new builds, identical results: `cputest5` 0, `cputest6` 0, `fputest2` 0, `fputest3` 0, `fputest4` 30, `fputest5` 27, `fputest6` 3 (the last three are the known JIT FPU flag/precision limits, see line "With the JIT on, the IIci gives 30, 26 and 3"). SANE paranoia on the Quadra 650 with the JIT on (new for this machine): old and new both "failures 0, serious defects 0, defects 0, flaws 1".
 - Confirmed by the user (2026-12-08): their StyleWriter II prints with this build, Quadra 650 ROM, JIT on.
+
+### Settings window: a dialog closed with its X no longer blocks the next one (2026-12-08)
+
+User report: after Add... was closed with the title bar's X, Add..., Create... and the other buttons did nothing.
+
+- **Confirmed on Xvfb** with the release build of `014637bc`: Add..., then X, then Add... highlighted the button and opened nothing.
+- **Cause:** `imgui_modals_draw` (`src/SDL/imgui_app.cpp`) removed a dialog from its queue only inside `if (BeginPopupModal(...))`. When the X is clicked, ImGui closes the popup itself and `BeginPopupModal` returns false, so the closed dialog stayed at the front of the queue and every dialog queued after it waited forever. Older than the floppy and CD work: every queued dialog with an X (file browser, Add CD Drive, Create, volume size) could do it.
+- **Fix:** after drawing, the front dialog is removed when its body says it is done, its X was clicked, or ImGui no longer has it open (`IsPopupOpen`).
+- **Verified** on Xvfb: Add then X then Add opens; X on Add CD Drive, then Create opens; X on Create, then Add opens and its Cancel closes it; the File menu works afterwards. Release and the four warning builds: 0 warnings.

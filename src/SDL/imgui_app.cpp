@@ -172,19 +172,23 @@ void imgui_modals_draw(void)
 	ImVec2 centre = ImGui::GetMainViewport()->GetCenter();
 	ImGui::SetNextWindowPos(centre, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
 	bool open = true;
+	bool done = false;
 	if (ImGui::BeginPopupModal(id.c_str(), &open, ImGuiWindowFlags_AlwaysAutoResize)) {
 		std::function<bool()> body = modals.front().body;
-		bool done = body();
-		if (done || !open) {
+		done = body();
+		if (done || !open)
 			ImGui::CloseCurrentPopup();
-			for (size_t i = 0; i < modals.size(); i++) {
-				if (modals[i].id == id) {
-					modals.erase(modals.begin() + i);
-					break;
-				}
+		ImGui::EndPopup();
+	}
+	// Closed with the title bar's X, ImGui closes the popup itself and BeginPopupModal
+	// returns false, so drop it here too, or it blocks every modal queued after it
+	if (done || !open || !ImGui::IsPopupOpen(id.c_str())) {
+		for (size_t i = 0; i < modals.size(); i++) {
+			if (modals[i].id == id) {
+				modals.erase(modals.begin() + i);
+				break;
 			}
 		}
-		ImGui::EndPopup();
 	}
 }
 
