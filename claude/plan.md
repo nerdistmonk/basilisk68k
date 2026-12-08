@@ -26,7 +26,7 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 
 ## Open items
 
-From the first outside review of v2.4 (Defender TD5, "basilisk68k vs. Basilisk II on Linux", 2026-12-07; it tested `78fc64e6`, before the TUN/TAP rework). Setup: System 7.6.1, `modelid 5` (68030 + FPU), 64 MB, the reviewer's MPW SC builds of netlib `paranoia.c` run through ToolServer, compared with kanjitalk755's Basilisk II `cd4d150`. Our own paranoia test (Retro68, FPU instructions directly) never calls SANE, which is why it missed the review's first finding (SANE with the JIT on; fixed, see `completed.md`). The review's 68881 paranoia defects are build artifacts, not emulator faults (see `completed.md`).
+From the first outside review of v2.4 (KnuddlMac on the E-Maculation forums, 2026-12-07; see `completed.md`, "First outside review of v2.4").
 
 1. **Bridged taps on hosts running Docker.** Docker sets the iptables FORWARD policy to DROP and loads `br_netfilter`, so bridged frames are filtered and the Mac gets nothing. The reviewer needed an accept rule in the `DOCKER-USER` chain. `docs/bridging.md` does not mention this; verify it, then add the rule (user's approval for the doc change). Verifying it needs Docker, which is off-limits here (see Environment), so ask the user how to proceed.
 
