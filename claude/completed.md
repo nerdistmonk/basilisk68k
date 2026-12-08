@@ -27,6 +27,10 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
+- `1f90d518`: settings window: a dialog closed with its title bar X no longer blocks every later dialog.
+- `4a4e3478`: floppy: no phantom `/dev/fd0`/`/dev/fd1` drives, read-only flag no longer uninitialised, Floppy column in the volume list (and the CD-ROM checkbox clickable), Show device files in Add... (goes to `/dev/disk/by-id`).
+- `f948a358`: SCSI pass-through removed (user's choice); an empty-bus SCSI Manager stays, and an unknown selector no longer quits; `scsitest`.
+- `25aaa298`: CD-ROM: drives added by hand (Add CD Drive...), no automatic `/dev/cdrom`; real-drive audio read digitally through SDL; bin/cue layout and player rewritten and in every build (`WITH_BINCUE` removed); permission hint; `docs/cdrom.md`; fake drive and `cdtest`.
 - `3504d21f`: JIT: compiled FBcc/FScc no longer replace the CPU's CCR with the FPU condition (Quadra 650 ROM SANE compares, StyleWriter II error type 4); `fputest7`.
 - `f33c6a9b`: serial ports: parity, exact speeds (termios2), `|command` via posix_spawn with a 2 s stop on close, open-failure messages, None as the default, a port list of USB adapters (by-id) and real `ttyS` ports; `docs/serial.md`.
 - `caf0f261`: up to three Mac screens, each in its own window (prefs `monitors`, `screen2`, `screen3`, `screen2pos`, `screen3pos`), on X11 and Wayland.
@@ -1489,7 +1493,7 @@ User report: the StyleWriter II stopped printing ("error type 4") right after th
 - **Verified:** release build and wb-1 to wb-4, 0 warnings. The user's print on the release build, Quadra 650 ROM, JIT, JIT FPU and lazy flush on: the driver went on to send page data, and the Mac shut down from the menu. Quadra 650 JIT on, old and new builds, identical results: `cputest5` 0, `cputest6` 0, `fputest2` 0, `fputest3` 0, `fputest4` 30, `fputest5` 27, `fputest6` 3 (the last three are the known JIT FPU flag/precision limits, see line "With the JIT on, the IIci gives 30, 26 and 3"). SANE paranoia on the Quadra 650 with the JIT on (new for this machine): old and new both "failures 0, serious defects 0, defects 0, flaws 1".
 - Confirmed by the user (2026-12-08): their StyleWriter II prints with this build, Quadra 650 ROM, JIT on.
 
-### Settings window: a dialog closed with its X no longer blocks the next one (2026-12-08)
+### Settings window: a dialog closed with its X no longer blocks the next one (`1f90d518`)
 
 User report: after Add... was closed with the title bar's X, Add..., Create... and the other buttons did nothing.
 

@@ -7,8 +7,8 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 ## Status
 
 - Version 2.6 is released: tag `v2.6` at `d88a38f5`, the Latest GitHub release (2026-12-08). Earlier releases: `v2.4` (`efd71093`, 2026-12-05), `v2.2` (`5f30c44e`, 2026-12-04) and `v2.0` (`7fcf9488`, 2026-12-03).
-- Since the tag, not yet released: the serial port rework (`f33c6a9b`), the JIT fix that keeps the CPU's CCR across compiled FBcc/FScc (`3504d21f`; StyleWriter II error type 4 on the Quadra 650 ROM), the CD-ROM work (`25aaa298`: drives added by hand, digital CD audio, bin/cue rework and in every build; see Open items 1), the SCSI pass-through removal (`f948a358`) and the floppy work (`4a4e3478`: no phantom drives, Floppy column, Show device files). The version is still 2.6. See `completed.md`.
-- The last code change is `4a4e3478`.
+- Since the tag, not yet released: the serial port rework (`f33c6a9b`), the JIT fix that keeps the CPU's CCR across compiled FBcc/FScc (`3504d21f`; StyleWriter II error type 4 on the Quadra 650 ROM), the CD-ROM work (`25aaa298`: drives added by hand, digital CD audio, bin/cue rework and in every build; see Open items 1), the SCSI pass-through removal (`f948a358`) the floppy work (`4a4e3478`: no phantom drives, Floppy column, Show device files) and the settings window dialog fix (`1f90d518`). The version is still 2.6. See `completed.md`.
+- The last code change is `1f90d518`.
 - Supported machines: the IIci ROM as `modelid 5` (68030 with FPU) and the Quadra 650 ROM as `modelid 14` (68040). The settings window calls them "Mac IICI (System 7.0+)" and "Quadra 650 (System 7.5+)". `modelid 14` is the Quadra 900's ID, so Mac OS identifies it as a Quadra 900 (Gestalt machine type 20).
 - The Quadra 900 ROM is dropped by the user's choice (see `completed.md`, Closed by decision). Do not spend time on it.
 
