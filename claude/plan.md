@@ -26,9 +26,7 @@ None.
 
 ## Open items
 
-From the first outside review of v2.4 (KnuddlMac on the E-Maculation forums, 2026-12-07; see `completed.md`, "First outside review of v2.4").
-
-1. **Bridged taps on hosts running Docker.** Docker sets the iptables FORWARD policy to DROP and loads `br_netfilter`, so bridged frames are filtered and the Mac gets nothing. The reviewer needed an accept rule in the `DOCKER-USER` chain. `docs/bridging.md` does not mention this; verify it, then add the rule (user's approval for the doc change). Verifying it needs Docker, which is off-limits here (see Environment), so ask the user how to proceed.
+None. The first outside review of v2.4 (KnuddlMac on the E-Maculation forums, 2026-12-07) is fully handled; see `completed.md`, "First outside review of v2.4".
 
 ## Observed, not investigated
 

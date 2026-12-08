@@ -43,6 +43,8 @@ The `ether` setting (Ports tab, "Ethernet interface") chooses how the Mac reache
 
 **TAP MAC Address** (Ports tab, pref `tapmac`) is the Mac's hardware address on a tap (`tapN` or `tun`). Left empty, the Mac gets a new address each launch, so your router sees a new device each time. Click **New** to pick a random address that is kept from then on, or type one as `xx:xx:xx:xx:xx:xx`. It is greyed out for `slirp` and while the UDP tunnel is on, which makes the Mac's address from your PC's IP address instead.
 
+If you run Docker and a bridged Mac gets no network: Docker's firewall blocks traffic passing through bridges, including `br0`. This is Docker's doing, not the emulator's. Let it through with `sudo iptables -I DOCKER-USER -i br0 -o br0 -j ACCEPT`. The rule is lost when the PC restarts, so run it again after each restart.
+
 ## Gamepads
 - In the Input tab, **Remap Controller** assigns each button, D-pad direction, stick direction and trigger to a Mac key. Bindings are saved per controller, and a change takes effect the next time the emulator starts.
 - A controller with no saved bindings uses the default layout: the D-pad sends the arrow keys, and A, B, X and Y send Space, Return, Z and X.
