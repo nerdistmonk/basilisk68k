@@ -32,8 +32,6 @@ From the first outside review of v2.4 (KnuddlMac on the E-Maculation forums, 202
 
 ## Observed, not investigated
 
-- **JIT speed.** In the review's 20 MPW SC compiles, the interpreter is equal (12.6 s against 11.7–13.5 s), but with the JIT on Basilisk II is about 12% faster (2.7–3.0 s against 3.3 s). Not measured here.
-- **A bridge on a spare card.** The reviewer bridged the tap onto a second, unused card, with no address on the host side, so the host's own connection is untouched. `docs/bridging.md` only covers moving the host's single wired card into the bridge. Could be offered as an alternative, if the user wants it.
 - **Force Quit alert drawn incompletely (2026-12-08).** While freeing a hung MPW tool (IIci `modelid 5`, System 7.6.1, Xvfb), Option-period and Command-period brought up the system's Force Quit alert, but most of it was not drawn. It worked: the ROM was waiting in its alert loop (around 0x4002a38, polling MBState at 0x172), and clicking where its right-hand button should be (button rects in A2, local coordinates of the current port) stopped the tool. Command-Option-Escape by itself showed nothing. Seen once, not reproduced. It may be a screen update problem, but that has not been checked.
 
 ## Inherited TODO items

@@ -70,3 +70,31 @@ Bridge=br0
 ```
 
 Then run `sudo networkctl reload` and `sudo networkctl reconfigure enp3s0`. Every tap, including those made by **Create tap**, joins the bridge by itself. networkd uses the first `.network` file, in name order, that matches a card, so the names start with `05-` to come before your existing file for the card (for example `20-wired.network`, or netplan's `10-netplan-*.network`); that file is left alone and takes over again when these are removed. To undo, delete the four files, run the same two commands, then `sudo ip link delete br0`.
+
+### A spare card instead
+
+If your PC has a second wired card it does not use, you can give that card to the Mac instead. A USB Ethernet adapter works too, which is also a way to bridge on a PC that otherwise has only Wi-Fi. Cable the card to your router. The bridge gets no address of its own, so your PC's own connection is never touched and does not drop. In the commands below, `enp4s0` is the spare card.
+
+With NetworkManager, first check `nmcli connection show` for a connection the spare card already has (for example `Wired connection 2`). If there is one, turn its autoconnect off as above, so it cannot take the card back at boot. Then:
+
+```
+sudo nmcli connection add type bridge ifname br0 con-name br0 stp no ipv4.method disabled ipv6.method disabled
+sudo nmcli connection add type ethernet ifname enp4s0 con-name br0-wired slave-type bridge master br0
+sudo nmcli connection up br0-wired
+```
+
+Taps join the bridge as above. To undo: `sudo nmcli connection delete br0-wired br0`, then turn the old connection's autoconnect back on if you turned it off.
+
+With systemd-networkd, use the four files above with two changes: `05-br0-wired.network` matches `Name=enp4s0`, and `05-br0.network` gives the bridge no address:
+
+```
+# 05-br0.network
+[Match]
+Name=br0
+
+[Network]
+LinkLocalAddressing=no
+IPv6AcceptRA=no
+```
+
+Then run `sudo networkctl reload` and `sudo networkctl reconfigure enp4s0`. Undo as above, with `enp4s0` in the reconfigure command.
