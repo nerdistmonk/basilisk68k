@@ -7,8 +7,8 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 ## Status
 
 - Version 2.6 is released: tag `v2.6` at `d88a38f5`, the Latest GitHub release (2026-12-08). Earlier releases: `v2.4` (`efd71093`, 2026-12-05), `v2.2` (`5f30c44e`, 2026-12-04) and `v2.0` (`7fcf9488`, 2026-12-03).
-- Since the tag, not yet released: the serial port rework (`f33c6a9b`), the JIT fix that keeps the CPU's CCR across compiled FBcc/FScc (`3504d21f`; StyleWriter II error type 4 on the Quadra 650 ROM), the CD-ROM work (`25aaa298`: drives added by hand, digital CD audio, bin/cue rework and in every build), the SCSI pass-through removal (`f948a358`), the floppy work (`4a4e3478`: no phantom drives, Floppy column, Show device files), the settings window dialog fix (`1f90d518`), 400K images going in after start-up with the skipper fix (`56105dd4`), the Create dialog's floppy buttons (`dc1bf5cc`) and the startup chime (`6393983f`). The version is still 2.6. See `completed.md`.
-- The last code change is `6393983f`.
+- Since the tag, not yet released: the serial port rework (`f33c6a9b`), the JIT fix that keeps the CPU's CCR across compiled FBcc/FScc (`3504d21f`; StyleWriter II error type 4 on the Quadra 650 ROM), the CD-ROM work (`25aaa298`: drives added by hand, digital CD audio, bin/cue rework and in every build), the SCSI pass-through removal (`f948a358`), the floppy work (`4a4e3478`: no phantom drives, Floppy column, Show device files), the settings window dialog fix (`1f90d518`), 400K images going in after start-up with the skipper fix (`56105dd4`), the Create dialog's floppy buttons (`dc1bf5cc`) the startup chime (`6393983f`) and cue sheets with one `.bin` per track (`67658e58`). The version is still 2.6. See `completed.md`.
+- The last code change is `67658e58`.
 - Supported machines: the IIci ROM as `modelid 5` (68030 with FPU) and the Quadra 650 ROM as `modelid 14` (68040). The settings window calls them "Mac IICI (System 7.0+)" and "Quadra 650 (System 7.5+)". `modelid 14` is the Quadra 900's ID, so Mac OS identifies it as a Quadra 900 (Gestalt machine type 20).
 - The Quadra 900 ROM is dropped by the user's choice (see `completed.md`, Closed by decision). Do not spend time on it.
 
@@ -27,11 +27,7 @@ None.
 
 ## Open items
 
-None. The review of code that had never been run (2026-12-08) is finished: serial (`f33c6a9b`), CD drives (`25aaa298`), floppy drives (`4a4e3478`, then `56105dd4` and `dc1bf5cc`) and SCSI (removed, `f948a358`); the startup chime (`6393983f`) came after it. All are in `completed.md`.
-
-1. **Cue sheets with one `.bin` per track (user, 2026-12-08: "go for it then", after being told Redump rips use them and they were rejected); uncommitted.**
-   - Done (`src/core/bincue.cpp`): `CueSheet::files` (name, fd, size) replaces the one `binfile`/`binfh`; every `FILE` line adds one (all `BINARY` or all `MOTOROLA`, else rejected); each track has its `file`, set at `TRACK`. `INDEX` times count from the start of their file. An `INDEX` line after a new `FILE` moves the track to that file, dropping an `INDEX 00` left in the file before (EAC "gaps appended": the gap stays with the previous track's file). `LayOutTracks` lays out each file as before: a track runs to the next track in the same file, or to the end of its file. Reads use the track's file; all files open at load and close at close or on a failed load. Docs: `docs/cdrom.md`, readme, the limitations comment.
-   - Verified: host harness including `bincue.cpp` (ASan/UBSan): `split.cue` and `gapsappended.cue` give the same TOC, the same data (13717504 bytes) and the same audio frames (15753696 bytes) as `mixed-plain.cue` (`mixed.cue` differs only by its `FLAGS DCP`); `mixedtypes.cue`, `noTrack.cue` and a sheet naming a missing bin are rejected; 5 open/close cycles and the failed load leave no fds open; `pregap.cue` still loads. Emulator (release), `cdtest`: identical results for all three sheets, and the SDL disk captures play the same tones in the same order. Release and the four warning builds: 0 warnings.
+None. The review of code that had never been run (2026-12-08) is finished: serial (`f33c6a9b`), CD drives (`25aaa298`), floppy drives (`4a4e3478`, then `56105dd4` and `dc1bf5cc`) and SCSI (removed, `f948a358`); the startup chime (`6393983f`) and one-bin-per-track cue sheets (`67658e58`) came after it. All are in `completed.md`.
 
 Left from serial: parity on a real wire is unverified (see `completed.md`, Serial port rework).
 
