@@ -27,7 +27,7 @@ None.
 
 ## Open items
 
-The review of code that had never been run (2026-12-08) is finished: serial (`f33c6a9b`), CD drives (`25aaa298`), floppy drives (`4a4e3478`, then `56105dd4` and `dc1bf5cc`) and SCSI (removed, `f948a358`); the startup chime (`6393983f`) one-bin-per-track cue sheets (`67658e58`) and the Quadra 650's own model ID (`522e6456`) came after it. All are in `completed.md`.
+None. The review of code that had never been run (2026-12-08) is finished: serial (`f33c6a9b`), CD drives (`25aaa298`), floppy drives (`4a4e3478`, then `56105dd4` and `dc1bf5cc`) and SCSI (removed, `f948a358`); the startup chime (`6393983f`) one-bin-per-track cue sheets (`67658e58`) and the Quadra 650's own model ID (`522e6456`) came after it. All are in `completed.md`.
 
 Left from serial: parity on a real wire is unverified (see `completed.md`, Serial port rework).
 
