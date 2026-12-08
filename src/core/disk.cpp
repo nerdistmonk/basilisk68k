@@ -274,7 +274,12 @@ int16 DiskOpen([[maybe_unused]] uint32 pb, uint32 dce)
 			WriteMacInt16(info->status + dsQType, hard20);
 			WriteMacInt8(info->status + dsInstalled, 1);
 			bool disk_in_place = false;
-			if (SysIsFixedDisk(info->fh)) {
+			if (SysGetFileSize(info->fh) < 800 * 1024 && SysIsDiskInserted(info->fh)) {
+				// A 400K disk: the ROM could try to start up from it, but boot blocks that
+				// old crash it (Sad Mac). Left out here, mount_mountable_volumes() inserts it
+				// once the system is running.
+				D(bug(" 400K disk, inserting after startup\n"));
+			} else if (SysIsFixedDisk(info->fh)) {
 				WriteMacInt8(info->status + dsDiskInPlace, 8);	// Fixed disk
 				disk_in_place = true;
 			} else if (SysIsDiskInserted(info->fh)) {

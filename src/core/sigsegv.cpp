@@ -172,9 +172,11 @@ static bool ix86_skip_instruction(SIGSEGV_REGISTER_TYPE * regs)
 	if (eip == 0)
 		return false;
 	
+	// A skipped load reads as 0: i_MOV puts 0 in the register, i_ALU leaves the register
+	// as it is (x op 0 == x for ADD, OR, ADC, SBB, SUB, XOR; CMP and TEST only set flags).
 	enum instruction_type_t {
 		i_MOV,
-		i_ADD
+		i_ALU
 	};
 
 	transfer_type_t transfer_type = SIGSEGV_TRANSFER_UNKNOWN;
@@ -262,11 +264,11 @@ static bool ix86_skip_instruction(SIGSEGV_REGISTER_TYPE * regs)
 			target_size = SIZE_QUAD;
 		}
 		goto do_transfer_load;
-	case 0x02: // ADD r8, r/m8
+	case 0x84: // TEST r/m8, r8
 		transfer_size = SIZE_BYTE;
 		// fall through
-	case 0x03: // ADD r32, r/m32
-		instruction_type = i_ADD;
+	case 0x85: // TEST r/m32, r32
+		instruction_type = i_ALU;
 		goto do_transfer_load;
 	case 0x8a: // MOV r8, r/m8
 		transfer_size = SIZE_BYTE;
@@ -289,12 +291,6 @@ static bool ix86_skip_instruction(SIGSEGV_REGISTER_TYPE * regs)
 		}
 		len += 1 + op_len + ix86_step_over_modrm(eip + op_len);
 		break;
-	case 0x00: // ADD r/m8, r8
-		transfer_size = SIZE_BYTE;
-		// fall through
-	case 0x01: // ADD r/m32, r32
-		instruction_type = i_ADD;
-		goto do_transfer_store;
 	case 0x88: // MOV r/m8, r8
 		transfer_size = SIZE_BYTE;
 		// fall through
@@ -315,6 +311,18 @@ static bool ix86_skip_instruction(SIGSEGV_REGISTER_TYPE * regs)
 			break;
 		}
 		len += 1 + op_len + ix86_step_over_modrm(eip + op_len);
+		break;
+	default:
+		// ADD, OR, ADC, SBB, AND, SUB, XOR, CMP (opcodes 00-3F with low bits 0-3):
+		// bits 5-3 pick the operation, bit 1 set means register <- memory, bit 0 clear is a byte.
+		if (eip[0] < 0x40 && (eip[0] & 7) < 4) {
+			if ((eip[0] & 1) == 0)
+				transfer_size = SIZE_BYTE;
+			instruction_type = (eip[0] >> 3) == 4 ? i_MOV : i_ALU; // x AND 0 == 0
+			if (eip[0] & 2)
+				goto do_transfer_load;
+			goto do_transfer_store;
+		}
 		break;
 	}
 	if (target_size == SIZE_UNKNOWN)
@@ -699,6 +707,19 @@ static bool arch_insn_skipper_tests()
 		0x4e, 0x89, 0x1c, 0x10,        // mov    %r11,(%rax,%r10,1)
 		0x63, 0x47, 0x04,              // movslq 4(%rdi),%eax
 		0x48, 0x63, 0x47, 0x04,        // movslq 4(%rdi),%rax
+		0x3a, 0x04, 0x11,              // cmp    (%rcx,%rdx,1),%al
+		0x44, 0x2a, 0x0c, 0x30,        // sub    (%rax,%rsi,1),%r9b
+		0x22, 0x1c, 0x01,              // and    (%rcx,%rax,1),%bl
+		0x0a, 0x14, 0x01,              // or     (%rcx,%rax,1),%dl
+		0x32, 0x14, 0x01,              // xor    (%rcx,%rax,1),%dl
+		0x44, 0x02, 0x04, 0x06,        // add    (%rsi,%rax,1),%r8b
+		0x13, 0x48, 0x04,              // adc    0x4(%rax),%ecx
+		0x1a, 0x08,                    // sbb    (%rax),%cl
+		0x38, 0x08,                    // cmp    %cl,(%rax)
+		0x42, 0x29, 0x0c, 0x10,        // sub    %ecx,(%rax,%r10,1)
+		0x4c, 0x21, 0x18,              // and    %r11,(%rax)
+		0x84, 0x00,                    // test   %al,(%rax)
+		0x85, 0x48, 0x10,              // test   %ecx,0x10(%rax)
 		0                              // end
 	};
 	const int N_REGS = 20;

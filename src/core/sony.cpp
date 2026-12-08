@@ -108,7 +108,7 @@ struct sony_drive_info {
 	int num;			// Drive number
 	void *fh;			// Floppy driver file handle
 	bool to_be_mounted;	// Flag: drive must be mounted in accRun
-	bool reinsert_after_boot;	// Flag: disk was ejected during startup, put it back in accRun
+	bool reinsert_after_boot;	// Flag: put the disk in at accRun (ejected during startup, or 400K)
 	bool read_only;		// Flag: force write protection
 	uint32 status;		// Mac address of drive status record
 };
@@ -298,10 +298,17 @@ int16 SonyOpen([[maybe_unused]] uint32 pb, uint32 dce)
 
 			// Disk in drive?
 			if (SysIsDiskInserted(info->fh)) {
-				WriteMacInt8(info->status + dsDiskInPlace, 1);	// Inserted removable disk
-				WriteMacInt8(info->status + dsWriteProt, info->read_only ? 0xff : 0);
-				D(bug(" disk inserted, flagging for mount\n"));
-				info->to_be_mounted = true;
+				if (SysGetFileSize(info->fh) < 800 * 1024) {
+					// A 400K disk: the ROM would try to start up from it, but boot blocks
+					// that old crash it (Sad Mac). Insert it once the system is running.
+					D(bug(" 400K disk, inserting after startup\n"));
+					info->reinsert_after_boot = true;
+				} else {
+					WriteMacInt8(info->status + dsDiskInPlace, 1);	// Inserted removable disk
+					WriteMacInt8(info->status + dsWriteProt, info->read_only ? 0xff : 0);
+					D(bug(" disk inserted, flagging for mount\n"));
+					info->to_be_mounted = true;
+				}
 			}
 
 			// Add drive to drive queue
@@ -389,6 +396,7 @@ int16 SonyControl(uint32 pb, uint32 dce)
 			// The Start Manager ejects floppies without boot blocks while looking
 			// for a startup disk. A user would push the disk back in afterwards;
 			// do that here, because an ejected image could never come back.
+			// 400K disks held back by SonyOpen() go in here too.
 			drive_vec::iterator info, end = drives.end();
 			for (info = drives.begin(); info != end; ++info) {
 				if (info->reinsert_after_boot) {

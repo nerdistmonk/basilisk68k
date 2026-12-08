@@ -59,6 +59,7 @@ If you run Docker and a bridged Mac gets no network: Docker's firewall blocks tr
 ## Floppy Disks
 - Tick **Floppy** next to a volume on the Volumes tab to put it in one of the Mac's floppy drives instead of attaching it as a hard disk: the Mac sees it as a floppy, and can eject it. This works for floppy images and for a floppy drive itself: to add a drive, tick **Show device files** in the **Add...** browser, which goes to `/dev/disk/by-id` (a USB floppy drive is a `usb-...` entry there; clearing the box goes back), pick it, then tick Floppy. New setups have no floppy drives.
 - The disk must be in place when the Mac starts; one inserted later is not noticed. PC floppy drives, USB ones included, read only 1.4 MB disks, not the Mac's 400K and 800K disks.
+- 400K disk images (anything smaller than 800K) go in only after the Mac has started up, whether ticked Floppy or not, so the Mac never tries to start up from one: their boot blocks are too old for the emulated Macs. Their files can still be used from the desktop.
 
 ## Gamepads
 - In the Input tab, **Remap Controller** assigns each button, D-pad direction, stick direction and trigger to a Mac key. Bindings are saved per controller, and a change takes effect the next time the emulator starts.
