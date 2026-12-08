@@ -12,7 +12,8 @@
 #        on every FAKECD_* variable; see fakecd.c), STRACE_TRACE (strace -e list, default
 #        the one above), SOUND (set: sound on), EMUENV (extra VAR=value words for the
 #        emulator's environment, e.g. SDL_AUDIO_DRIVER=disk SDL_AUDIO_DISK_OUTPUT_FILE=/tmp/x.raw),
-#        EMUPRE (command words put before the emulator, e.g. a sanitizer's library settings)
+#        EMUPRE (command words put before the emulator, e.g. a sanitizer's library settings),
+#        EXTRAPREFS (more prefs lines, separated by ";")
 # Boots a copy of system7-fresh.img with the app in Startup Items on Xvfb :99,
 # reads the results from emulator memory, then shuts the Mac down from the menu.
 [ $# -eq 4 ] || { echo "usage: run.sh <emulator> <label> <app.bin> <reader.py>"; exit 2; }
@@ -42,6 +43,7 @@ jit $JIT
 jitfpu $JIT
 ${JITBL:+jitblacklist $JITBL}
 ${SERIALA:+seriala $SERIALA}
+$(printf '%s' "$EXTRAPREFS" | tr ';' '\n')
 P
 chmod 644 /tmp/cputest.prefs
 Xvfb :99 -screen 0 1280x1024x24 >/dev/null 2>&1 &

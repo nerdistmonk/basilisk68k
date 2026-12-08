@@ -67,8 +67,6 @@ user_string_def common_strings[] = {
 	{STR_UNSUPPORTED_ROM_TYPE_ERR, "Unsupported ROM type."},
 	{STR_OPEN_WINDOW_ERR, "Cannot open Mac window."},
 	{STR_OPEN_SCREEN_ERR, "Cannot open Mac screen."},
-	{STR_SCSI_BUFFER_ERR, "Cannot allocate SCSI buffer (requested %zu bytes). Giving up."},
-	{STR_SCSI_SG_FULL_ERR, "SCSI scatter/gather table full. Giving up."},
 
 	{STR_SMALL_RAM_WARN, "Selected less than 1MB Mac RAM, using 1MB."},
 	{STR_CREATE_VOLUME_WARN, "Cannot create hardfile (%s)."},
@@ -116,15 +114,6 @@ user_string_def common_strings[] = {
 	{STR_VOL_SIZE_CTRL, "Size (Blocks)"},
 	{STR_VOL_BLOCKSIZE_CTRL, "Block Size"},
 	{STR_VOL_FILE_CTRL, "File"},
-
-	{STR_SCSI_PANE_TITLE, "SCSI"},
-	{STR_SCSI_ID_0, "ID 0"},
-	{STR_SCSI_ID_1, "ID 1"},
-	{STR_SCSI_ID_2, "ID 2"},
-	{STR_SCSI_ID_3, "ID 3"},
-	{STR_SCSI_ID_4, "ID 4"},
-	{STR_SCSI_ID_5, "ID 5"},
-	{STR_SCSI_ID_6, "ID 6"},
 
 	{STR_GRAPHICS_SOUND_PANE_TITLE, "Graphics/Sound"},
 	{STR_GRAPHICS_CTRL, "Graphics"},

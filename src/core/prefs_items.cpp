@@ -25,7 +25,7 @@
 
 
 // Common preferences items (those which exist on all platforms)
-// Except for "disk", "floppy", "cdrom", "scsiX", "screen", "rom" and "ether",
+// Except for "disk", "floppy", "cdrom", "screen", "rom" and "ether",
 // these are guaranteed to be in the prefs.
 prefs_desc common_prefs_items[] = {
 	{"displaycolordepth", TYPE_INT32, false, "display color depth"},
@@ -33,13 +33,6 @@ prefs_desc common_prefs_items[] = {
 	{"floppy", TYPE_STRING, true,     "device/file name of Mac floppy drive"},
 	{"cdrom", TYPE_STRING, true,      "device/file names of Mac CD-ROM drive"},
 	{"extfs", TYPE_STRING, false,     "root path of ExtFS"},
-	{"scsi0", TYPE_STRING, false,     "SCSI target for Mac SCSI ID 0"},
-	{"scsi1", TYPE_STRING, false,     "SCSI target for Mac SCSI ID 1"},
-	{"scsi2", TYPE_STRING, false,     "SCSI target for Mac SCSI ID 2"},
-	{"scsi3", TYPE_STRING, false,     "SCSI target for Mac SCSI ID 3"},
-	{"scsi4", TYPE_STRING, false,     "SCSI target for Mac SCSI ID 4"},
-	{"scsi5", TYPE_STRING, false,     "SCSI target for Mac SCSI ID 5"},
-	{"scsi6", TYPE_STRING, false,     "SCSI target for Mac SCSI ID 6"},
 	{"screen", TYPE_STRING, false,    "video mode"},
 	{"seriala", TYPE_STRING, false,   "device name of Mac serial port A"},
 	{"serialb", TYPE_STRING, false,   "device name of Mac serial port B"},

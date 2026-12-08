@@ -100,7 +100,6 @@ struct editor_t {
 	std::string extra_res[2];		// Screens 2 and 3
 	std::string mag_rate;
 	std::string rom, extfs, keycodefile, gamecontrollerdb, redir_lan_addr;
-	std::string scsi[7];
 	std::string seriala, serialb, ether, tapmac;
 	std::string ramsize, jitcachesize;
 	std::vector<preset_t> serial_presets, ether_presets;
@@ -1191,29 +1190,6 @@ static void draw_ports_pane(void)
 	label("GDB Debug Server Port:");
 	spin_pref("##gdb-port", "gdb-port", 0, 65535);
 
-	ImGui::Spacing();
-	if (ImGui::CollapsingHeader("SCSI Ports")) {
-		for (int i = 0; i < 7; i++) {
-			char name[16];
-			snprintf(name, sizeof name, "scsi%d", i);
-			char text[16];
-			snprintf(text, sizeof text, "ID %d:", i);
-			label(text);
-			std::string id = std::string("##") + name;
-			if (edit_text(id.c_str(), ed.scsi[i], 380)) set_string_pref(name, ed.scsi[i]);
-			ImGui::SameLine();
-			std::string browse = std::string("Browse...##") + name;
-			if (ImGui::Button(browse.c_str())) {
-				int index = i;
-				imgui_browse_open(IMGUI_BROWSE_OPEN_FILE, GetString(STR_BROWSE_TITLE), ed.scsi[i].c_str(),
-				                  GetString(STR_SELECT_BUTTON), [index, name](const std::string &p) {
-					ed.scsi[index] = p;
-					set_string_pref(name, p);
-				});
-			}
-		}
-	}
-
 #if ENABLE_TUNTAP
 	ImGui::Spacing();
 	ImGui::TextDisabled("Note: NAT is disabled by default on legacy tun mode");
@@ -1785,11 +1761,6 @@ static void load_editor_state(void)
 	ed.keycodefile = str("keycodefile");
 	ed.gamecontrollerdb = str("gamecontrollerdb");
 	ed.redir_lan_addr = str("redir_lan_addr");
-	for (int i = 0; i < 7; i++) {
-		char name[16];
-		snprintf(name, sizeof name, "scsi%d", i);
-		ed.scsi[i] = str(name);
-	}
 	ed.seriala = str("seriala");
 	ed.serialb = str("serialb");
 	ed.ether = str("ether");

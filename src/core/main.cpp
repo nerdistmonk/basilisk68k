@@ -26,7 +26,6 @@
 #include "sony.h"
 #include "disk.h"
 #include "cdrom.h"
-#include "scsi.h"
 #include "extfs.h"
 #include "audio.h"
 #include "video.h"
@@ -116,7 +115,6 @@ bool InitAll(const char *vmdir)
 	SonyInit();
 	DiskInit();
 	CDROMInit();
-	SCSIInit();
 
 #if SUPPORTS_EXTFS
 	// Init external file system
@@ -204,7 +202,6 @@ void ExitAll(void)
 #endif
 
 	// Exit drivers
-	SCSIExit();
 	CDROMExit();
 	DiskExit();
 	SonyExit();
