@@ -55,6 +55,7 @@
 #include "user_strings.h"
 #include "ether.h"
 #include "ether_defs.h"
+#include "tap_mac.h"
 
 using std::map;
 
@@ -423,15 +424,20 @@ bool ether_init(void)
 		goto open_error;
 	}
 
-	// Get Ethernet address
+	// Get Ethernet address: the tapmac pref, or a new one each launch
 	if (net_if_type == NET_IF_TUNTAP || net_if_type == NET_IF_TAP) {
-		pid_t p = getpid();	// Lower 32 bits of the Ethernet address are our PID
-		ether_addr[0] = 0xfe;
-		ether_addr[1] = 0xfd;
-		ether_addr[2] = p >> 24;
-		ether_addr[3] = p >> 16;
-		ether_addr[4] = p >> 8;
-		ether_addr[5] = p;
+		const char *mac = PrefsFindString("tapmac");
+		if (!parse_tap_mac(mac, ether_addr)) {
+			if (mac != NULL && mac[0] != 0)
+				printf("WARNING: Invalid tapmac '%s', using a new address for this launch\n", mac);
+			pid_t p = getpid();	// Lower 32 bits of the Ethernet address are our PID
+			ether_addr[0] = 0xfe;
+			ether_addr[1] = 0xfd;
+			ether_addr[2] = p >> 24;
+			ether_addr[3] = p >> 16;
+			ether_addr[4] = p >> 8;
+			ether_addr[5] = p;
+		}
 	}
 #ifdef HAVE_SLIRP
 	else if (net_if_type == NET_IF_SLIRP) {

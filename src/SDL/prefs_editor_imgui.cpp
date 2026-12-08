@@ -34,6 +34,7 @@
 #include "cpu_speed.h"
 #include "mac_model.h"
 #include "gamepad_unix.h"
+#include "tap_mac.h"
 
 #ifdef STANDALONE_GUI
 #include <errno.h>
@@ -98,7 +99,7 @@ struct editor_t {
 	std::string mag_rate;
 	std::string rom, extfs, keycodefile, gamecontrollerdb, redir_lan_addr;
 	std::string scsi[7];
-	std::string seriala, serialb, ether;
+	std::string seriala, serialb, ether, tapmac;
 	std::string ramsize, jitcachesize;
 	std::vector<preset_t> serial_presets, ether_presets;
 	bool rom_error;
@@ -228,14 +229,14 @@ static bool edit_combo(const char *id, std::string &text, const std::vector<pres
 	return changed;
 }
 
-static bool edit_text(const char *id, std::string &text, float width, bool enabled = true)
+static bool edit_text(const char *id, std::string &text, float width, bool enabled = true, const char *hint = NULL)
 {
 	bool changed = false;
 	char buf[1024];
 	snprintf(buf, sizeof buf, "%s", text.c_str());
 	ImGui::BeginDisabled(!enabled);
 	ImGui::SetNextItemWidth(width);
-	if (ImGui::InputText(id, buf, sizeof buf)) {
+	if (hint ? ImGui::InputTextWithHint(id, hint, buf, sizeof buf) : ImGui::InputText(id, buf, sizeof buf)) {
 		text = buf;
 		changed = true;
 	}
@@ -987,6 +988,35 @@ static bool ethernet_usable(void)
 	return !PrefsFindBool("udptunnel") || PrefsFindBool("udpappletalkonly");
 }
 
+#if ENABLE_TUNTAP
+// The TAP MAC address applies to a tap without the UDP tunnel, which
+// replaces the Mac's address with one made from the host's IP address
+static void draw_tap_mac(void)
+{
+	bool tap = ed.ether == "tun" || ed.ether.compare(0, 3, "tap") == 0;
+	bool enabled = tap && !PrefsFindBool("udptunnel");
+	label("TAP MAC Address:");
+	if (edit_text("##tapmac", ed.tapmac, 160, enabled, "new each launch"))
+		set_string_pref("tapmac", ed.tapmac);
+	ImGui::SameLine();
+	ImGui::BeginDisabled(!enabled);
+	if (ImGui::Button("New", ImVec2(90, 0))) {
+		char mac[18];
+		if (new_tap_mac(mac)) {
+			ed.tapmac = mac;
+			set_string_pref("tapmac", ed.tapmac);
+		}
+	}
+	ImGui::EndDisabled();
+	uint8_t bytes[6];
+	if (enabled && !ed.tapmac.empty() && !parse_tap_mac(ed.tapmac.c_str(), bytes)) {
+		ImGui::SameLine();
+		ImGui::AlignTextToFramePadding();
+		ImGui::TextColored(ImVec4(1.0f, 0.5f, 0.4f, 1.0f), "Not a valid MAC address");
+	}
+}
+#endif
+
 static void draw_ports_pane(void)
 {
 	label("Modem port:");
@@ -1001,6 +1031,7 @@ static void draw_ports_pane(void)
 #if ENABLE_TUNTAP
 	ImGui::SameLine();
 	draw_tap_buttons();
+	draw_tap_mac();
 #endif
 
 	ImGui::Spacing();
@@ -1013,12 +1044,12 @@ static void draw_ports_pane(void)
 	ImGui::Spacing();
 	bool redir = PrefsFindBool("redir_lan");
 	check_pref("Allow port forwards from other computers", "redir_lan");
-	label("Forward bind address:");
+	label("SLIRP Forward Address:");
 	if (edit_text("##redir_lan_addr", ed.redir_lan_addr, 200, redir))
 		set_string_pref("redir_lan_addr", ed.redir_lan_addr);
 
 	ImGui::Spacing();
-	label("GDB stub port:");
+	label("GDB Debug Server Port:");
 	spin_pref("##gdb-port", "gdb-port", 0, 65535);
 
 	ImGui::Spacing();
@@ -1552,6 +1583,7 @@ static void load_editor_state(void)
 	ed.seriala = str("seriala");
 	ed.serialb = str("serialb");
 	ed.ether = str("ether");
+	ed.tapmac = str("tapmac");
 	ed.serial_presets = serial_port_names();
 	ed.ether_presets = ethernet_names();
 

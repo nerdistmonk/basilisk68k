@@ -7,7 +7,7 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 ## Status
 
 - Version 2.4 is released: tag `v2.4` at `efd71093`, the Latest GitHub release (2026-12-05). Earlier releases: `v2.2` (`5f30c44e`, 2026-12-04) and `v2.0` (`7fcf9488`, 2026-12-03). The source is still version 2.4 (`src/core/version.h`, `src/Unix/CMakeLists.txt`). The work since the tag (the TUN/TAP rework and the fixes from the first outside review) is not released yet.
-- The last code change is `af906cda` (`jitblacklist` commas and the FLAGGEN init typo), after the JIT flag fixes `9ab899d2` and `192b88ea` and the TUN/TAP rework `a63929f8` (see `completed.md`).
+- The last code change is the TAP MAC Address pref and Ports tab renames (2026-12-08, see `completed.md`), after `af906cda` (`jitblacklist` commas and the FLAGGEN init typo), the JIT flag fixes `9ab899d2` and `192b88ea` and the TUN/TAP rework `a63929f8`.
 - Supported machines: the IIci ROM as `modelid 5` (68030 with FPU) and the Quadra 650 ROM as `modelid 14` (68040). The settings window calls them "Mac IICI (System 7.0+)" and "Quadra 650 (System 7.5+)". `modelid 14` is the Quadra 900's ID, so Mac OS identifies it as a Quadra 900 (Gestalt machine type 20).
 - The Quadra 900 ROM is dropped by the user's choice (see `completed.md`, Closed by decision). Do not spend time on it.
 
@@ -22,7 +22,7 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 
 ## Open decisions
 
-- **Stable Ethernet address (from the review, see below).** The Mac's address is `fe:fd` plus the emulator's PID (`ether_unix.cpp`, near line 428), so the guest gets a new DHCP lease, and a new AppleTalk node, on every launch. A stable address (for example a pref, or one derived from the prefs file) would fix this. It is a behaviour change, so ask the user first.
+None.
 
 ## Open items
 
