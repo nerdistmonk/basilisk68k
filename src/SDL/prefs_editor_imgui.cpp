@@ -336,6 +336,125 @@ static bool create_volume_file(const std::string &path, int size_mb)
 	return ok;
 }
 
+// An empty HFS floppy named "untitled", of 800, 1600 or 2880 512-byte blocks, laid out
+// as hformat (hfsutils) lays out 800K and 1.4 MB disks: no boot blocks, 512-byte
+// allocation blocks, extents and catalog B-trees of blocks/128 nodes each. The Mac
+// cannot initialise blank 400K or 800K images (the floppy driver offers only 1.4 MB).
+static std::vector<uint8_t> hfs_floppy_image(uint32_t blocks)
+{
+	const uint32_t bs = 512;
+	std::vector<uint8_t> img(blocks * bs, 0);
+	auto put16 = [&](uint32_t o, uint32_t v) { img[o] = uint8_t(v >> 8); img[o + 1] = uint8_t(v); };
+	auto put32 = [&](uint32_t o, uint32_t v) { put16(o, v >> 16); put16(o + 2, v & 0xffff); };
+	static const char name[] = "untitled";
+	const uint32_t name_len = sizeof(name) - 1;
+
+	time_t now = time(NULL);
+	struct tm lt;
+	localtime_r(&now, &lt);
+	const uint32_t date = uint32_t(now + lt.tm_gmtoff + 2082844800L);	// Local time, seconds since 1904
+
+	const uint32_t first_alloc = 4;		// Blocks 0-1 boot blocks, 2 MDB, 3 volume bitmap
+	const uint32_t alloc_blocks = blocks - first_alloc - 2;	// The last two: spare MDB, unused
+	const uint32_t tree_nodes = blocks / 128;	// Each B-tree file, one node per allocation block
+
+	// Master directory block, and its spare
+	const uint32_t m = 2 * bs;
+	put16(m + 0, 0x4244);				// drSigWord 'BD'
+	put32(m + 2, date);					// drCrDate
+	put32(m + 6, date);					// drLsMod
+	put16(m + 10, 0x0100);				// drAtrb: unmounted cleanly
+	put16(m + 14, 3);					// drVBMSt
+	put16(m + 16, 2 * tree_nodes);		// drAllocPtr
+	put16(m + 18, alloc_blocks);		// drNmAlBlks
+	put32(m + 20, bs);					// drAlBlkSiz
+	put32(m + 24, 4 * bs);				// drClpSiz
+	put16(m + 28, first_alloc);			// drAlBlSt
+	put32(m + 30, 16);					// drNxtCNID
+	put16(m + 34, alloc_blocks - 2 * tree_nodes);	// drFreeBks
+	img[m + 36] = uint8_t(name_len);	// drVN
+	memcpy(&img[m + 37], name, name_len);
+	put32(m + 74, tree_nodes * bs);		// drXTClpSiz
+	put32(m + 78, tree_nodes * bs);		// drCTClpSiz
+	put32(m + 130, tree_nodes * bs);	// drXTFlSize
+	put16(m + 136, tree_nodes);			// drXTExtRec: allocation blocks 0 to tree_nodes-1
+	put32(m + 146, tree_nodes * bs);	// drCTFlSize
+	put16(m + 150, tree_nodes);			// drCTExtRec: the next tree_nodes blocks
+	put16(m + 152, tree_nodes);
+	memcpy(&img[(blocks - 2) * bs], &img[m], bs);
+
+	// Volume bitmap: the two B-tree files
+	for (uint32_t i = 0; i < 2 * tree_nodes; i++)
+		img[3 * bs + i / 8] |= uint8_t(0x80 >> (i % 8));
+
+	// B-tree header nodes: descriptor, header record, 128-byte user record, node map.
+	// leaf is 0 for an empty tree, 1 when node 1 is its only (leaf and root) node.
+	auto header_node = [&](uint32_t n, uint32_t key_len, uint32_t leaf, uint32_t records) {
+		img[n + 8] = 1;						// ndType: header
+		put16(n + 10, 3);					// ndNRecs
+		put16(n + 14, leaf);				// bthDepth
+		put32(n + 16, leaf);				// bthRoot
+		put32(n + 20, records);				// bthNRecs
+		put32(n + 24, leaf);				// bthFNode
+		put32(n + 28, leaf);				// bthLNode
+		put16(n + 32, bs);					// bthNodeSize
+		put16(n + 34, key_len);				// bthKeyLen
+		put32(n + 36, tree_nodes);			// bthNNodes
+		put32(n + 40, tree_nodes - 1 - leaf);	// bthFree
+		img[n + 0xf8] = leaf ? 0xc0 : 0x80;	// Nodes in use
+		put16(n + bs - 2, 0x0e);			// Record offsets, then free space
+		put16(n + bs - 4, 0x78);
+		put16(n + bs - 6, 0xf8);
+		put16(n + bs - 8, 0x1f8);
+	};
+	const uint32_t xt = first_alloc * bs, ct = (first_alloc + tree_nodes) * bs;
+	header_node(xt, 7, 0, 0);
+	header_node(ct, 37, 1, 2);
+
+	// Catalog leaf (node 1): the root folder (parent 1, the volume name), then its thread
+	// (parent 2, no name). Keys are padded to an even length.
+	const uint32_t leaf = ct + bs;
+	img[leaf + 8] = 0xff;				// ndType: leaf
+	img[leaf + 9] = 1;					// ndNHeight
+	put16(leaf + 10, 2);				// ndNRecs
+	uint32_t r = leaf + 14;
+	put16(leaf + bs - 2, r - leaf);
+	img[r] = uint8_t((6 + name_len) | 1);	// ckrKeyLen
+	put32(r + 2, 1);					// ckrParID
+	img[r + 6] = uint8_t(name_len);
+	memcpy(&img[r + 7], name, name_len);
+	r += img[r] + 1;
+	img[r] = 1;							// cdrType: folder
+	put32(r + 6, 2);					// dirDirID: the root
+	put32(r + 10, date);				// dirCrDat
+	put32(r + 14, date);				// dirMdDat
+	r += 70;
+	put16(leaf + bs - 4, r - leaf);
+	img[r] = 7;							// ckrKeyLen
+	put32(r + 2, 2);					// ckrParID
+	r += 8;
+	img[r] = 3;							// cdrType: folder thread
+	put32(r + 10, 1);					// thdParID
+	img[r + 14] = uint8_t(name_len);	// thdCName
+	memcpy(&img[r + 15], name, name_len);
+	r += 46;
+	put16(leaf + bs - 6, r - leaf);		// Free space
+	return img;
+}
+
+static bool create_floppy_file(const std::string &path, uint32_t blocks)
+{
+	int fd = open(path.c_str(), O_CREAT | O_TRUNC | O_WRONLY, 0666);
+	if (fd < 0)
+		return false;
+	std::vector<uint8_t> img = hfs_floppy_image(blocks);
+	bool ok = write(fd, img.data(), img.size()) == (ssize_t)img.size();
+	ok = (close(fd) == 0) && ok;
+	if (ok)
+		add_volume(path, false, true);
+	return ok;
+}
+
 static void ask_volume_size(const std::string &path)
 {
 	std::shared_ptr<int> size = std::make_shared<int>(VOLUME_SIZE_DEFAULT);
@@ -346,12 +465,25 @@ static void ask_volume_size(const std::string &path)
 			*size = 1;
 		if (*size > 2000)
 			*size = 2000;
+		ImGui::TextUnformatted("Or an empty floppy disk:");
+		static const struct { const char *label; uint32_t blocks; } floppies[] = {
+			{"1.44MB", 2880}, {"800KB", 1600}, {"400KB", 800}
+		};
+		uint32_t floppy = 0;
+		for (size_t i = 0; i < sizeof(floppies) / sizeof(floppies[0]); i++) {
+			if (i)
+				ImGui::SameLine();
+			if (ImGui::Button(floppies[i].label, ImVec2(100, 0)))
+				floppy = floppies[i].blocks;
+		}
 		bool ok = ImGui::Button("OK", ImVec2(100, 0));
 		ImGui::SameLine();
 		bool cancel = ImGui::Button("Cancel", ImVec2(100, 0));
 		if (ok)
 			create_volume_file(path, *size);
-		return ok || cancel;
+		if (floppy)
+			create_floppy_file(path, floppy);
+		return ok || cancel || floppy;
 	});
 }
 
