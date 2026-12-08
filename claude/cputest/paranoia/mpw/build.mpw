@@ -1,0 +1,36 @@
+# Runs from MPW:Startup Items: build paranoia as a 68881 MPW tool, run it, quit.
+# mpwrun.sh fills in @DEFS@ (-d Extended for paranoia64.c) and converts this file to Mac Roman with CR line ends.
+Set Exit 0
+Echo "MPW=[{MPW}] Shell=[{ShellDirectory}] Boot=[{Boot}]"
+Files -f "MPW-GM:"
+Set P "MPW-GM:MPW-GM:Paranoia:"
+Directory "{P}"
+Directory
+Set Opts "-s Paranoia @DEFS@-mc68881 -elems881 -d NOPAUSE -d fabs=p_fabs -d floor=p_floor -d log=p_log -d pow=p_pow -d sqrt=p_sqrt"
+SC -mc68881 -elems881 shim.c -o shim.c.o ∑ build.log
+Echo "shim status {Status}" ∑∑ build.log
+SC {Opts} paranoia.c -o paranoia.c.o ∑∑ build.log
+Echo "paranoia status {Status}" ∑∑ build.log
+Link -d -c 'MPS ' -t MPST -mf ∂
+	paranoia.c.o shim.c.o ∂
+	"{CLibraries}"CLib881.o ∂
+	"{Libraries}"MathLib881.o ∂
+	"{CLibraries}"StdCLib.o ∂
+	"{Libraries}"Stubs.o ∂
+	"{Libraries}"IntEnv.o ∂
+	"{Libraries}"MacRuntime.o ∂
+	"{Libraries}"Interface.o ∂
+		-o paranoia ∑∑ build.log
+Echo "link status {Status}" ∑∑ build.log
+If "`Exists -q paranoia`"
+	paranoia < Dev:Null ∑ paranoia.out
+	Echo "run status {Status}" ∑∑ build.log
+End
+Set a B68
+Echo "{a}KMPWDONE"
+# Stay up 5 s with the marker in the Worksheet, so mpwrun.sh sees it before MPW quits.
+Set Start `Date -n`
+Loop
+	Break If `Date -n` - {Start} >= 5
+End
+Quit -y
