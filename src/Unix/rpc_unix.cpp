@@ -193,14 +193,16 @@ rpc_connection_t *rpc_init_server(const char *ident)
 
   if (bind(connection->server_socket, (struct sockaddr *)&addr, addr_len) < 0) {
 	perror("server bind");
-	close(connection->socket);
+	close(connection->server_socket);
+	free(connection->socket_path);
 	free(connection);
 	return NULL;
   }
 
   if (listen(connection->server_socket, 1) < 0) {
 	perror("server listen");
-	close(connection->socket);
+	close(connection->server_socket);
+	free(connection->socket_path);
 	free(connection);
 	return NULL;
   }
@@ -242,7 +244,7 @@ rpc_connection_t *rpc_init_client(const char *ident)
   memcpy(&addr.sun_path[0], connection->socket_path, addr_len);
   addr_len += sizeof(struct sockaddr_un) - sizeof(addr.sun_path);
 
-  // Wait at most 5 seconds for server to initialize
+  // Wait at most 5 seconds for server to initialize, trying every 10 ms
   const int N_CONNECT_WAIT_DELAY = 10;
   int n_connect_attempts = 5000 / N_CONNECT_WAIT_DELAY;
   if (n_connect_attempts == 0)
@@ -253,14 +255,16 @@ rpc_connection_t *rpc_init_client(const char *ident)
 	if (n_connect_attempts > 1 && errno != ECONNREFUSED && errno != ENOENT) {
 	  perror("client_connect");
 	  close(connection->socket);
+	  free(connection->socket_path);
 	  free(connection);
 	  return NULL;
 	}
 	n_connect_attempts--;
-	usleep(N_CONNECT_WAIT_DELAY);
+	usleep(N_CONNECT_WAIT_DELAY * 1000);
   }
   if (n_connect_attempts == 0) {
 	close(connection->socket);
+	free(connection->socket_path);
 	free(connection);
 	return NULL;
   }
