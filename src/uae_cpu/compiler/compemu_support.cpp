@@ -5761,8 +5761,10 @@ static bool merge_blacklist()
 				for (int opcode = opcode1; opcode <= opcode2; opcode++)
 					reset_compop(cft_map(opcode));
 
-				if (*p == ',' || *p++ == ';')
+				if (*p == ',' || *p == ';') {
+					p++;
 					continue;
+				}
 
 				return true;
 			}

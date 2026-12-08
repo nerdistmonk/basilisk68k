@@ -3,7 +3,7 @@
 #   env: ROM (IICI.ROM), MODEL (5), CPU (3), JIT (false), OUT (/tmp/cputest),
 #        WAIT (90: checks, 2 s apart, before giving up), ABORT (set: if the app is not done by then,
 #        ask it to stop with the reader's "abort" mode, so the Mac can still be shut down),
-#        JITBL (jitblacklist pref: opcode ranges kept out of the JIT, e.g. "d000-dfff;e000-efff")
+#        JITBL (jitblacklist pref: opcode ranges kept out of the JIT, e.g. "d000-dfff,e000-efff")
 # Boots a copy of system7-fresh.img with the app in Startup Items on Xvfb :99,
 # reads the results from emulator memory, then shuts the Mac down from the menu.
 [ $# -eq 4 ] || { echo "usage: run.sh <emulator> <label> <app.bin> <reader.py>"; exit 2; }
