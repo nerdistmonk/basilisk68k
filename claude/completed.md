@@ -1606,3 +1606,9 @@ User, 2026-12-08: "give it a quick lookover to make sure it passes muster", then
 - **Fixed:** `usleep(N_CONNECT_WAIT_DELAY * 1000)`; the client's two failure paths free `socket_path`; `rpc_init_server`'s bind and listen failure paths close `server_socket` (they closed `socket`, which was -1) and free `socket_path`.
 - **Verified:** harness (ASan/UBSan, leaks on): no server, gives up after 5.05 s with no fd or memory leak; a second server on the same name fails cleanly with no fd leak; servers 50 ms, 200 ms and 1 s late are reached and the alert round trip works. Release binary with `--gui-connection` to a missing name: exits 1 after 5.06 s. Release and the four warning builds: 0 warnings. The standalone settings window's Start was not run end to end.
 - **Left as is (not confirmed at run time, no effect on normal use):** the abstract socket name can be reached by other local users; a misbehaving peer can put the two sides out of step (unknown method or failed handler leaves its arguments unread); the settings window's SIGCHLD handler calls non-async-signal-safe functions (alert, `rpc_exit`, `exit`) while the main loop is idle in `select`.
+
+### Version 2.8
+
+- The version is now 2.8 by the user's request (2026-12-08), done the same way as the 2.6 bump (`f7988399`). `VERSION_MINOR` is 8 and `VERSION_STRING` reads "Basilisk68k V2.8 SDL3" (`src/core/version.h`). `project(basilisk68k VERSION 2.8)` is in `src/Unix/CMakeLists.txt`. Not tagged or released.
+- The banner, the About dialog and the slot ROM board revision ("V2.8", the same length as before) take the version from `VERSION_MAJOR` and `VERSION_MINOR`.
+- Verified: `./build_release` and warning builds wb-1 to wb-4 give 0 warnings; `--help` prints "Basilisk68k V2.8" in all five, and CMake reports project version 2.8.
