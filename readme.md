@@ -60,6 +60,9 @@ If you run Docker and a bridged Mac gets no network: Docker's firewall blocks tr
 - Wayland does not let a program place its own windows, so in a window the extra screens open wherever the compositor puts them; move them yourself. In fullscreen each screen goes back to the monitor it was last on. In a window, a drag only crosses from one screen to another if the Monitors control panel arrangement matches where the windows are.
 - Not available in `banks` builds.
 
+## Debugging Mac code
+- A built-in gdb server lets gdb stop the Mac, step through 68k code, set breakpoints and read or change its registers and memory. Turn it on with **GDB Debug Server Port** in the Ports tab (pref `gdb-port`). See [docs/gdb_userguide.md](docs/gdb_userguide.md).
+
 ## Licensing and Credit
 - Licensed under GPL2, some vendor code uses a compatible BSD license.
-- Basilisk68k is designed by R.Shaklfrd and developed alongside Claude, I only ask that the credits.md file be kept with any forks, as Basilisk68k is derived from BasiliskII, which has a 30 year development history, I tried to capture the names of every person who ever contributed to it's codebase into credits.md, forgive me if I missed anyone. (This includes contributors from the 1990's, from the original git, from the cebix branch and from the kanji branch that is currently the most popular variant of BII)
+- Basilisk68k is designed by R.Shaklfrd and developed alongside Claude, I only ask that the [credits.md](docs/credits.md) file be kept with any forks, as Basilisk68k is derived from BasiliskII, which has a 30 year development history, I tried to capture the names of every person who ever contributed to it's codebase into credits.md, forgive me if I missed anyone. (This includes contributors from the 1990's, from the original git, from the cebix branch and from the kanji branch that is currently the most popular variant of BII)
