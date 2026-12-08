@@ -53,7 +53,7 @@ If you run Docker and a bridged Mac gets no network: Docker's firewall blocks tr
 - Serial devices usually need you in the `dialout` group; the emulator tells you which group when it can't open a port. See [docs/serial.md](docs/serial.md).
 
 ## CD-ROM
-- CD images (`.iso`, `.toast`, and `.cue` with its `.bin`, audio tracks included) go in the Volumes list with CD-ROM ticked. Real drives are added with **Add CD Drive...** on the Volumes tab; new setups have none.
+- CD images (`.iso`, `.toast`, and `.cue` with its `.bin` files, one per disc or one per track, audio tracks included) go in the Volumes list with CD-ROM ticked. Real drives are added with **Add CD Drive...** on the Volumes tab; new setups have none.
 - CD audio, from images and real drives, is read digitally and played through the emulator's sound output, so it needs sound on.
 - CD drives usually need you in the `cdrom` group; the emulator tells you which group when it can't open a drive. See [docs/cdrom.md](docs/cdrom.md).
 

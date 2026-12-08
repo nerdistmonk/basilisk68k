@@ -27,7 +27,8 @@
  * The player also plays a real drive's audio (open_cdaudio): the drive's TOC and
  * raw frames come from callbacks, so its audio is read digitally, like an image's.
  *
- * Limitations:	1) one FILE per cue sheet (BINARY, or MOTOROLA for big-endian audio)
+ * Limitations:	1) FILEs all BINARY, or all MOTOROLA (big-endian audio); one bin for the
+ *                 disc, or one per track as Redump rips have
  *              2) data tracks MODE1/2352, MODE1/2048 or MODE2/2352
  *              3) audio plays only with the Mac's sound on (it is mixed into it)
  *
@@ -89,6 +90,7 @@
 
 typedef struct {
 	int number;
+	int file;				// Index in CueSheet::files
 	unsigned char tcf;		// Track control field
 	int raw_size;			// Bytes per sector in the file
 	int cooked_size;		// Data bytes per sector
@@ -97,7 +99,7 @@ typedef struct {
 	unsigned pregap;		// Silence before the track that is not in the file, in frames
 	unsigned postgap;		// Silence after the track that is not in the file, in frames
 	// Layout, from the above
-	loff_t file_byte;		// File offset of the track's first sector in the file
+	loff_t file_byte;		// Offset of the track's first sector in its file
 	unsigned file_frames;	// Sectors of the track in the file
 	unsigned begin;			// First disc frame (LBA) of the track: its pregap or INDEX 00
 	unsigned data_begin;	// Disc frame of the track's first sector from the file
@@ -105,9 +107,14 @@ typedef struct {
 	unsigned end;			// First disc frame after the track
 } Track;
 
+struct BinFile {
+	std::string name;
+	int fh = -1;
+	loff_t size = 0;
+};
+
 typedef struct {
-	char *binfile;			// Binary file name
-	int binfh;				// Binary file handle
+	std::vector<BinFile> files;	// Binary files, in cue sheet order
 	bool big_endian_audio;	// Raw audio samples are big-endian (MOTOROLA)
 	int tcnt;				// Number of tracks
 	Track tracks[MAXTRACK];
@@ -277,10 +284,6 @@ static bool ParseCueSheet(char *text, CueSheet *cs, const char *cuefile)
 		}
 
 		if (!strcmp("FILE", keyword)) {
-			if (seen_file) {
-				D(bug("More than one FILE\n"));
-				return false;
-			}
 			char *filename = next_token(&p);
 			char *filetype = next_token(&p);
 			if (!filename || !*filename || !filetype) {
@@ -291,15 +294,21 @@ static bool ParseCueSheet(char *text, CueSheet *cs, const char *cuefile)
 				D(bug("Not binary file %s\n", filetype));
 				return false;
 			}
-			cs->big_endian_audio = !strcmp("MOTOROLA", filetype);
+			bool big_endian = !strcmp("MOTOROLA", filetype);
+			if (seen_file && big_endian != cs->big_endian_audio) {
+				D(bug("BINARY and MOTOROLA files mixed\n"));
+				return false;
+			}
+			cs->big_endian_audio = big_endian;
+			BinFile f;
 			if (filename[0] == '/')
-				cs->binfile = strdup(filename);
+				f.name = filename;
 			else {
 				char *tmp = strdup(cuefile);
-				std::string path = std::string(dirname(tmp)) + "/" + filename;
+				f.name = std::string(dirname(tmp)) + "/" + filename;
 				free(tmp);
-				cs->binfile = strdup(path.c_str());
 			}
+			cs->files.push_back(f);
 			seen_file = true;
 
 		} else if (!strcmp("TRACK", keyword)) {
@@ -315,6 +324,7 @@ static bool ParseCueSheet(char *text, CueSheet *cs, const char *cuefile)
 			}
 			curr = &cs->tracks[cs->tcnt++];
 			curr->number = number;
+			curr->file = int(cs->files.size()) - 1;
 			curr->index0 = curr->index1 = -1;
 
 			// track type and sector sizes
@@ -353,6 +363,13 @@ static bool ParseCueSheet(char *text, CueSheet *cs, const char *cuefile)
 			if (!curr || !field || 1 != sscanf(field, "%d", &index) || !parse_msf(next_token(&p), &frames)) {
 				D(bug("Bad INDEX line\n"));
 				return false;
+			}
+			if (curr->file != int(cs->files.size()) - 1) {
+				// The track's INDEX lines go on in the next FILE. An INDEX 00 left in
+				// the file before (gaps appended to the previous track) is dropped: the
+				// gap stays with that file's last track, and this one starts at INDEX 01.
+				curr->file = int(cs->files.size()) - 1;
+				curr->index0 = -1;
 			}
 			if (index == 0)
 				curr->index0 = frames;
@@ -403,32 +420,44 @@ static bool ParseCueSheet(char *text, CueSheet *cs, const char *cuefile)
 	return true;
 }
 
-// Places the tracks on the disc. A track's sectors in the file run from its
-// first index to the next track's; the last track's to the end of the file.
-static bool LayOutTracks(CueSheet *cs, loff_t file_size)
+// The sectors of the last track in a file run to the end of the file
+static bool run_to_end_of_file(const CueSheet *cs, Track &t)
+{
+	loff_t size = cs->files[t.file].size;
+	if (size < t.file_byte) {
+		D(bug("Binary file too short for track %d\n", t.number));
+		return false;
+	}
+	t.file_frames = (size - t.file_byte) / t.raw_size;
+	return true;
+}
+
+// Places the tracks on the disc. A track's sectors in its file run from its
+// first index to the next track's in the same file, or to the end of the file.
+static bool LayOutTracks(CueSheet *cs)
 {
 	for (int i = 0; i < cs->tcnt; i++) {
 		Track &t = cs->tracks[i];
 		int first = t.index0 >= 0 ? t.index0 : t.index1;
+		t.file_byte = (loff_t)first * t.raw_size;
 		if (i == 0)
-			t.file_byte = (loff_t)first * t.raw_size;
-		else {
-			Track &p = cs->tracks[i - 1];
-			int pfirst = p.index0 >= 0 ? p.index0 : p.index1;
-			if (first <= p.index1) {
-				D(bug("Track %d starts before track %d's INDEX 01\n", t.number, p.number));
+			continue;
+		Track &p = cs->tracks[i - 1];
+		if (p.file != t.file) {
+			if (!run_to_end_of_file(cs, p))
 				return false;
-			}
-			p.file_frames = first - pfirst;
-			t.file_byte = p.file_byte + (loff_t)p.file_frames * p.raw_size;
+			continue;
 		}
+		int pfirst = p.index0 >= 0 ? p.index0 : p.index1;
+		if (first <= p.index1) {
+			D(bug("Track %d starts before track %d's INDEX 01\n", t.number, p.number));
+			return false;
+		}
+		p.file_frames = first - pfirst;
+		t.file_byte = p.file_byte + (loff_t)p.file_frames * p.raw_size;
 	}
-	Track &last = cs->tracks[cs->tcnt - 1];
-	if (file_size < last.file_byte) {
-		D(bug("Binary file too short\n"));
+	if (!run_to_end_of_file(cs, cs->tracks[cs->tcnt - 1]))
 		return false;
-	}
-	last.file_frames = (file_size - last.file_byte) / last.raw_size;
 
 	unsigned lba = 0;
 	for (int i = 0; i < cs->tcnt; i++) {
@@ -449,6 +478,14 @@ static bool LayOutTracks(CueSheet *cs, loff_t file_size)
 	return true;
 }
 
+static void close_files(CueSheet *cs)
+{
+	for (BinFile &f : cs->files)
+		if (f.fh >= 0)
+			close(f.fh);
+	cs->files.clear();
+}
+
 static bool LoadCueSheet(const char *cuefile, CueSheet *cs)
 {
 	// Only small regular files are looked at, so disk images and devices are not read
@@ -465,24 +502,22 @@ static bool LoadCueSheet(const char *cuefile, CueSheet *cs)
 	if (memchr(text.data(), 0, n))
 		return false;	// binary
 
-	cs->binfh = -1;
 	if (!ParseCueSheet(text.data(), cs, cuefile))
-		goto fail;
-
-	cs->binfh = open(cs->binfile, O_RDONLY | O_CLOEXEC);
-	if (cs->binfh < 0) {
-		D(bug("Can't read bin file %s\n", cs->binfile));
-		goto fail;
+		return false;
+	for (BinFile &f : cs->files) {
+		f.fh = open(f.name.c_str(), O_RDONLY | O_CLOEXEC);
+		if (f.fh < 0 || fstat(f.fh, &st)) {
+			D(bug("Can't read bin file %s\n", f.name.c_str()));
+			close_files(cs);
+			return false;
+		}
+		f.size = st.st_size;
 	}
-	if (fstat(cs->binfh, &st) || !LayOutTracks(cs, st.st_size))
-		goto fail;
+	if (!LayOutTracks(cs)) {
+		close_files(cs);
+		return false;
+	}
 	return true;
-
-  fail:
-	if (cs->binfh >= 0)
-		close(cs->binfh);
-	free(cs->binfile);
-	return false;
 }
 
 
@@ -498,7 +533,7 @@ static void read_audio(CueSheet *cs, unsigned lba, int n, uint8 *buf)
 		const Track *t = k >= 0 ? &cs->tracks[k] : NULL;
 		ssize_t got = 0;
 		if (t && !(t->tcf & DATA) && lba >= t->data_begin && lba < t->data_begin + t->file_frames)
-			got = pread(cs->binfh, buf, RAW_FRAME, t->file_byte + (loff_t)(lba - t->data_begin) * RAW_FRAME);
+			got = pread(cs->files[t->file].fh, buf, RAW_FRAME, t->file_byte + (loff_t)(lba - t->data_begin) * RAW_FRAME);
 		if (got < 0)
 			got = 0;
 		if (got < RAW_FRAME)
@@ -541,7 +576,7 @@ size_t read_bincue(void *fh, void *b, loff_t offset, size_t len)
 		size_t available = std::min(block - secoff, len);
 		if (t.header_size + secoff + available > (size_t)t.raw_size)
 			break;
-		if (pread(cs->binfh, secbuf, t.raw_size, t.file_byte + (loff_t)(lba - t.data_begin) * t.raw_size) != t.raw_size)
+		if (pread(cs->files[t.file].fh, secbuf, t.raw_size, t.file_byte + (loff_t)(lba - t.data_begin) * t.raw_size) != t.raw_size)
 			break;
 		memcpy(&buf[bytes_read], &secbuf[t.header_size + secoff], available);
 
@@ -1033,7 +1068,6 @@ void *open_bincue(const char *name)
 void *open_cdaudio(cdaudio_toc_func toc, cdaudio_read_func read, void *ctx)
 {
 	CueSheet *cs = new CueSheet();
-	cs->binfh = -1;
 	cs->toc_func = toc;
 	cs->read_func = read;
 	cs->ctx = ctx;
@@ -1058,9 +1092,7 @@ void close_bincue(void *fh)
 	player->reader.join();
 	ClosePlayerStream(player);
 	delete player;
-	if (cs->binfh >= 0)
-		close(cs->binfh);
-	free(cs->binfile);
+	close_files(cs);
 	delete cs;
 }
 

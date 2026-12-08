@@ -5,11 +5,11 @@ The Mac gets a CD-ROM drive for each entry in the Volumes list that has **CD-ROM
 ## Images
 
 - `.iso` and `.toast` files hold the data of a CD.
-- `.cue` files describe a `.bin` file in the same folder (or at the path given). These can hold audio tracks as well as data, and the Mac can play the audio (see CD audio below).
+- `.cue` files describe the `.bin` file (or one `.bin` per track, as Redump rips have) in the same folder, or at the path given. These can hold audio tracks as well as data, and the Mac can play the audio (see CD audio below).
 
 What the emulator reads from a cue sheet:
 
-- One `FILE` line, `BINARY` (audio samples in Intel byte order, the usual case) or `MOTOROLA` (big-endian samples). Cue sheets that name one `.bin` per track are not supported.
+- `FILE` lines, `BINARY` (audio samples in Intel byte order, the usual case) or `MOTOROLA` (big-endian samples), all of one kind: one `.bin` for the disc, or one per track. A track's gap can be at the start of its own file (Redump) or at the end of the previous track's file.
 - `TRACK` lines with `AUDIO`, `MODE1/2352`, `MODE1/2048` or `MODE2/2352` tracks.
 - `INDEX 00` and `INDEX 01`, `PREGAP` and `POSTGAP` (silence that is not in the file), and `FLAGS` (`DCP`, `PRE`, `4CH`).
 - `REM`, `TITLE`, `PERFORMER`, `SONGWRITER`, `CATALOG`, `CDTEXTFILE` and `ISRC` lines are skipped, before or after `FILE`, and so are lines the emulator does not know. Windows line endings and a UTF-8 byte order mark are fine.

@@ -9,6 +9,11 @@
 #   pregap.cue       audio only, fakecd-audio.raw as is (tracks 1-3 at file frames 0, 1500, 3000),
 #                    with PREGAP 00:02:00 on track 2: silence that is not in the file. Correct
 #                    TOC: 1 at 00:02:00, 2 at 00:24:00, 3 at 00:44:00, lead-out 01:04:00.
+#   split.cue        mixed.bin cut into one bin per track, as Redump rips are ("split (Track N).bin";
+#                    track 2's file starts with its 2 s gap, INDEX 00 00:00:00, INDEX 01 00:02:00)
+#   gapsappended.cue the same cut with each gap at the end of the previous track's file
+#                    (track 2's INDEX 00 in track 1's file, its INDEX 01 at 00:00:00 of its own)
+#   Both give the same TOC as mixed.cue. mixedtypes.cue: a BINARY and a MOTOROLA file, rejected.
 set -e
 OUT=${1:-/tmp/fakecd}
 [ -f "$OUT/fakecd-data.hfs" ] && [ -f "$OUT/fakecd-audio.raw" ] || { echo "run build-fakecd.sh first"; exit 1; }
@@ -43,6 +48,27 @@ cue('mixed-plain.cue', 'FILE "mixed.bin" BINARY\n' + tracks % ('', '', ''), Fals
 cue('noTrack.cue', 'FILE "mixed.bin" BINARY\n', False)
 cue('pregap.cue', 'FILE "fakecd-audio.raw" BINARY\n  TRACK 01 AUDIO\n    INDEX 01 00:00:00\n'
     '  TRACK 02 AUDIO\n    PREGAP 00:02:00\n    INDEX 01 00:20:00\n  TRACK 03 AUDIO\n    INDEX 01 00:40:00\n', False)
+bins = open(os.path.join(out, 'mixed.bin'), 'rb').read()
+F = 2352
+def cut(stem, bounds):
+    names = []
+    for n, (a, b) in enumerate(bounds, 1):
+        name = '%s (Track %d).bin' % (stem, n)
+        open(os.path.join(out, name), 'wb').write(bins[a * F:(b * F if b else len(bins))])
+        names.append(name)
+    return names
+s = cut('split', [(0, 2048), (2048, 3698), (3698, 5198), (5198, None)])
+cue('split.cue', 'FILE "%s" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n'
+    'FILE "%s" BINARY\n  TRACK 02 AUDIO\n    INDEX 00 00:00:00\n    INDEX 01 00:02:00\n'
+    'FILE "%s" BINARY\n  TRACK 03 AUDIO\n    INDEX 01 00:00:00\n'
+    'FILE "%s" BINARY\n  TRACK 04 AUDIO\n    INDEX 01 00:00:00\n' % tuple(s), True)
+g = cut('gapsappended', [(0, 2198), (2198, 3698), (3698, 5198), (5198, None)])
+cue('gapsappended.cue', 'FILE "%s" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n'
+    '  TRACK 02 AUDIO\n    INDEX 00 00:27:23\nFILE "%s" BINARY\n    INDEX 01 00:00:00\n'
+    'FILE "%s" BINARY\n  TRACK 03 AUDIO\n    INDEX 01 00:00:00\n'
+    'FILE "%s" BINARY\n  TRACK 04 AUDIO\n    INDEX 01 00:00:00\n' % tuple(g), False)
+cue('mixedtypes.cue', 'FILE "%s" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n'
+    'FILE "%s" MOTOROLA\n  TRACK 02 AUDIO\n    INDEX 00 00:00:00\n    INDEX 01 00:02:00\n' % (s[0], s[1]), False)
 P
-chmod 644 "$OUT"/mixed.bin "$OUT"/*.cue
-ls -l "$OUT"/mixed.bin "$OUT"/*.cue
+chmod 644 "$OUT"/*.bin "$OUT"/*.cue
+ls -l "$OUT"/*.bin "$OUT"/*.cue
