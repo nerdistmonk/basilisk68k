@@ -1521,3 +1521,12 @@ User: "add inside of the create dialog buttons for 1.44MB, 800KB, 400KB images";
 - **Done:** `hfs_floppy_image` (`src/SDL/prefs_editor_imgui.cpp`) writes an empty HFS volume "untitled" of 800, 1600 or 2880 blocks in hformat's layout. The Volume Size box has **1.44MB**, **800KB** and **400KB** buttons; each creates the file and adds it with Floppy ticked. Readme Floppy Disks section.
 - **Verified:** 800K and 1.44 MB byte-identical to `hformat` apart from dates; hfsutils copies files in and out. On Xvfb the buttons create and list the three images with Floppy ticked. System 7 mounts all three as "untitled" with no prompt and writes its Desktop file to each; clean shutdown. Release and the four warning builds: 0 warnings.
 - **Not tested:** restoring a 400K/800K image onto these with Disk Copy (not available here); the driver's 1.4 MB-only format list may make it refuse.
+
+### Startup chime (2026-12-08)
+
+User: "let's have the emulator play a chime, generated (maybe you can make a really close version based on the two roms, so each modelid had it's own chime)"; plan agreed: power on and restart, only with sound on, a Startup chime checkbox on by default. The user's `StartupMacQuadra.wav` showed that the first Quadra version (from a newer-chip FIFO routine) was the wrong sound.
+
+- **Found:** the reset patch skips the ROM's hardware startup, where it chimes, and no sound chip is emulated. IIci: the original-ASC boot beep (ROM `0x706e`, beep 0: four wavetable voices, C4/F4/C4 detuned/C5, the table smoothed one byte per step for 30000 steps). Quadra 650: beep 0 (`0x408bd250`) plays the 8-bit 22254.5 Hz `'snd '` at ROM `0xc67be` (the user's recording, correlation 1.0) on non-EASC chips.
+- **Done:** `src/core/startup_chime.cpp` renders the chime by ROM checksum (IIci generated, step time estimated at 21.7 µs; Quadra 650 read from the loaded ROM). `PlayStartupSound` in `audio_sdl3.cpp` plays it at every reset (`startup.wav` in the current folder still wins), not with `nosound` or `startupchime false`, one at a time, waiting for the last thread. Pref `startupchime`; checkbox under Audio. Readme Features.
+- **Verified:** harness on both ROMs (ASan/UBSan clean; unknown or truncated ROM gives none); SDL disk capture: both chimes at power on, IIci again after Restart, silent with the checkbox off, no device with sound off; checkbox and Save Settings on Xvfb; clean shutdowns; release and the four warning builds 0 warnings.
+- **Not known:** the IIci chime's exact length (about ±15%) and its ASC version (assumed 0).

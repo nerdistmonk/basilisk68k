@@ -28,6 +28,7 @@
 #include "user_strings.h"
 #include "audio.h"
 #include "audio_defs.h"
+#include "startup_chime.h"
 
 #include <atomic>
 #include <queue>
@@ -64,6 +65,7 @@ static bool speaker_mute = false;
 
 static SDL_Thread *startup_thread;
 volatile static bool playing_startup, exit_startup;
+static std::atomic<bool> startup_busy(false);	// From PlayStartupSound() until play_startup() ends
 SDL_AudioSpec audio_spec;
 
 // Prototypes
@@ -545,27 +547,54 @@ static float get_audio_volume() {
 	return (float) main_volume * speaker_volume / (MAC_MAX_VOLUME * MAC_MAX_VOLUME);
 }
 
+// Plays startup.wav from the current directory if there is one, otherwise the
+// ROM's startup chime (startup_chime.cpp)
 static int play_startup([[maybe_unused]] void *arg) {
-	SDL_AudioSpec wav_spec;
-	Uint8 *wav_buffer;
-	Uint32 wav_length;
-	if (!playing_startup && SDL_LoadWAV("startup.wav", &wav_spec, &wav_buffer, &wav_length)) {
-		SDL_AudioStream *stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &wav_spec, NULL, NULL);
-		if (stream) {
-			SDL_ResumeAudioDevice(SDL_GetAudioStreamDevice(stream));
-			SDL_PutAudioStreamData(stream, wav_buffer, wav_length);
-			playing_startup = true;
-			while (!exit_startup && SDL_GetAudioStreamAvailable(stream)) SDL_Delay(10);
-			if (!exit_startup) SDL_Delay(500);
-			SDL_DestroyAudioStream(stream);
+	SDL_AudioSpec spec;
+	Uint8 *wav_buffer = NULL;
+	Uint32 wav_length = 0;
+	std::vector<int16> chime;
+	const void *data;
+	int length;
+	if (SDL_LoadWAV("startup.wav", &spec, &wav_buffer, &wav_length)) {
+		data = wav_buffer;
+		length = int(wav_length);
+	} else {
+		int rate;
+		if (!StartupChimeRender(chime, rate)) {
+			startup_busy = false;
+			return 0;
 		}
-		else printf("play_startup: Audio driver failed to initialize\n");
-		SDL_free(wav_buffer);
-		playing_startup = false;
+		spec = {SDL_AUDIO_S16, 1, rate};
+		data = chime.data();
+		length = int(chime.size() * sizeof(int16));
 	}
+	SDL_AudioStream *stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, NULL, NULL);
+	if (stream) {
+		SDL_ResumeAudioDevice(SDL_GetAudioStreamDevice(stream));
+		SDL_PutAudioStreamData(stream, data, length);
+		playing_startup = true;
+		while (!exit_startup && SDL_GetAudioStreamAvailable(stream)) SDL_Delay(10);
+		if (!exit_startup) SDL_Delay(500);
+		SDL_DestroyAudioStream(stream);
+	}
+	else printf("play_startup: Audio driver failed to initialize\n");
+	SDL_free(wav_buffer);
+	playing_startup = false;
+	startup_busy = false;
 	return 0;
 }
 
+// Called at every reset of the Mac (power on and restart)
 void PlayStartupSound() {
+	if (PrefsFindBool("nosound") || !PrefsFindBool("startupchime"))
+		return;
+	bool idle = false;
+	if (!startup_busy.compare_exchange_strong(idle, true))
+		return;		// The last one is still playing
+	if (startup_thread != NULL)
+		SDL_WaitThread(startup_thread, NULL);	// Already finished
 	startup_thread = SDL_CreateThread(play_startup, "play_startup", NULL);
+	if (startup_thread == NULL)
+		startup_busy = false;
 }

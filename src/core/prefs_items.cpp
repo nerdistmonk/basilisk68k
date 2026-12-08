@@ -56,6 +56,7 @@ prefs_desc common_prefs_items[] = {
 	{"fpu", TYPE_BOOLEAN, false,      "enable FPU emulation, ignored when modelid is 5 or 14"},
 	{"nocdrom", TYPE_BOOLEAN, false,  "don't install CD-ROM driver"},
 	{"nosound", TYPE_BOOLEAN, false,  "don't enable sound output"},
+	{"startupchime", TYPE_BOOLEAN, false, "play the Mac's startup chime at power on and restart"},
 	{"noclipconversion", TYPE_BOOLEAN, false, "don't convert clipboard contents"},
 	{"nogui", TYPE_BOOLEAN, false,    "disable GUI"},
 	{"jit", TYPE_BOOLEAN, false,         "enable JIT compiler"},
@@ -122,6 +123,7 @@ void AddPrefsDefaults(void)
 	PrefsAddBool("fpu", false);
 	PrefsAddBool("nocdrom", false);
 	PrefsAddBool("nosound", false);
+	PrefsAddBool("startupchime", true);
 	PrefsAddBool("noclipconversion", false);
 	PrefsAddBool("nogui", false);
 	

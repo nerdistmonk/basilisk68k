@@ -15,6 +15,7 @@
 - Support for mapping gamepads to the MacOS keyboard layout.
 - Up to three Mac screens, each in its own window (see Multiple Monitors below).
 - Renderer chosen in the Audio/Video pane: OpenGL (default), Software or Vulkan.
+- The startup chime at power on and restart (Startup chime in the Audio/Video pane, on by default; needs sound on): the IICI's is made the way its ROM makes it, the Quadra 650's is the recording in its ROM, read from your ROM file. A `startup.wav` in the folder the emulator is started from is played instead.
 - Focused on supporting the IICI and Quadra 650 specifically, with the correct CPU auto selected for which machine you choose. (Both systems work in 7.6.1, while the 650 requires a minimum of 7.5, 7.1 can be made to work if you got the correct enabler on the disk.)
 - Optional CPU speed limit that locks the Mac to the exact speed of a real 68030 or 68040, for software that misbehaves on an unrealistically fast CPU (e.g. Full Tilt! Pinball running in slow motion). A hotkey (Ctrl+F12 by default, configurable) toggles it while the Mac runs, and the window title shows when it is on. Prefs: `cpulimit`, `cpuspeed` (MHz), `speedhotkey`.
 - Newly modernized CPU/FPU core code, allowing for a more accurate imitation of the 68030 and 68040 with their FPU units while doing far more accurate arithmetic.
