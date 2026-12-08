@@ -27,6 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
+- `6393983f`: startup chime at power on and restart: the IIci ROM's ASC boot beep generated, the Quadra 650 ROM's sampled chime read from the ROM; Startup chime option (`startupchime`).
 - `dc1bf5cc`: Create dialog: **1.44MB**, **800KB** and **400KB** buttons write an empty, formatted HFS floppy image and add it with Floppy ticked.
 - `56105dd4`: 400K disk images (under 800K) go in after start-up, so the ROM never starts up from them; the SIGSEGV skipper decodes ALU and TEST reads (a bad read no longer kills the emulator with `ignoresegv`).
 - `1f90d518`: settings window: a dialog closed with its title bar X no longer blocks every later dialog.
