@@ -27,6 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
+- `b51228dd`: RPC: the emulator waits the full 5 s for the standalone settings window (slept 10 µs, not 10 ms); failure-path leaks and wrong fd close fixed.
 - `1b61f950`: JIT FPU: compiled ops set the FPSR exception and accrued bytes, FBcc/FScc raise BSUN; `sanediff` SANE differential test kit.
 - `522e6456`: the Quadra 650 is `modelid 30` (Gestalt 36) instead of 14 (Quadra 900); saved `modelid 14` read as 30; `beeptest`.
 - `67658e58`: bin/cue: cue sheets with one `.bin` per track (Redump rips, and gaps appended to the previous track's file); test kit `split.cue`, `gapsappended.cue`, `mixedtypes.cue`.
@@ -1597,7 +1598,7 @@ User, 2026-12-08: "option B", after the FPU/JIT audit asked for once the Quadra 
 - Done (`src/uae_cpu/compiler/`): each compiled arithmetic op (FMOVE, FSQRT, FSIN, FCOS, FETOX, FTWOTOX, FLOG2, FABS, FNEG, FADD, FSUB, FMUL, FDIV), FCMP, FTST and FMOVE to memory runs `fnclex` first and afterwards maps the x87 status word (IE, ZE, OE, UE, PE) through two 128-entry tables into the exception byte (replaced) and accrued byte (OR-ed), with the interpreter's accrual rules. NaN paths set `jit_fpu_nan`, so IE there is SNAN, otherwise OPERR. An x87 underflow at extended precision is dropped unless the result is below 2^-16383. FMOVE from memory takes the NaN path (a signalling single or double NaN load is SNAN); FMOVE to memory checks an extended signalling NaN; integer FMOVE out is handed to the interpreter before any code is emitted. The 2^x path and FCMP of equal infinities clear the x87's own inf-inf invalid. FBcc and FScc with the 0x10 bit raise BSUN on an unordered result.
 - Verified (release): `sanediff` identical with the JIT on and off on the IIci and the Quadra 650. Guest tests with the JIT on, both ROMs: cputest 1-6 and fputest 2, 3, 6, 7 all 0 bad; fputest4/5/6 from 30/27/3 to 4/5/0 (IIci) and 4/6/0 (Quadra 650); the Quadra 650 with the JIT off unchanged (0/2/0). Left: an exact overflow also gets INEX2 and an exact tiny result gets no UNFL (exception byte only; `plan.md`, Open decisions). Release and the four warning builds: 0 warnings.
 
-### RPC: the emulator waits the full 5 seconds for the settings window
+### RPC: the emulator waits the full 5 seconds for the settings window (`b51228dd`)
 
 User, 2026-12-08: "give it a quick lookover to make sure it passes muster", then "go for it" on the fixes below. Review of `src/Unix/rpc_unix.cpp` (used only by the opt-in standalone settings window, `ENABLE_STANDALONE_GUI`, to show the emulator's error and warning alerts and learn it is quitting).
 
