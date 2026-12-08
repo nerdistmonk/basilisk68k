@@ -27,6 +27,7 @@ Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 co
 
 ## Commit index (cleanup, newest first)
 
+- `f33c6a9b`: serial ports: parity, exact speeds (termios2), `|command` via posix_spawn with a 2 s stop on close, open-failure messages, None as the default, a port list of USB adapters (by-id) and real `ttyS` ports; `docs/serial.md`.
 - `caf0f261`: up to three Mac screens, each in its own window (prefs `monitors`, `screen2`, `screen3`, `screen2pos`, `screen3pos`), on X11 and Wayland.
 - `f7988399`: the version is now 2.6.
 - `ebb8f78a`: the default shared folder is `~/MacOS Shared` instead of `/`.
@@ -1447,7 +1448,7 @@ Dropped on 2026-12-04 (Closed by decision) because it meant reworking the SDL3 v
 - Checked with gdb-multiarch 15.1 against the release binary from `caf0f261` (IIci, 16 MB, no disk, Xvfb): the waiting message; `set endian big` then `target remote`; the first stop at `0x0100002a` (ROM = RAM size + `0x2a`; the source gives `0x40800000` for `banks`); `x/8xb` of ROM; `x/2i`; `hbreak` hit; two `stepi`; Ctrl-C (SIGINT to gdb) stopping the Mac twice, with `Ticks` (`0x16a`) going from `0x267` to `0x358`; `set {int}0x2000` and `set $d0` read back; `Cannot access memory` past RAM; `info registers ... sr` rejected (the register is `ps`); `quit` detaching with the emulator still running and no longer listening; `kill` closing the emulator. The system `gdb` has no m68k support.
 - `credits.md` moved to `docs/credits.md` (`git mv`). `build_release` and `build_debug` copy it from there to the build folder, so the About box's "See 'credits.md'" is still right there. The readme links it. Older entries in this file keep the old path.
 
-### Serial port rework (2026-12-08, uncommitted)
+### Serial port rework (`f33c6a9b`)
 
 The user asked what else had been overlooked the way TUN/TAP was. The serial ports had only ever been fixed on paper (bug sweeps); none of it had been run. Plan in four steps, as for TUN/TAP; the user's choices: exact speeds rather than rounding to a standard rate, "None" as the default for new prefs files, and `/dev/lp*` out of the port list.
 
