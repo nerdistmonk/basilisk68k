@@ -30,7 +30,7 @@ None. The first outside review of v2.4 (KnuddlMac on the E-Maculation forums, 20
 
 ## Observed, not investigated
 
-- **Force Quit alert drawn incompletely (2026-12-08).** While freeing a hung MPW tool (IIci `modelid 5`, System 7.6.1, Xvfb), Option-period and Command-period brought up the system's Force Quit alert, but most of it was not drawn. It worked: the ROM was waiting in its alert loop (around 0x4002a38, polling MBState at 0x172), and clicking where its right-hand button should be (button rects in A2, local coordinates of the current port) stopped the tool. Command-Option-Escape by itself showed nothing. Seen once, not reproduced. It may be a screen update problem, but that has not been checked.
+None.
 
 ## Inherited TODO items
 
