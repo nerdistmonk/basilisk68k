@@ -7,8 +7,8 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 ## Status
 
 - Version 2.6 is released: tag `v2.6` at `d88a38f5`, the Latest GitHub release (2026-12-08). Earlier releases: `v2.4` (`efd71093`, 2026-12-05), `v2.2` (`5f30c44e`, 2026-12-04) and `v2.0` (`7fcf9488`, 2026-12-03).
-- Since the tag, not yet released: the serial port rework (`f33c6a9b`), the JIT fix that keeps the CPU's CCR across compiled FBcc/FScc (`3504d21f`; StyleWriter II error type 4 on the Quadra 650 ROM) and the CD-ROM work (`25aaa298`: drives added by hand, digital CD audio, bin/cue rework and in every build; see Open items 1). The version is still 2.6. See `completed.md`.
-- The last code change is `25aaa298`.
+- Since the tag, not yet released: the serial port rework (`f33c6a9b`), the JIT fix that keeps the CPU's CCR across compiled FBcc/FScc (`3504d21f`; StyleWriter II error type 4 on the Quadra 650 ROM) the CD-ROM work (`25aaa298`: drives added by hand, digital CD audio, bin/cue rework and in every build; see Open items 1) and the SCSI pass-through removal (`f948a358`). The version is still 2.6. See `completed.md`.
+- The last code change is `f948a358`.
 - Supported machines: the IIci ROM as `modelid 5` (68030 with FPU) and the Quadra 650 ROM as `modelid 14` (68040). The settings window calls them "Mac IICI (System 7.0+)" and "Quadra 650 (System 7.5+)". `modelid 14` is the Quadra 900's ID, so Mac OS identifies it as a Quadra 900 (Gestalt machine type 20).
 - The Quadra 900 ROM is dropped by the user's choice (see `completed.md`, Closed by decision). Do not spend time on it.
 
@@ -59,7 +59,7 @@ From the review of code that had never been run (2026-12-08, after the user aske
 
    Original notes: (`src/Unix/sys_unix.cpp`, `SysAddCDROMPrefs` and the `CDROM*` ioctls). `/dev/cdrom` is always added, plus devfs leftovers (`/dev/.devfsd`, `/dev/cdroms`; devfs left Linux in 2006). Audio CDs from a real drive play with `CDROMPLAYMSF`, which sends sound down the drive's analogue cable to the sound card; modern PCs and USB drives have none, so the audio is probably silent. Not confirmed: there is no drive here. Bin/cue images are fine (they play through SDL).
 2. **Real floppy drives** (`SysAddFloppyPrefs`). `/dev/fd0` and `/dev/fd1` are always added (devfs `/dev/floppy` otherwise). USB floppy drives appear as `/dev/sdX`. PC drives cannot read 400K/800K Mac disks, so only 1.4 MB disks could ever work.
-3. **SCSI pass-through: removed by the user's choice (2026-12-08, uncommitted).** See `completed.md`, Closed by decision.
+3. **SCSI pass-through: removed by the user's choice in `f948a358` (2026-12-08).** See `completed.md`, Closed by decision.
 
 Left from serial: parity on a real wire is unverified (see `completed.md`, Serial port rework).
 
