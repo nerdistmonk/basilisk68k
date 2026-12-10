@@ -44,6 +44,8 @@ A port set to `|` followed by a command runs that command with `/bin/sh` when a 
 
 This is a plain TCP connection: there is no modem to dial, so the terminal program is connected as soon as it opens the port. Speed and parity settings have no effect on a command.
 
+For a shell or ssh session on the port, Hayes `AT` dialing, file transfers and troubleshooting, see [virtual_modem.md](virtual_modem.md).
+
 The command runs in its own session, with the port as its terminal, and gets none of the emulator's open files. When the Mac program closes the port, the command's terminal hangs up; a command that is still running 2 seconds later is stopped, so it can't freeze the Mac. Quitting the emulator does the same.
 
 ## FileWriter Printer

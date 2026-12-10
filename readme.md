@@ -51,6 +51,7 @@ If you run Docker and a bridged Mac gets no network: Docker's firewall blocks tr
 ## Serial Ports
 - The Modem and Printer ports (Ports tab) can be connected to a USB serial adapter, a built-in serial port, the **FileWriter Printer** (an ImageWriter II that saves each page as a PNG file), or a program (`|command`, for example `|socat - TCP:bbs.example.com:23` for a telnet BBS). New setups start with both set to None.
 - Serial devices usually need you in the `dialout` group; the emulator tells you which group when it can't open a port. See [docs/serial.md](docs/serial.md).
+- A Mac terminal program such as ZTerm can use a `|command` port as a virtual modem: ssh or a shell on the host, telnet BBSes, Hayes `AT` dialing with tcpser, and ZMODEM transfers. See [docs/virtual_modem.md](docs/virtual_modem.md).
 
 ## CD-ROM
 - CD images (`.iso`, `.toast`, and `.cue` with its `.bin` files, one per disc or one per track, audio tracks included) go in the Volumes list with CD-ROM ticked. Real drives are added with **Add CD Drive...** on the Volumes tab; new setups have none.
