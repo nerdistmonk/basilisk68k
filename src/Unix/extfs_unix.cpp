@@ -26,6 +26,8 @@
 #include <dirent.h>
 #include <errno.h>
 #include <utime.h>
+#include <fcntl.h>
+#include <ftw.h>
 
 #include "sysdeps.h"
 #include "prefs.h"
@@ -85,20 +87,23 @@ bool add_path_component(char *path, const char *component)
 
 
 /*
- *  Finder info and resource forks are kept in helper files
+ *  Finder info and resource forks are kept in one hidden store in the shared
+ *  folder, <root>/.macos/meta, laid out like the shared folder itself:
  *
  *  Finder info:
- *    /path/.finf/file
- *    /root/.finf/.finf for the shared folder itself
+ *    <root>/.macos/meta/path/.finf/file   for <root>/path/file
+ *    <root>/.macos/.finf/meta             for the shared folder itself
  *  Resource fork:
- *    /path/.rsrc/file
+ *    <root>/.macos/meta/path/.rsrc/file
  *
  *  The .finf files store a FInfo/DInfo, followed by a FXInfo/DXInfo
  *  (16+16 bytes)
  */
 
+static const char META_DIR[] = "meta";
+
 // Returns false (dest empty, errno ENAMETOOLONG) if the result doesn't fit in MAX_PATH_LENGTH
-static bool make_helper_path(const char *src, char *dest, const char *add, bool only_dir = false)
+static bool make_helper_path(const char *src, char *dest, const char *add)
 {
 	// Get pointer to last component of path
 	const char *last_part = strrchr(src, '/');
@@ -108,7 +113,7 @@ static bool make_helper_path(const char *src, char *dest, const char *add, bool 
 		last_part = src;
 
 	// Everything before the last component, then the additional component, then the last component
-	int n = snprintf(dest, MAX_PATH_LENGTH, "%.*s%s%s", (int)(last_part - src), src, add, only_dir ? "" : last_part);
+	int n = snprintf(dest, MAX_PATH_LENGTH, "%.*s%s%s", (int)(last_part - src), src, add, last_part);
 	if (n < 0 || n >= MAX_PATH_LENGTH) {
 		dest[0] = 0;
 		errno = ENAMETOOLONG;
@@ -117,49 +122,89 @@ static bool make_helper_path(const char *src, char *dest, const char *add, bool 
 	return true;
 }
 
-static int create_helper_dir(const char *path, const char *add)
+// Path of an item's place in the store, <root>/.macos/meta/<path below the root>.
+// Returns false (errno EINVAL or ENAMETOOLONG) if path is not in the shared folder
+// or the result doesn't fit; *is_root tells whether path is the shared folder itself.
+static bool make_mirror_path(const char *path, char *dest, bool *is_root = NULL)
 {
-	char helper_dir[MAX_PATH_LENGTH];
-	if (!make_helper_path(path, helper_dir, add, true))
-		return -1;
-	if (helper_dir[strlen(helper_dir) - 1] == '/')	// Remove trailing "/"
-		helper_dir[strlen(helper_dir) - 1] = 0;
-	return mkdir(helper_dir, 0777);
+	const char *root = extfs_root_path();
+	size_t root_len = strlen(root);
+	while (root_len > 0 && root[root_len - 1] == '/')
+		root_len--;
+	if (root[0] == 0 || strncmp(path, root, root_len) != 0 || (path[root_len] != '/' && path[root_len] != 0)) {
+		errno = EINVAL;
+		return false;
+	}
+	const char *rel = path + root_len;
+	while (*rel == '/')
+		rel++;
+	if (is_root)
+		*is_root = (*rel == 0);
+	int n = snprintf(dest, MAX_PATH_LENGTH, "%.*s/%s/%s%s%s", (int)root_len, root, EXTFS_MACOS_DIR, META_DIR, *rel ? "/" : "", rel);
+	if (n < 0 || n >= MAX_PATH_LENGTH) {
+		dest[0] = 0;
+		errno = ENAMETOOLONG;
+		return false;
+	}
+	return true;
+}
+
+// Path of an item's Finder info (add ".finf/") or resource fork (add ".rsrc/") in the store
+static bool make_store_path(const char *path, char *dest, const char *add)
+{
+	char mirror[MAX_PATH_LENGTH];
+	if (!make_mirror_path(path, mirror)) {
+		dest[0] = 0;
+		return false;
+	}
+	return make_helper_path(mirror, dest, add);
+}
+
+// Creates the folders above path that are missing
+static void create_parent_dirs(const char *path)
+{
+	char dir[MAX_PATH_LENGTH];
+	strcpy(dir, path);
+	for (char *p = dir + 1; *p; p++) {
+		if (*p == '/') {
+			*p = 0;
+			mkdir(dir, 0777);
+			*p = '/';
+		}
+	}
+}
+
+static int remove_entry(const char *path, const struct stat *, int, struct FTW *)
+{
+	remove(path);
+	return 0;
+}
+
+// Removes path and everything in it, without following symbolic links
+static void remove_tree(const char *path)
+{
+	nftw(path, remove_entry, 16, FTW_DEPTH | FTW_PHYS);
 }
 
 static int open_helper(const char *path, const char *add, int flag)
 {
 	char helper_path[MAX_PATH_LENGTH];
-	if (!make_helper_path(path, helper_path, add))
+	if (!make_store_path(path, helper_path, add))
 		return -1;
 
 	if ((flag & O_ACCMODE) == O_RDWR || (flag & O_ACCMODE) == O_WRONLY)
 		flag |= O_CREAT;
 	int fd = open(helper_path, flag, 0666);
-	if (fd < 0) {
-		if (errno == ENOENT && (flag & O_CREAT)) {
-			// One path component was missing, probably the helper
-			// directory. Try to create it and re-open the file.
-			int ret = create_helper_dir(path, add);
-			if (ret < 0)
-				return ret;
-			fd = open(helper_path, flag, 0666);
-		}
+	if (fd < 0 && errno == ENOENT && (flag & O_CREAT)) {
+		// Folders on the way are missing, create them and re-open the file
+		create_parent_dirs(helper_path);
+		fd = open(helper_path, flag, 0666);
 	}
 	return fd;
 }
 
 static int open_finf(const char *path, int flag)
 {
-	// The shared folder's own Finder info is kept inside it, in <root>/.finf/.finf,
-	// not in a .finf folder next to it, which is outside the shared folder
-	if (path[0] && !strcmp(path, extfs_root_path())) {
-		char root_finf[MAX_PATH_LENGTH];
-		strcpy(root_finf, path);
-		if (!add_path_component(root_finf, ".finf"))
-			return -1;
-		return open_helper(root_finf, ".finf/", flag);
-	}
 	return open_helper(path, ".finf/", flag);
 }
 
@@ -361,28 +406,19 @@ ssize_t extfs_write(int fd, void *buffer, size_t length)
 
 bool extfs_remove(const char *path)
 {
-	// Remove helpers first, don't complain if this fails
-	char helper_path[MAX_PATH_LENGTH];
-	if (make_helper_path(path, helper_path, ".finf/", false))
-		remove(helper_path);
-	if (make_helper_path(path, helper_path, ".rsrc/", false))
-		remove(helper_path);
+	if (remove(path) < 0)
+		return false;
 
-	// Now remove file or directory (and helper directories in the directory)
-	if (remove(path) < 0) {
-		if (errno == EISDIR || errno == ENOTEMPTY) {
-			helper_path[0] = 0;
-			strncpy(helper_path, path, MAX_PATH_LENGTH-1);
-			if (add_path_component(helper_path, ".finf"))
-				rmdir(helper_path);
-			helper_path[0] = 0;
-			strncpy(helper_path, path, MAX_PATH_LENGTH-1);
-			if (add_path_component(helper_path, ".rsrc"))
-				rmdir(helper_path);
-			return rmdir(path) == 0;
-		} else
-			return false;
-	}
+	// The item is gone, so is its Finder info, resource fork and, for a folder,
+	// everything kept for the items in it; don't complain if this fails
+	char store_path[MAX_PATH_LENGTH];
+	bool is_root = false;
+	if (make_store_path(path, store_path, ".finf/"))
+		remove(store_path);
+	if (make_store_path(path, store_path, ".rsrc/"))
+		remove(store_path);
+	if (make_mirror_path(path, store_path, &is_root) && !is_root)
+		remove_tree(store_path);
 	return true;
 }
 
@@ -392,23 +428,36 @@ bool extfs_remove(const char *path)
  *  returns false on error (and sets errno)
  */
 
+// Moves what the store keeps at old_path to new_path; anything at new_path
+// is left over from an item that is gone and is removed first
+static void move_store_entry(const char *old_path, const char *new_path, bool tree)
+{
+	if (tree)
+		remove_tree(new_path);
+	else
+		remove(new_path);
+	if (rename(old_path, new_path) < 0 && errno == ENOENT && access(old_path, F_OK) == 0) {
+		create_parent_dirs(new_path);
+		rename(old_path, new_path);
+	}
+}
+
 bool extfs_rename(const char *old_path, const char *new_path)
 {
-	// Rename helpers first, don't complain if this fails
-	char old_helper_path[MAX_PATH_LENGTH], new_helper_path[MAX_PATH_LENGTH];
-	if (make_helper_path(old_path, old_helper_path, ".finf/", false) &&
-	    make_helper_path(new_path, new_helper_path, ".finf/", false)) {
-		create_helper_dir(new_path, ".finf/");
-		rename(old_helper_path, new_helper_path);
-	}
-	if (make_helper_path(old_path, old_helper_path, ".rsrc/", false) &&
-	    make_helper_path(new_path, new_helper_path, ".rsrc/", false)) {
-		create_helper_dir(new_path, ".rsrc/");
-		rename(old_helper_path, new_helper_path);
-	}
+	if (rename(old_path, new_path) < 0)
+		return false;
 
-	// Now rename file
-	return rename(old_path, new_path) == 0;
+	// Then the Finder info, resource fork and, for a folder, what is kept for the
+	// items in it; don't complain if this fails
+	char old_store[MAX_PATH_LENGTH], new_store[MAX_PATH_LENGTH];
+	bool old_root = false, new_root = false;
+	if (make_store_path(old_path, old_store, ".finf/") && make_store_path(new_path, new_store, ".finf/"))
+		move_store_entry(old_store, new_store, false);
+	if (make_store_path(old_path, old_store, ".rsrc/") && make_store_path(new_path, new_store, ".rsrc/"))
+		move_store_entry(old_store, new_store, false);
+	if (make_mirror_path(old_path, old_store, &old_root) && make_mirror_path(new_path, new_store, &new_root) && !old_root && !new_root)
+		move_store_entry(old_store, new_store, true);
+	return true;
 }
 
 

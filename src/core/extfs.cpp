@@ -281,8 +281,6 @@ static bool add_path_comp(const char *s)
  *  version, or the user's own) is used where it is.
  */
 
-static const char FINDER_DIR[] = ".macos";
-
 static bool is_finder_name(const char *name)
 {
 	static const char *const names[] = {
@@ -329,7 +327,7 @@ static bool get_path_for_fsitem(FSItem *p)
 			return false;
 		if (lstat(full_path, &st) == 0)
 			return true;
-		if (!make_root_path(full_path, NULL, FINDER_DIR))
+		if (!make_root_path(full_path, NULL, EXTFS_MACOS_DIR))
 			return false;
 		mkdir(full_path, 0777);
 		return add_path_comp(p->name);
@@ -365,7 +363,7 @@ static bool for_each_mac_entry(const char *dir_path, bool is_root, F f)
 		return true;
 
 	char path[MAX_PATH_LENGTH];
-	if (!make_root_path(path, NULL, FINDER_DIR))
+	if (!make_root_path(path, NULL, EXTFS_MACOS_DIR))
 		return true;
 	d = opendir(path);
 	if (d == NULL)
@@ -1541,7 +1539,7 @@ static int16 fs_get_cat_info(uint32 pb)
 		// The root's listing includes .macos, so changes there count too
 		char finder_dir[MAX_PATH_LENGTH];
 		struct stat fst;
-		if (make_root_path(finder_dir, NULL, FINDER_DIR) && stat(finder_dir, &fst) == 0 && fst.st_mtime > mtime)
+		if (make_root_path(finder_dir, NULL, EXTFS_MACOS_DIR) && stat(finder_dir, &fst) == 0 && fst.st_mtime > mtime)
 			mtime = fst.st_mtime;
 	}
 	bool cached = true;
