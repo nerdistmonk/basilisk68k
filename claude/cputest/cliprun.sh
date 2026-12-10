@@ -69,9 +69,9 @@ shutdown_mac() {
 		mmove 550 283; sleep 0.3; mmove 552 281; sleep 0.3
 		mdown; sleep 0.3; mmove 553 282; sleep 1
 		shot $OUT/menu.png
-		m=$(convert $OUT/menu.png -crop 120x110+530+300 -channel R -separate -format '%[fx:mean]' info:)
-		if [ "$(echo "$m > 0.8" | bc)" = 1 ]; then
-			for y in 300 340 380 400 411; do mmove 568 $y; sleep 0.2; done
+		m=$(convert $OUT/menu.png -crop 50x14+525+275 -channel R -separate -format '%[fx:mean]' info:)
+		if [ "$(echo "$m < 0.4" | bc)" = 1 ]; then
+			for y in 300 340 380 391; do mmove 568 $y; sleep 0.2; done
 			sleep 0.5; mup; echo "Shut Down chosen (try $try)"; return 0
 		fi
 		mup; sleep 1
