@@ -9,8 +9,9 @@ The list next to each port shows:
 - **None**: the port is not connected. Mac programs that try to use it get an error.
 - **USB serial adapters** (`ttyUSB0`, `ttyACM0`, ...), shown only while plugged in. An adapter that has a `/dev/serial/by-id/...` name is listed and saved under that name: it stays the same when you replug it or plug in a second adapter, while `ttyUSB0` and `ttyUSB1` can swap.
 - **Built-in serial ports** (`/dev/ttyS0`, ...), only those with hardware behind them. Linux makes several `ttyS` devices whether or not the PC has the ports.
+- **Program (|command)...**: puts `|` in the box with the cursor after it, ready for you to type a command to run on the port (see below).
 
-You can also type any device path, or a `|command` (below), into the box.
+You can also type any device path, or a `|command`, into the box.
 
 ## Permissions
 

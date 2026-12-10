@@ -62,6 +62,7 @@ struct int_item_t {
 struct preset_t {
 	std::string value;
 	std::string label;
+	bool type_after = false;	// Picking it puts the cursor in the text box, after the value, to type the rest
 };
 
 struct str_item_t {
@@ -201,6 +202,16 @@ static void combo_str_pref(const char *id, const char *pref, const str_item_t *i
 }
 
 // Text entry with a drop-down of presets.
+// The edit_combo whose text box gets the keyboard focus next, and the one whose cursor then goes to the end
+static std::string focus_combo, cursor_to_end_combo;
+
+static int cursor_to_end(ImGuiInputTextCallbackData *data)
+{
+	data->CursorPos = data->SelectionStart = data->SelectionEnd = data->BufTextLen;
+	cursor_to_end_combo.clear();
+	return 0;
+}
+
 static bool edit_combo(const char *id, std::string &text, const std::vector<preset_t> &presets, float width, bool enabled = true,
                        const char *hint = NULL)
 {
@@ -212,7 +223,13 @@ static bool edit_combo(const char *id, std::string &text, const std::vector<pres
 	ImGui::SetNextItemWidth(width - arrow - ImGui::GetStyle().ItemInnerSpacing.x);
 	char buf[256];
 	snprintf(buf, sizeof buf, "%s", text.c_str());
-	if (hint ? ImGui::InputTextWithHint(id, hint, buf, sizeof buf) : ImGui::InputText(id, buf, sizeof buf)) {
+	if (focus_combo == id) {
+		ImGui::SetKeyboardFocusHere();
+		focus_combo.clear();
+		cursor_to_end_combo = id;
+	}
+	ImGuiInputTextFlags flags = cursor_to_end_combo == id ? ImGuiInputTextFlags_CallbackAlways : 0;
+	if (ImGui::InputTextWithHint(id, hint ? hint : "", buf, sizeof buf, flags, cursor_to_end)) {
 		text = buf;
 		changed = true;
 	}
@@ -224,6 +241,8 @@ static bool edit_combo(const char *id, std::string &text, const std::vector<pres
 			if (ImGui::Selectable(presets[i].label.c_str())) {
 				text = presets[i].value;
 				changed = true;
+				if (presets[i].type_after)
+					focus_combo = id;
 			}
 		}
 		ImGui::EndPopup();
@@ -1703,7 +1722,8 @@ static bool prefs_frame(void *)
 
 // Ports for the Modem and Printer port lists: None, then USB serial adapters
 // (by their /dev/serial/by-id name when they have one, as it stays the same
-// when replugged), then built-in ports with hardware behind them
+// when replugged), then built-in ports with hardware behind them, then an
+// entry for running a program (|command)
 static std::vector<preset_t> serial_port_names(void)
 {
 	std::vector<preset_t> names;
@@ -1776,6 +1796,13 @@ static std::vector<preset_t> serial_port_names(void)
 		p.label = p.value;
 		names.push_back(p);
 	}
+
+	// A program run on the port (docs/serial.md)
+	preset_t program;
+	program.value = "|";
+	program.label = "Program (|command)...";
+	program.type_after = true;
+	names.push_back(program);
 	return names;
 }
 
