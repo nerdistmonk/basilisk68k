@@ -1613,7 +1613,7 @@ User, 2026-12-08: "give it a quick lookover to make sure it passes muster", then
 - The banner, the About dialog and the slot ROM board revision ("V2.8", the same length as before) take the version from `VERSION_MAJOR` and `VERSION_MINOR`.
 - Verified: `./build_release` and warning builds wb-1 to wb-4 give 0 warnings; `--help` prints "Basilisk68k V2.8" in all five, and CMake reports project version 2.8.
 
-### Shared folder: the Finder's own files go in a hidden `.macos` folder
+### Shared folder: the Finder's own files go in a hidden `.macos` folder (`a791d196`)
 
 User, 2026-12-10: the top of the shared folder filled up with `Desktop`, `Desktop Folder`, `DesktopPrinters DB`, `OpenFolderListDF\r` and `Trash` (the Finder's files, written to the top of every volume), then "carefully do the .macos thing". Reproduced first: a fresh `~/MacOS Shared` got `Desktop` at its top on the first boot.
 
