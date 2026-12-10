@@ -1634,7 +1634,7 @@ User, 2026-12-10: the Modem and Printer port lists had no entry for the `|comman
 - Done (`src/SDL/prefs_editor_imgui.cpp`): both lists end with "Program (|command)...". Picking it puts `|` in the box, gives the box the keyboard focus and puts the cursor after the `|` (ImGui selects all text when a box is focused from code, so a one-shot `CallbackAlways` moves the cursor to the end), so typing adds the command. `preset_t` has a `type_after` flag for this. `docs/serial.md` lists the entry.
 - Verified (release, settings window on Xvfb): the Modem port list shows None and the new entry; picking it and typing `socat - TCP:bbs.example.com:23` without clicking the box gave `|socat - TCP:bbs.example.com:23`; File > Save Settings wrote `seriala |socat - TCP:bbs.example.com:23` and left `serialb` empty. Release and the four warning builds: 0 warnings.
 
-### FileWriter Printer: an ImageWriter II that saves its pages as PNG files
+### FileWriter Printer: an ImageWriter II that saves its pages as PNG files (`0a1a072c`)
 
 User, 2026-12-10: "make something dubbed 'FileWriter Printer', where it's an imagewriter II that prints to png files", built into the emulator, lifting the printer logic from IIGS-Emu's FileWriter (the user's own code, relicensed by them to GPL 2 or later); "regenerate the font stuff" (IIGS-Emu's glyphs came from GNU FreeFont, GPL 3, and KEGS); PNG only, no `.txt` pages.
 
