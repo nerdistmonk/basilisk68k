@@ -273,6 +273,43 @@ static bool add_path_comp(const char *s)
 	return add_path_component(full_path, s);
 }
 
+/*
+ *  The Finder's own files at the top of the volume are kept in the hidden
+ *  folder <root>/.macos, so they do not clutter the shared folder on the
+ *  host. The Mac still sees them at the top of the volume. An item with
+ *  one of these names that already exists in the root (from an older
+ *  version, or the user's own) is used where it is.
+ */
+
+static const char FINDER_DIR[] = ".macos";
+
+static bool is_finder_name(const char *name)
+{
+	static const char *const names[] = {
+		"Desktop", "Desktop DB", "Desktop DF", "Desktop Folder", "DesktopPrinters DB",
+		"Trash", "Temporary Items", "Network Trash Folder",
+		"TheVolumeSettingsFolder", "TheFindByContentFolder",
+		"OpenFolderListDF\r", "Icon\r"
+	};
+	for (const char *n : names)
+		if (!strcmp(name, n))
+			return true;
+	return false;
+}
+
+// Builds <root>/<sub>/<name> (sub may be NULL) in dest
+static bool make_root_path(char *dest, const char *sub, const char *name)
+{
+	if (strlen(RootPath) >= (size_t)MAX_PATH_LENGTH) {
+		errno = ENAMETOOLONG;
+		return false;
+	}
+	strcpy(dest, RootPath);
+	if (sub && !add_path_component(dest, sub))
+		return false;
+	return add_path_component(dest, name);
+}
+
 // Returns false (errno ENAMETOOLONG) if the host path does not fit full_path
 static bool get_path_for_fsitem(FSItem *p)
 {
@@ -286,9 +323,81 @@ static bool get_path_for_fsitem(FSItem *p)
 		}
 		strcpy(full_path, RootPath);
 		return true;
+	} else if (p->parent->id == ROOT_ID && is_finder_name(p->name)) {
+		struct stat st;
+		if (!make_root_path(full_path, NULL, p->name))
+			return false;
+		if (lstat(full_path, &st) == 0)
+			return true;
+		if (!make_root_path(full_path, NULL, FINDER_DIR))
+			return false;
+		mkdir(full_path, 0777);
+		return add_path_comp(p->name);
 	} else {
 		return get_path_for_fsitem(p->parent) && add_path_comp(p->name);
 	}
+}
+
+/*
+ *  Calls f(name) for each entry of a host directory that the Mac sees, until
+ *  f returns false. Names beginning with '.' are hidden (MacOS could take them
+ *  for driver names). The root also lists the Finder files kept in .macos.
+ *  Returns false if the directory cannot be opened.
+ */
+
+template <typename F>
+static bool for_each_mac_entry(const char *dir_path, bool is_root, F f)
+{
+	DIR *d = opendir(dir_path);
+	if (d == NULL)
+		return false;
+	struct dirent *de;
+	while ((de = readdir(d)) != NULL) {
+		if (de->d_name[0] == '.')
+			continue;
+		if (!f((const char *)de->d_name)) {
+			closedir(d);
+			return true;
+		}
+	}
+	closedir(d);
+	if (!is_root)
+		return true;
+
+	char path[MAX_PATH_LENGTH];
+	if (!make_root_path(path, NULL, FINDER_DIR))
+		return true;
+	d = opendir(path);
+	if (d == NULL)
+		return true;
+	while ((de = readdir(d)) != NULL) {
+		struct stat st;
+		if (de->d_name[0] == '.' || !is_finder_name(de->d_name))
+			continue;
+		// An item of the same name in the root is the one the Mac uses
+		if (make_root_path(path, NULL, de->d_name) && lstat(path, &st) == 0)
+			continue;
+		if (!f((const char *)de->d_name))
+			break;
+	}
+	closedir(d);
+	return true;
+}
+
+// Finds the n'th (from 1) entry the Mac sees in a directory, see for_each_mac_entry()
+static int16 find_nth_mac_entry(const char *dir_path, bool is_root, int n, char *name, size_t name_size)
+{
+	int i = 0;
+	bool found = false;
+	if (!for_each_mac_entry(dir_path, is_root, [&](const char *entry) {
+		if (++i < n)
+			return true;
+		snprintf(name, name_size, "%s", entry);
+		found = true;
+		return false;
+	}))
+		return dirNFErr;
+	return found ? (int16)noErr : (int16)fnfErr;
 }
 
 
@@ -1287,30 +1396,16 @@ static int16 fs_get_file_info(uint32 pb, uint32 dirID)
 		if (!get_path_for_fsitem(p))
 			return bdNamErr;
 
-		// Look for nth item in directory and add name to path
-		DIR *d = opendir(full_path);
-		if (d == NULL)
-			return dirNFErr;
-		struct dirent *de = NULL;
-		for (int i=0; i<dir_index; i++) {
-read_next_de:
-			de = readdir(d);
-			if (de == NULL) {
-				closedir(d);
-				return fnfErr;
-			}
-			if (de->d_name[0] == '.')
-				goto read_next_de;	// Suppress names beginning with '.' (MacOS could interpret these as driver names)
-			//!! suppress directories
-		}
-		if (!add_path_comp(de->d_name)) {
-			closedir(d);
-			return bdNamErr;
-		}
+		// Look for nth item in directory
+		//!! suppress directories
+		char name[256];
+		if ((result = find_nth_mac_entry(full_path, p->id == ROOT_ID, dir_index, name, sizeof(name))) != noErr)
+			return result;
 
-		// Get FSItem for queried item
-		fs_item = find_fsitem(de->d_name, p);
-		closedir(d);
+		// Get FSItem and path for queried item
+		fs_item = find_fsitem(name, p);
+		if (!get_path_for_fsitem(fs_item))
+			return bdNamErr;
 	}
 
 	// Get stats
@@ -1410,29 +1505,15 @@ static int16 fs_get_cat_info(uint32 pb)
 		if (!get_path_for_fsitem(p))
 			return bdNamErr;
 
-		// Look for nth item in directory and add name to path
-		DIR *d = opendir(full_path);
-		if (d == NULL)
-			return dirNFErr;
-		struct dirent *de = NULL;
-		for (int i=0; i<dir_index; i++) {
-read_next_de:
-			de = readdir(d);
-			if (de == NULL) {
-				closedir(d);
-				return fnfErr;
-			}
-			if (de->d_name[0] == '.')
-				goto read_next_de;	// Suppress names beginning with '.' (MacOS could interpret these as driver names)
-		}
-		if (!add_path_comp(de->d_name)) {
-			closedir(d);
-			return bdNamErr;
-		}
+		// Look for nth item in directory
+		char name[256];
+		if ((result = find_nth_mac_entry(full_path, p->id == ROOT_ID, dir_index, name, sizeof(name))) != noErr)
+			return result;
 
-		// Get FSItem for queried item
-		fs_item = find_fsitem(de->d_name, p);
-		closedir(d);
+		// Get FSItem and path for queried item
+		fs_item = find_fsitem(name, p);
+		if (!get_path_for_fsitem(fs_item))
+			return bdNamErr;
 	}
 	D(bug("  path %s\n", full_path));
 
@@ -1456,6 +1537,13 @@ read_next_de:
 	WriteMacInt32(pb + ioFlParID, fs_item->parent_id);
 	WriteMacInt32(pb + ioFlCrDat, 0);
 	time_t mtime = st.st_mtime;
+	if (fs_item->id == ROOT_ID) {
+		// The root's listing includes .macos, so changes there count too
+		char finder_dir[MAX_PATH_LENGTH];
+		struct stat fst;
+		if (make_root_path(finder_dir, NULL, FINDER_DIR) && stat(finder_dir, &fst) == 0 && fst.st_mtime > mtime)
+			mtime = fst.st_mtime;
+	}
 	bool cached = true;
 	if (mtime > fs_item->mtime) {
 		fs_item->mtime = mtime;
@@ -1474,19 +1562,7 @@ read_next_de:
 			count = fs_item->cache_dircount;
 		else {
 			count = 0;
-			DIR *d = opendir(full_path);
-			if (d) {
-				struct dirent *de;
-				for (;;) {
-					de = readdir(d);
-					if (de == NULL)
-						break;
-					if (de->d_name[0] == '.')
-						continue;	// Suppress names beginning with '.'
-					count++;
-				}
-				closedir(d);
-			}
+			for_each_mac_entry(full_path, fs_item->id == ROOT_ID, [&](const char *) { count++; return true; });
 			fs_item->cache_dircount = count;
 		}
 		WriteMacInt16(pb + ioDrNmFls, count);
@@ -2142,8 +2218,9 @@ static int16 fs_cat_move(uint32 pb)
 	if (result != noErr)
 		return result;
 
-	// Append old file/dir name
-	if (!add_path_comp(fs_item->name))
+	// Path of the item in its new directory
+	FSItem *new_item = find_fsitem(fs_item->name, new_dir_item);
+	if (!get_path_for_fsitem(new_item))
 		return bdNamErr;
 
 	// Does the new name already exist?
@@ -2156,13 +2233,10 @@ static int16 fs_cat_move(uint32 pb)
 		return errno2oserr();
 	else {
 		// The ID of the old file/dir has to stay the same, so we swap the IDs of the FSItems
-		FSItem *new_item = find_fsitem(fs_item->name, new_dir_item);
-		if (new_item) {
-			swap_parent_ids(fs_item->id, new_item->id);
-			uint32 t = fs_item->id;
-			fs_item->id = new_item->id;
-			new_item->id = t;
-		}
+		swap_parent_ids(fs_item->id, new_item->id);
+		uint32 t = fs_item->id;
+		fs_item->id = new_item->id;
+		new_item->id = t;
 		return noErr;
 	}
 }
