@@ -9,6 +9,7 @@ The list next to each port shows:
 - **None**: the port is not connected. Mac programs that try to use it get an error.
 - **USB serial adapters** (`ttyUSB0`, `ttyACM0`, ...), shown only while plugged in. An adapter that has a `/dev/serial/by-id/...` name is listed and saved under that name: it stays the same when you replug it or plug in a second adapter, while `ttyUSB0` and `ttyUSB1` can swap.
 - **Built-in serial ports** (`/dev/ttyS0`, ...), only those with hardware behind them. Linux makes several `ttyS` devices whether or not the PC has the ports.
+- **FileWriter Printer**: a printer that saves each page as a picture file (below).
 - **Program (|command)...**: puts `|` in the box with the cursor after it, ready for you to type a command to run on the port (see below).
 
 You can also type any device path, or a `|command`, into the box.
@@ -44,6 +45,17 @@ A port set to `|` followed by a command runs that command with `/bin/sh` when a 
 This is a plain TCP connection: there is no modem to dial, so the terminal program is connected as soon as it opens the port. Speed and parity settings have no effect on a command.
 
 The command runs in its own session, with the port as its terminal, and gets none of the emulator's open files. When the Mac program closes the port, the command's terminal hangs up; a command that is still running 2 seconds later is stopped, so it can't freeze the Mac. Quitting the emulator does the same.
+
+## FileWriter Printer
+
+**FileWriter Printer** is a built-in printer that behaves like an Apple ImageWriter II and saves each page as a PNG file instead of printing it. Set the Modem or Printer port to it (pref value `filewriter`), choose the ImageWriter in the Mac's Chooser on that port, and print as usual.
+
+- Pages go in **FileWriter folder** (Ports tab; pref `filewriterdir`), `MacOS Printouts` in your home folder unless you choose another. The default folder is created when the first page is saved; a folder you choose must already exist.
+- Each page is named `FileWriter-<date>-<time>-<n>.png`, 1360 x 1584 pixels for a US Letter page (160 x 144 dots per inch). A page printed only in black is saved in black and white; a page with color from the ImageWriter's color ribbon is saved in color.
+- A page is saved when the Mac ends it (form feed, or feeding the paper past the end of the page, which is how the Mac's ImageWriter driver does it), when the port is closed (the driver closes it after each job, so the next job starts on a new page) and when you quit the emulator. A page that is still being printed is also saved after a second without data, and that file is updated as the page continues.
+- The printer answers the Mac's "who are you" query as an ImageWriter II with a color ribbon.
+- Text printed in the ImageWriter's own font (draft quality) uses the public-domain X11 6x9 font, so it does not look exactly like a real ImageWriter's. The Mac's Faithful and Best qualities send everything as graphics, which come out dot for dot.
+- Not emulated: the ImageWriter's paper-out and status signals, true proportional spacing, and the near-letter-quality font (text marked NLQ is printed twice, a little bolder).
 
 ## Connecting to a program that wants a serial device
 

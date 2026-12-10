@@ -36,6 +36,7 @@
 #include <pty.h>
 #include <signal.h>
 #include <spawn.h>
+#include <sys/socket.h>
 
 #include <linux/lp.h>
 #include <linux/major.h>
@@ -48,6 +49,7 @@
 #include "serial.h"
 #include "serial_defs.h"
 #include "serial_termios2.h"
+#include "filewriter.h"
 
 
 #define DEBUG 0
@@ -140,6 +142,9 @@ public:
 		protocol = serial;
 		fd = -1;
 		pid = 0;
+		fw_fd = -1;
+		fw = NULL;
+		fw_thread_active = false;
 		speed = 9600;
 		open_warned = false;
 		input_thread_active = output_thread_active = false;
@@ -167,11 +172,13 @@ public:
 		close_wake_pipe(input_wake);
 		close_wake_pipe(output_wake);
 
-		// Quitting with the port open: hang up and stop a |command
+		// Quitting with the port open: hang up and stop a |command, or let
+		// the FileWriter printer save its last page
 		if (fd >= 0)
 			::close(fd);
 		fd = -1;
 		stop_child();
+		stop_filewriter();
 	}
 
 	virtual int16 open(uint16 config);
@@ -184,6 +191,9 @@ public:
 private:
 	bool open_pty(void);
 	void stop_child(void);
+	bool open_filewriter(void);
+	void stop_filewriter(void);
+	static void *filewriter_func(void *arg);
 	void warn_open(const char *what, const char *name, int err);
 	uint32 apply(bool flush);
 	bool configure(uint16 config);
@@ -193,10 +203,14 @@ private:
 
 	const char *port_label;				// "Modem port" or "Printer port", for messages
 	const char *device_name;			// Device name
-	enum {serial, parallel, pty}
+	enum {serial, parallel, pty, filewriter}
 		protocol;						// Type of device
 	int fd;								// FD of device
 	pid_t pid;							// PID of child process
+	int fw_fd;							// FileWriter printer's end of the socket pair
+	FileWriter *fw;						// FileWriter printer
+	bool fw_thread_active;				// Flag: FileWriter printer thread running
+	pthread_t fw_thread;				// FileWriter printer thread
 	uint32 speed;						// Speed in bits per second
 	bool open_warned;					// Flag: a failed open was already reported
 
@@ -266,6 +280,11 @@ int16 XSERDPort::open(uint16 config)
 		if (!open_pty())
 			goto open_error;
 	}
+	else if (strcmp(device_name, FILEWRITER_PORT_NAME) == 0) {
+		// The FileWriter printer, on the other end of a socket pair
+		if (!open_filewriter())
+			goto open_error;
+	}
 	else {
 		// Device special file
 		fd = ::open(device_name, O_RDWR | O_CLOEXEC);
@@ -333,6 +352,7 @@ open_error:
 		fd = -1;
 	}
 	stop_child();
+	stop_filewriter();
 	close_wake_pipe(input_wake);
 	close_wake_pipe(output_wake);
 	return openErr;
@@ -576,11 +596,13 @@ int16 XSERDPort::close()
 	close_wake_pipe(input_wake);
 	close_wake_pipe(output_wake);
 
-	// Close port; for a |command this hangs up its terminal
+	// Close port; for a |command this hangs up its terminal, and the
+	// FileWriter printer saves its last page
 	if (fd >= 0)
 		::close(fd);
 	fd = -1;
 	stop_child();
+	stop_filewriter();
 
 	return noErr;
 }
@@ -665,6 +687,105 @@ void XSERDPort::stop_child(void)
 		}
 	}
 	pid = 0;
+}
+
+
+/*
+ *  The FileWriter printer: an ImageWriter II that saves its pages as PNG
+ *  files. The port's fd is one end of a socket pair; a thread reads the Mac's
+ *  bytes from the other end, prints them and sends the printer's answers back.
+ */
+
+bool XSERDPort::open_filewriter(void)
+{
+	protocol = filewriter;
+	const char *dir = PrefsFindString("filewriterdir");
+	const char *def = filewriter_default_dir();
+	if (dir == NULL || dir[0] == 0)
+		dir = def;
+	if (dir == NULL) {
+		warn_open("cannot start", "the FileWriter printer (no folder for its pages)", ENOENT);
+		return false;
+	}
+	int sv[2];
+	if (socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, sv) < 0) {
+		warn_open("cannot start", "the FileWriter printer", errno);
+		return false;
+	}
+	fd = sv[0];
+	fw_fd = sv[1];
+	fw = FileWriterNew(dir, def != NULL && strcmp(dir, def) == 0);
+	if (fw == NULL) {
+		warn_open("cannot start", "the FileWriter printer", ENOMEM);
+		::close(fw_fd);
+		fw_fd = -1;
+		return false;
+	}
+	fw_thread_active = (pthread_create(&fw_thread, &thread_attr, filewriter_func, this) == 0);
+	if (!fw_thread_active) {
+		FileWriterDelete(fw);
+		fw = NULL;
+		::close(fw_fd);
+		fw_fd = -1;
+		return false;
+	}
+	return true;
+}
+
+// Waits for the printer thread, which saves the last page and ends once the
+// port's end of the socket pair is closed
+void XSERDPort::stop_filewriter(void)
+{
+	if (!fw_thread_active)
+		return;
+	if (fd >= 0) {
+		::close(fd);
+		fd = -1;
+	}
+	pthread_join(fw_thread, NULL);
+	fw_thread_active = false;
+}
+
+void *XSERDPort::filewriter_func(void *arg)
+{
+	XSERDPort *s = (XSERDPort *)arg;
+	int idle = 0;
+	std::string reply;
+	for (;;) {
+		struct pollfd pfd;
+		pfd.fd = s->fw_fd;
+		pfd.events = POLLIN;
+		pfd.revents = 0;
+		int r = poll(&pfd, 1, 1000);
+		if (r < 0) {
+			if (errno == EINTR)
+				continue;
+			break;
+		}
+		if (r == 0) {
+			FileWriterIdle(s->fw, ++idle);
+			continue;
+		}
+		unsigned char buf[4096];
+		ssize_t n = read(s->fw_fd, buf, sizeof buf);
+		if (n < 0 && (errno == EINTR || errno == EAGAIN))
+			continue;
+		if (n <= 0)
+			break;		// The port was closed
+		idle = 0;
+		for (ssize_t i = 0; i < n; i++)
+			FileWriterPut(s->fw, buf[i], reply);
+		if (!reply.empty()) {
+			ssize_t w = write(s->fw_fd, reply.data(), reply.size());
+			(void)w;	// A few bytes always fit; if the Mac has gone, they don't matter
+			reply.clear();
+		}
+	}
+	FileWriterDelete(s->fw);
+	s->fw = NULL;
+	::close(s->fw_fd);
+	s->fw_fd = -1;
+	return NULL;
 }
 
 

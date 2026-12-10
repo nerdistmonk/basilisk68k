@@ -295,7 +295,7 @@ set(BII_GEN_COMPSTBL "${CMAKE_CURRENT_BINARY_DIR}/compstbl.cpp")
 set(BII_MAIN_SOURCES
   ../core/main.cpp ../core/prefs.cpp ../core/prefs_items.cpp sys_unix.cpp ../core/rom_patches.cpp ../core/slot_rom.cpp
   ../core/rsrc_patches.cpp ../core/emul_op.cpp ../core/macos_util.cpp ../core/xpram.cpp xpram_unix.cpp ../core/timer.cpp ../core/cpu_speed.cpp
-  timer_unix.cpp ../core/adb.cpp ../core/serial.cpp ../core/ether.cpp ../core/sony.cpp ../core/disk.cpp ../core/cdrom.cpp ../core/bincue.cpp
+  timer_unix.cpp ../core/adb.cpp ../core/serial.cpp ../core/filewriter.cpp ../core/ether.cpp ../core/sony.cpp ../core/disk.cpp ../core/cdrom.cpp ../core/bincue.cpp
   ../core/scsi.cpp ../core/video.cpp ../core/audio.cpp ../core/startup_chime.cpp ../core/extfs.cpp
   ../core/user_strings.cpp user_strings_unix.cpp rpc_unix.cpp gdb_stub.cpp
   ../core/vm_alloc.cpp ../core/sigsegv.cpp ../core/video_blit.cpp

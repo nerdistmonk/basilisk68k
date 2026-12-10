@@ -30,6 +30,7 @@ using std::string;
 
 #include "prefs.h"
 #include "extfs.h"
+#include "filewriter.h"
 
 // Platform-specific preferences items
 prefs_desc platform_prefs_items[] = {
@@ -322,18 +323,42 @@ void SavePrefsItems(const char *const names[])
  *  Default shared folder ("MacOS Shared" in the home folder)
  */
 
+// The home folder, or NULL
+static const char *user_home(void)
+{
+	const char *home = getenv("HOME");
+	if (home == NULL || home[0] == 0) {
+		struct passwd *pw = getpwuid(getuid());
+		home = pw ? pw->pw_dir : NULL;
+	}
+	return (home == NULL || home[0] == 0) ? NULL : home;
+}
+
 const char *extfs_default_root(void)
 {
 	static string path;
 	if (path.empty()) {
-		const char *home = getenv("HOME");
-		if (home == NULL || home[0] == 0) {
-			struct passwd *pw = getpwuid(getuid());
-			home = pw ? pw->pw_dir : NULL;
-		}
-		if (home == NULL || home[0] == 0)
+		const char *home = user_home();
+		if (home == NULL)
 			return NULL;
 		path = string(home) + "/MacOS Shared";
+	}
+	return path.c_str();
+}
+
+
+/*
+ *  Default folder for FileWriter printer pages ("MacOS Printouts" in the home folder)
+ */
+
+const char *filewriter_default_dir(void)
+{
+	static string path;
+	if (path.empty()) {
+		const char *home = user_home();
+		if (home == NULL)
+			return NULL;
+		path = string(home) + "/MacOS Printouts";
 	}
 	return path.c_str();
 }
@@ -349,6 +374,9 @@ void AddPlatformPrefsDefaults(void)
 	const char *shared = extfs_default_root();
 	if (shared != NULL)
 		PrefsReplaceString("extfs", shared);
+	const char *printouts = filewriter_default_dir();
+	if (printouts != NULL)
+		PrefsReplaceString("filewriterdir", printouts);
 	PrefsReplaceInt32("mousewheelmode", 1);
 	PrefsReplaceInt32("mousewheellines", 3);
 	PrefsAddBool("idlewait", true);

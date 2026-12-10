@@ -36,6 +36,7 @@ prefs_desc common_prefs_items[] = {
 	{"screen", TYPE_STRING, false,    "video mode"},
 	{"seriala", TYPE_STRING, false,   "device name of Mac serial port A"},
 	{"serialb", TYPE_STRING, false,   "device name of Mac serial port B"},
+	{"filewriterdir", TYPE_STRING, false, "folder for the FileWriter printer's pages (PNG)"},
 	{"ether", TYPE_STRING, false,     "device name of Mac ethernet adapter"},
 	{"etherconfig", TYPE_STRING, false,"path of network config script"},
 	{"tapmac", TYPE_STRING, false,    "Mac's Ethernet address on a tap, xx:xx:xx:xx:xx:xx (unset = new each launch)"},

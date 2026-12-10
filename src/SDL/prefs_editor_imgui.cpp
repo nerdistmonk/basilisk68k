@@ -36,6 +36,7 @@
 #include "gamepad_unix.h"
 #include "tap_mac.h"
 #include "extra_screens_sdl3.h"
+#include "filewriter.h"
 
 #ifdef STANDALONE_GUI
 #include <errno.h>
@@ -102,7 +103,7 @@ struct editor_t {
 	std::string extra_res[2];		// Screens 2 and 3
 	std::string mag_rate;
 	std::string rom, extfs, keycodefile, gamecontrollerdb, redir_lan_addr;
-	std::string seriala, serialb, ether, tapmac;
+	std::string seriala, serialb, filewriterdir, ether, tapmac;
 	std::string ramsize, jitcachesize;
 	std::vector<preset_t> serial_presets, ether_presets;
 	bool rom_error;
@@ -1333,6 +1334,15 @@ static void draw_ports_pane(void)
 	label("Printer port:");
 	if (edit_combo("##serialb", ed.serialb, ed.serial_presets, 260, true, "None"))
 		set_string_pref("serialb", ed.serialb);
+	label("FileWriter folder:");
+	if (edit_text("##filewriterdir", ed.filewriterdir, 380)) set_string_pref("filewriterdir", ed.filewriterdir);
+	ImGui::SameLine();
+	if (ImGui::Button("Browse...##filewriterdir"))
+		imgui_browse_open(IMGUI_BROWSE_SELECT_FOLDER, GetString(STR_BROWSE_FOLDER_TITLE), ed.filewriterdir.c_str(),
+		                  GetString(STR_SELECT_BUTTON), [](const std::string &p) {
+			ed.filewriterdir = p;
+			set_string_pref("filewriterdir", p);
+		});
 	label("Ethernet interface:");
 	if (edit_combo("##ether", ed.ether, ed.ether_presets, 260, ethernet_usable()))
 		PrefsReplaceString("ether", ed.ether.c_str());
@@ -1722,8 +1732,8 @@ static bool prefs_frame(void *)
 
 // Ports for the Modem and Printer port lists: None, then USB serial adapters
 // (by their /dev/serial/by-id name when they have one, as it stays the same
-// when replugged), then built-in ports with hardware behind them, then an
-// entry for running a program (|command)
+// when replugged), then built-in ports with hardware behind them, then the
+// FileWriter printer and an entry for running a program (|command)
 static std::vector<preset_t> serial_port_names(void)
 {
 	std::vector<preset_t> names;
@@ -1796,6 +1806,12 @@ static std::vector<preset_t> serial_port_names(void)
 		p.label = p.value;
 		names.push_back(p);
 	}
+
+	// The FileWriter printer, an ImageWriter II that saves its pages as PNG files
+	preset_t printer;
+	printer.value = FILEWRITER_PORT_NAME;
+	printer.label = "FileWriter Printer";
+	names.push_back(printer);
 
 	// A program run on the port (docs/serial.md)
 	preset_t program;
@@ -1941,6 +1957,7 @@ static void load_editor_state(void)
 	ed.redir_lan_addr = str("redir_lan_addr");
 	ed.seriala = str("seriala");
 	ed.serialb = str("serialb");
+	ed.filewriterdir = str("filewriterdir");
 	ed.ether = str("ether");
 	ed.tapmac = str("tapmac");
 	ed.serial_presets = serial_port_names();

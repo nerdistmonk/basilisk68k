@@ -49,7 +49,7 @@ The `ether` setting (Ports tab, "Ethernet interface") chooses how the Mac reache
 If you run Docker and a bridged Mac gets no network: Docker's firewall blocks traffic passing through bridges, including `br0`. This is Docker's doing, not the emulator's. Let it through with `sudo iptables -I DOCKER-USER -i br0 -o br0 -j ACCEPT`. The rule is lost when the PC restarts, so run it again after each restart.
 
 ## Serial Ports
-- The Modem and Printer ports (Ports tab) can be connected to a USB serial adapter, a built-in serial port, or a program (`|command`, for example `|socat - TCP:bbs.example.com:23` for a telnet BBS). New setups start with both set to None.
+- The Modem and Printer ports (Ports tab) can be connected to a USB serial adapter, a built-in serial port, the **FileWriter Printer** (an ImageWriter II that saves each page as a PNG file), or a program (`|command`, for example `|socat - TCP:bbs.example.com:23` for a telnet BBS). New setups start with both set to None.
 - Serial devices usually need you in the `dialout` group; the emulator tells you which group when it can't open a port. See [docs/serial.md](docs/serial.md).
 
 ## CD-ROM
