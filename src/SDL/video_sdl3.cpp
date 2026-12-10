@@ -22,6 +22,7 @@
  *  NOTES:
  *    Left-click grabs the mouse and middle-click releases it.
  *    Ctrl-Return toggles fullscreen. The "speedhotkey" pref (default Ctrl-F12) toggles the CPU speed limit.
+ *    Ctrl-F9 saves a screenshot of every Mac screen in ~/basilisk-screenshots.
  *
  *  FIXMEs and TODOs:
  *  - Windows requires an extra mouse event to update the actual cursor image?
@@ -39,9 +40,14 @@
 #include "my_sdl.h"
 
 #include <errno.h>
+#include <algorithm>
 #include <vector>
 #include <string>
+#include <unordered_map>
 #include <math.h>
+#include <time.h>
+#include <unistd.h>
+#include <sys/stat.h>
 
 #include <cpu_emulation.h>
 #include "main.h"
@@ -57,6 +63,7 @@
 #include "gamepad_sdl3.h"
 #include "extra_screens_sdl3.h"
 #include "cpu_speed.h"
+#include "filewriter.h"
 
 #define DEBUG 0
 #include "debug.h"
@@ -101,6 +108,8 @@ static bool fullscreen_key_latched = false;			// Flag: last Return key-down was 
 static SDL_Keycode speed_hotkey = SDLK_UNKNOWN;		// Function key of the CPU speed limit hotkey
 static bool speed_hotkey_esc = false;				// Flag: hotkey modifier is Esc rather than Ctrl
 static bool speed_hotkey_latched = false;			// Flag: hotkey key-down was swallowed, so swallow its key-up too
+static bool screenshot_key_latched = false;			// Flag: Ctrl-F9 key-down was swallowed, so swallow its key-up too
+static bool screenshot_req = false;					// Flag: Ctrl-F9 pressed, take a screenshot at the next VBL
 
 
 static bool use_keycodes = false;					// Flag: Use keycodes rather than keysyms
@@ -1268,6 +1277,146 @@ static void do_toggle_fullscreen(void)
  */
 
 /*
+ *  Screenshots (Ctrl-F9): every Mac screen as the Mac sees it, laid out as the
+ *  Monitors control panel arranges them, in one PNG file. Gaps between screens
+ *  are black. Taken at the VBL on the emulation thread, so a screen mode change
+ *  can't happen halfway through.
+ */
+
+namespace {
+struct screenshot_part {
+	int x, y, w, h;					// Place on the Mac desktop and size
+	std::vector<uint32_t> pixels;	// XRGB8888
+};
+}
+
+// A free name in dir: Basilisk68k-<date>-<time>.png, then -2, -3... if taken
+static std::string screenshot_path(const char *dir)
+{
+	char stamp[64];
+	time_t now = time(NULL);
+	struct tm tm;
+	localtime_r(&now, &tm);
+	strftime(stamp, sizeof stamp, "Basilisk68k-%Y-%m-%d-%H%M%S", &tm);
+	std::string base = std::string(dir) + "/" + stamp;
+	std::string path = base + ".png";
+	for (int n = 2; access(path.c_str(), F_OK) == 0 && n < 1000; n++)
+		path = base + "-" + std::to_string(n) + ".png";
+	return path;
+}
+
+static void take_screenshot(void)
+{
+	if (host_surface == NULL || guest_surface == NULL)
+		return;
+
+	// The main screen as last presented: host_surface is in the texture's format, except
+	// in 32-bit mode, where it is the Mac's big-endian frame buffer (see present_sdl_video)
+	std::vector<screenshot_part> parts(1);
+	screenshot_part &m = parts[0];
+	extra_screens_main_offset(m.x, m.y);
+	m.w = host_surface->w;
+	m.h = host_surface->h;
+	m.pixels.resize((size_t)m.w * m.h);
+	if (host_surface == guest_surface) {
+		for (int y = 0; y < m.h; y++) {
+			const uint32 *src = (const uint32 *)((const uint8 *)host_surface->pixels + (size_t)y * host_surface->pitch);
+			for (int x = 0; x < m.w; x++)
+				m.pixels[(size_t)y * m.w + x] = __builtin_bswap32(src[x]) & 0xffffff;
+		}
+	} else {
+		SDL_Surface *c = SDL_ConvertSurface(host_surface, SDL_PIXELFORMAT_XRGB8888);
+		if (c == NULL) {
+			printf("WARNING: Cannot take a screenshot: %s\n", SDL_GetError());
+			return;
+		}
+		for (int y = 0; y < m.h; y++)
+			for (int x = 0; x < m.w; x++)
+				m.pixels[(size_t)y * m.w + x] = ((const uint32 *)((const uint8 *)c->pixels + (size_t)y * c->pitch))[x] & 0xffffff;
+		SDL_DestroySurface(c);
+	}
+
+	// Screens 2 and 3
+	for (int i = 0; i < extra_screens_active(); i++) {
+		screenshot_part p;
+		if (extra_screens_capture(i, p.x, p.y, p.w, p.h, p.pixels))
+			parts.push_back(std::move(p));
+	}
+
+	// One picture covering them all
+	int x1 = parts[0].x, y1 = parts[0].y, x2 = x1 + parts[0].w, y2 = y1 + parts[0].h;
+	for (const screenshot_part &p : parts) {
+		x1 = std::min(x1, p.x);
+		y1 = std::min(y1, p.y);
+		x2 = std::max(x2, p.x + p.w);
+		y2 = std::max(y2, p.y + p.h);
+	}
+	const int w = x2 - x1, h = y2 - y1;
+	std::vector<uint32_t> canvas((size_t)w * h, 0);
+	for (const screenshot_part &p : parts)
+		for (int y = 0; y < p.h; y++)
+			for (int x = 0; x < p.w; x++)
+				canvas[(size_t)(p.y - y1 + y) * w + (p.x - x1 + x)] = p.pixels[(size_t)y * p.w + x] & 0xffffff;
+
+	// 256 colors or fewer: a palette image (1 byte a pixel); otherwise RGB (3 bytes a pixel)
+	std::unordered_map<uint32_t, int> index;
+	std::vector<unsigned char> pal;
+	bool indexed = true;
+	for (uint32_t v : canvas) {
+		if (index.find(v) != index.end())
+			continue;
+		if (index.size() == 256) {
+			indexed = false;
+			break;
+		}
+		index.emplace(v, (int)index.size());
+		pal.push_back((unsigned char)(v >> 16));
+		pal.push_back((unsigned char)(v >> 8));
+		pal.push_back((unsigned char)v);
+	}
+	const size_t row_bytes = indexed ? (size_t)w : (size_t)w * 3;
+	std::vector<unsigned char> rows(row_bytes * h);
+	unsigned char *o = rows.data();
+	uint32_t last = ~canvas[0];
+	int last_index = 0;
+	for (uint32_t v : canvas) {
+		if (indexed) {
+			if (v != last) {
+				last = v;
+				last_index = index[v];
+			}
+			*o++ = (unsigned char)last_index;
+		} else {
+			*o++ = (unsigned char)(v >> 16);
+			*o++ = (unsigned char)(v >> 8);
+			*o++ = (unsigned char)v;
+		}
+	}
+
+	// Into ~/basilisk-screenshots, made on the first screenshot
+	const char *dir = screenshot_dir();
+	if (dir == NULL) {
+		printf("WARNING: Cannot save a screenshot: no home folder\n");
+		return;
+	}
+	if (mkdir(dir, 0755) < 0 && errno != EEXIST) {
+		printf("WARNING: Cannot make the screenshot folder %s: %s\n", dir, strerror(errno));
+		return;
+	}
+	std::string path = screenshot_path(dir);
+	std::string part = path + ".part";
+	bool ok = indexed ? fw_write_png(part.c_str(), w, h, 8, 3, pal.data(), (int)pal.size() / 3, rows.data(), row_bytes)
+	                  : fw_write_png(part.c_str(), w, h, 8, 2, NULL, 0, rows.data(), row_bytes);
+	if (ok && rename(part.c_str(), path.c_str()) == 0)
+		printf("Screenshot saved: %s\n", path.c_str());
+	else {
+		printf("WARNING: Cannot save the screenshot %s: %s\n", path.c_str(), strerror(errno));
+		unlink(part.c_str());
+	}
+}
+
+
+/*
  *  Execute video VBL routine
  */
 
@@ -1282,6 +1431,8 @@ void VideoInterrupt(void)
 	update_display_at_vbl();
 	present_sdl_video();
 	extra_screens_vbl();
+	if (__atomic_exchange_n(&screenshot_req, false, __ATOMIC_ACQ_REL))
+		take_screenshot();
 
 	// Temporarily give up frame buffer lock
 	UNLOCK_FRAME_BUFFER;
@@ -1676,6 +1827,12 @@ static void handle_events(void)
 					set_window_name();
 					break;
 				}
+				// Ctrl-F9 takes a screenshot; F9 is not sent to the guest
+				if (event.key.key == SDLK_F9 && (event.key.mod & SDL_KMOD_CTRL) != 0) {
+					screenshot_key_latched = true;
+					__atomic_store_n(&screenshot_req, true, __ATOMIC_RELEASE);
+					break;
+				}
 				// Ctrl-Return toggles fullscreen on key-up, so neither key is sent to the guest
 				if (event.key.key == SDLK_RETURN) {
 					fullscreen_key_latched = (event.key.mod & SDL_KMOD_CTRL) != 0;
@@ -1697,6 +1854,10 @@ static void handle_events(void)
 			case SDL_EVENT_KEY_UP: {
 				if (event.key.key == speed_hotkey && speed_hotkey_latched) {
 					speed_hotkey_latched = false;
+					break;
+				}
+				if (event.key.key == SDLK_F9 && screenshot_key_latched) {
+					screenshot_key_latched = false;
 					break;
 				}
 				if (event.key.key == SDLK_RETURN && fullscreen_key_latched) {

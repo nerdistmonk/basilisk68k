@@ -1552,6 +1552,7 @@ static void open_shortcuts(void)
 		ImGui::TextUnformatted("Ctrl+Q      Quit");
 		ImGui::SeparatorText("Emulator");
 		ImGui::TextUnformatted("Ctrl+Return Toggle full screen");
+		ImGui::TextUnformatted("Ctrl+F9     Screenshot (~/basilisk-screenshots)");
 		const char *hotkey_pref = PrefsFindString("speedhotkey");
 		std::string hotkey = hotkey_pref ? hotkey_pref : "ctrl+f12";
 		for (const str_item_t &item : speedhotkey_items) {

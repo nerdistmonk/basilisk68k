@@ -170,18 +170,22 @@ static std::atomic<int> fw_seq(0);
 
 static unsigned long fw_crc_table[256];
 
-static void fw_crc_init(void)
+static bool fw_crc_fill(void)
 {
-	static bool done = false;
-	if (done)
-		return;
 	for (unsigned long n = 0; n < 256; n++) {
 		unsigned long c = n;
 		for (int k = 0; k < 8; k++)
 			c = (c & 1) ? 0xedb88320UL ^ (c >> 1) : c >> 1;
 		fw_crc_table[n] = c;
 	}
-	done = true;
+	return true;
+}
+
+// Printer threads and the screenshot key can write PNGs at the same time
+static void fw_crc_init(void)
+{
+	static const bool done = fw_crc_fill();
+	(void)done;
 }
 
 static unsigned long fw_crc(unsigned long c, const unsigned char *buf, size_t len)
@@ -212,8 +216,9 @@ static bool fw_chunk(FILE *f, const char *type, const unsigned char *data, size_
 }
 
 // Saves an image of h rows of row_bytes bytes each (rows[], without filter
-// bytes) with the given bit depth and color type (0 gray, 3 palette)
-static bool fw_write_png(const char *path, int w, int h, int depth, int color_type,
+// bytes) with the given bit depth and color type (0 gray, 2 RGB, 3 palette).
+// Also used for screenshots.
+bool fw_write_png(const char *path, int w, int h, int depth, int color_type,
                          const unsigned char *pal, int pal_n, const unsigned char *rows, size_t row_bytes)
 {
 	fw_crc_init();

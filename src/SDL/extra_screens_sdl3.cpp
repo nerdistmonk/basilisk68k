@@ -762,6 +762,21 @@ static void refresh_screen(int i)
 	SDL_RenderPresent(s.ren);
 }
 
+bool extra_screens_capture(int i, int &x, int &y, int &w, int &h, std::vector<uint32_t> &pixels)
+{
+	if (i < 0 || i >= active || !screens[i].listed)
+		return false;
+	const extra_screen &s = screens[i];
+	const video_mode &mode = s.mon->get_current_mode();
+	unpack_offset(__atomic_load_n(&s.offset, __ATOMIC_RELAXED), x, y);
+	w = mode.x;
+	h = mode.y;
+	pixels.resize((size_t)w * h);
+	for (int row = 0; row < h; row++)
+		convert_row(s, mode, s.buf + (size_t)row * mode.bytes_per_row, &pixels[(size_t)row * w]);
+	return true;
+}
+
 void extra_screens_vbl(void)
 {
 	if (active == 0)
@@ -892,6 +907,7 @@ void extra_screens_vbl(void) {}
 bool extra_screens_handle_event(SDL_Event &, SDL_Window *) { return false; }
 void extra_screens_main_offset(int &x, int &y) { x = y = 0; }
 void extra_screens_set_fullscreen(bool) {}
+bool extra_screens_capture(int, int &, int &, int &, int &, std::vector<uint32_t> &) { return false; }
 
 #endif
 

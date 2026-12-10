@@ -363,6 +363,23 @@ const char *filewriter_default_dir(void)
 	return path.c_str();
 }
 
+
+/*
+ *  Folder for screenshots ("basilisk-screenshots" in the home folder)
+ */
+
+const char *screenshot_dir(void)
+{
+	static string path;
+	if (path.empty()) {
+		const char *home = user_home();
+		if (home == NULL)
+			return NULL;
+		path = string(home) + "/basilisk-screenshots";
+	}
+	return path.c_str();
+}
+
 /*
  *  Add defaults of platform-specific prefs items
  *  You may also override the defaults set in PrefsInit()

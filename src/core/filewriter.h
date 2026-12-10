@@ -21,6 +21,7 @@
 #ifndef FILEWRITER_H
 #define FILEWRITER_H
 
+#include <stddef.h>
 #include <string>
 
 // Serial port setting that selects the FileWriter printer
@@ -42,6 +43,12 @@ extern void FileWriterIdle(FileWriter *fw, int idle_seconds);
 
 // Saves what is left and frees the printer
 extern void FileWriterDelete(FileWriter *fw);
+
+// Writes a PNG file: h rows of row_bytes bytes each (rows, without filter bytes),
+// bit depth depth, PNG color type color_type (0 gray, 2 RGB, 3 palette of pal_n
+// RGB entries in pal). The image data is stored without compression.
+extern bool fw_write_png(const char *path, int w, int h, int depth, int color_type,
+                         const unsigned char *pal, int pal_n, const unsigned char *rows, size_t row_bytes);
 
 // Default folder for the pages, "MacOS Printouts" in the home folder; NULL if there is no home folder
 extern const char *filewriter_default_dir(void);

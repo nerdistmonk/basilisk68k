@@ -7,6 +7,9 @@
 
 #include "my_sdl.h"
 
+#include <stdint.h>
+#include <vector>
+
 // Extra screens need a frame buffer the Mac can address directly
 #ifdef DIRECT_ADDRESSING
 #define EXTRA_SCREENS_SUPPORTED 1
@@ -62,6 +65,10 @@ void extra_screens_main_offset(int &x, int &y);
 
 // Fullscreen toggle, applied to every extra window
 void extra_screens_set_fullscreen(bool fullscreen);
+
+// Emulation thread: extra screen i's place on the Mac desktop (x, y) and its pixels
+// as w x h XRGB8888 values; false if the Mac has not put the screen on its desktop
+bool extra_screens_capture(int i, int &x, int &y, int &w, int &h, std::vector<uint32_t> &pixels);
 
 #endif
 

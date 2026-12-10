@@ -78,6 +78,11 @@ If you run Docker and a bridged Mac gets no network: Docker's firewall blocks tr
 - Wayland does not let a program place its own windows, so in a window the extra screens open wherever the compositor puts them; move them yourself. In fullscreen each screen goes back to the monitor it was last on. In a window, a drag only crosses from one screen to another if the Monitors control panel arrangement matches where the windows are.
 - Not available in `banks` builds.
 
+## Screenshots
+- **Ctrl+F9** saves a screenshot as a PNG file in `basilisk-screenshots` in your home folder, which is made the first time. Files are named `Basilisk68k-<date>-<time>.png`.
+- With Monitors set to 2 or 3, one picture holds every screen, laid out as the Mac's Monitors control panel arranges them; space the screens don't cover is black.
+- The picture is the Mac's screen at its own resolution, not scaled to the window. Up to 256 colours it is saved as a palette image, otherwise in full colour. The image data is not compressed, so a full-colour 1920 x 1080 screen takes about 6 MB.
+
 ## Debugging Mac code
 - A built-in gdb server lets gdb stop the Mac, step through 68k code, set breakpoints and read or change its registers and memory. Turn it on with **GDB Debug Server Port** in the Ports tab (pref `gdb-port`). See [docs/gdb_userguide.md](docs/gdb_userguide.md).
 

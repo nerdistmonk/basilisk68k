@@ -272,4 +272,7 @@ extern void VideoQuitFullScreen(void);
 extern void VideoInterrupt(void);
 extern void VideoRefresh(void);
 
+// Folder for screenshots, "basilisk-screenshots" in the home folder; NULL if there is no home folder
+extern const char *screenshot_dir(void);
+
 #endif
