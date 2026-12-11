@@ -72,7 +72,10 @@ prefs_desc common_prefs_items[] = {
 	{"keycodes", TYPE_BOOLEAN, false, "use keycodes rather than keysyms to decode keyboard"},
 	{"keycodefile", TYPE_STRING, false, "path of keycode translation file"},
 	{"gamecontrollerdb", TYPE_STRING, false, "path of SDL game controller database file"},
-	{"gamepad", TYPE_STRING, true, "gamepad binding: <controller GUID> <control> <Mac keycode, -1 for none>"},
+	{"gamepad", TYPE_STRING, true, "gamepad binding: <controller GUID> <control> <Mac keycode, 128 mouse button, 129 Control-click, -1 for none>"},
+	{"gamepadpointer", TYPE_STRING, false, "gamepad controls that move the pointer: none, leftstick, rightstick or dpad"},
+	{"gamepadpointermode", TYPE_STRING, false, "how they move it: mouse (speed) or joystick (position on the screen)"},
+	{"gamepadpointerspeed", TYPE_INT32, false, "pointer speed in mouse mode, pixels per second at full deflection"},
 	{"mousewheelmode", TYPE_INT32, false, "mouse wheel support (0=page up/down, 1=cursor up/down)"},
 	{"mousewheellines", TYPE_INT32, false, "number of lines to scroll in mouse wheel mode 1"},
 	{"scale_nearest",TYPE_BOOLEAN,false,"nearest neighbor scaling"},
@@ -127,6 +130,7 @@ void AddPrefsDefaults(void)
 	PrefsAddBool("nocdrom", false);
 	PrefsAddBool("nosound", false);
 	PrefsAddBool("soundinput", false);
+	PrefsAddInt32("gamepadpointerspeed", 600);
 	PrefsAddBool("startupchime", true);
 	PrefsAddBool("noclipconversion", false);
 	PrefsAddBool("nogui", false);

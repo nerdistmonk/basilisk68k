@@ -97,7 +97,7 @@ void gamepad_get_bindings(const char *guid, int codes[GAMEPAD_CONTROL_COUNT])
 			for (int c = 0; c < GAMEPAD_CONTROL_COUNT; c++)
 				codes[c] = GAMEPAD_NO_KEY;
 		}
-		if (control >= 0 && code >= 0 && code < 128)
+		if (control >= 0 && code >= 0 && code <= GAMEPAD_CONTROL_CLICK)
 			codes[control] = code;
 	}
 }
@@ -118,6 +118,36 @@ void gamepad_set_bindings(const char *guid, const int codes[GAMEPAD_CONTROL_COUN
 	for (int c = 0; c < GAMEPAD_CONTROL_COUNT; c++) {
 		snprintf(entry, sizeof entry, "%s %s %d", guid, gamepad_controls[c].id, codes[c]);
 		PrefsAddString(GAMEPAD_PREF, entry);
+	}
+}
+
+int gamepad_pointer_source(void)
+{
+	const char *s = PrefsFindString("gamepadpointer");
+	if (s == NULL)
+		return GAMEPAD_POINTER_NONE;
+	if (!strcmp(s, "leftstick"))
+		return GAMEPAD_POINTER_LEFT_STICK;
+	if (!strcmp(s, "rightstick"))
+		return GAMEPAD_POINTER_RIGHT_STICK;
+	if (!strcmp(s, "dpad"))
+		return GAMEPAD_POINTER_DPAD;
+	return GAMEPAD_POINTER_NONE;
+}
+
+bool gamepad_moves_pointer(int control, int source)
+{
+	const gamepad_control_t &c = gamepad_controls[control];
+	switch (source) {
+		case GAMEPAD_POINTER_LEFT_STICK:
+			return c.axis == SDL_GAMEPAD_AXIS_LEFTX || c.axis == SDL_GAMEPAD_AXIS_LEFTY;
+		case GAMEPAD_POINTER_RIGHT_STICK:
+			return c.axis == SDL_GAMEPAD_AXIS_RIGHTX || c.axis == SDL_GAMEPAD_AXIS_RIGHTY;
+		case GAMEPAD_POINTER_DPAD:
+			return c.button == SDL_GAMEPAD_BUTTON_DPAD_UP || c.button == SDL_GAMEPAD_BUTTON_DPAD_DOWN ||
+			       c.button == SDL_GAMEPAD_BUTTON_DPAD_LEFT || c.button == SDL_GAMEPAD_BUTTON_DPAD_RIGHT;
+		default:
+			return false;
 	}
 }
 

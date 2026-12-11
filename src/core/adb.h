@@ -27,11 +27,13 @@ extern void ADBExit(void);
 extern void ADBOp(uint8 op, uint8 *data);
 
 extern void ADBMouseMoved(int x, int y);
+extern void ADBGetMousePosition(int &x, int &y);	// The position last given to ADBMouseMoved()
 extern void ADBMouseDown(int button);
 extern void ADBMouseUp(int button);
 
 extern void ADBKeyDown(int code);
 extern void ADBKeyUp(int code);
+extern bool ADBKeysPending(void);	// Key events queued that the Mac hasn't taken yet
 
 extern void ADBInterrupt(void);
 

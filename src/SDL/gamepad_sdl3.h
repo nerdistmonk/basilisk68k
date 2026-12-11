@@ -16,4 +16,12 @@ void gamepad_handle_event(const SDL_Event &event);
 // Releases every Mac key held by a gamepad control
 void gamepad_release_all(void);
 
+// Moves the Mac's pointer from the pointer source; called at each refresh (60 Hz)
+void gamepad_tick(void);
+
+// From the video driver (video_sdl3.cpp)
+void video_gamepad_click(int binding, bool down);		// GAMEPAD_MOUSE_BUTTON or GAMEPAD_CONTROL_CLICK
+void video_main_screen(int &x, int &y, int &w, int &h);	// The main screen's place on the Mac desktop
+void video_pointer_bounds(int &left, int &top, int &right, int &bottom);	// Where the pointer can go
+
 #endif

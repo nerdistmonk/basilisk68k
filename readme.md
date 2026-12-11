@@ -66,9 +66,10 @@ If you run Docker and a bridged Mac gets no network: Docker's firewall blocks tr
 - 400K disk images (anything smaller than 800K) go in only after the Mac has started up, whether ticked Floppy or not, so the Mac never tries to start up from one: their boot blocks are too old for the emulated Macs. Their files can still be used from the desktop.
 
 ## Gamepads
-- In the Input tab, **Remap Controller** assigns each button, D-pad direction, stick direction and trigger to a Mac key. Bindings are saved per controller, and a change takes effect the next time the emulator starts.
+- In the Input tab, **Remap Controller** assigns each button, D-pad direction, stick direction and trigger to a Mac key, the Mac's **Mouse button**, or a **Control-click**. Bindings are saved per controller, and a change takes effect the next time the emulator starts.
 - A controller with no saved bindings uses the default layout: the D-pad sends the arrow keys, and A, B, X and Y send Space, Return, Z and X.
 - A stick or trigger holds its key while it is pushed past half its travel.
+- **Moves the pointer** (Input tab) lets the left stick, the right stick or the D-pad move the Mac's pointer instead of sending keys; while chosen, its rows in Remap Controller show "Moves the pointer" and its bindings are kept but not used. **Pointer mode**: *like a mouse* moves the pointer while the control is pushed (**Pointer speed**, pixels per second at full push; the D-pad starts slower and speeds up over a second), *like a joystick* puts the pointer where the stick points on the main screen (centre to edge), as the ADB joysticks that worked as mice did, for games such as flight simulators. In joystick mode the pointer moves only when the stick does, so the mouse still works while the stick rests; a D-pad in joystick mode can only reach the centre and the edges. Prefs: `gamepadpointer` (`none`, `leftstick`, `rightstick`, `dpad`), `gamepadpointermode` (`mouse`, `joystick`), `gamepadpointerspeed`.
 - Controllers are read through SDL's controller database, `gamecontrollerdb.txt`. It is looked up in this order: the **Controller database** path in the Input tab, `$XDG_CONFIG_HOME/basilisk68k/`, the executable's directory, then the installed data directory. The build copies it beside the executables.
 
 ## Multiple Monitors

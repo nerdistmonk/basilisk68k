@@ -241,6 +241,14 @@ void ADBMouseMoved(int x, int y)
 }
 
 
+void ADBGetMousePosition(int &x, int &y)
+{
+	B2_lock_mutex(mouse_lock);
+	x = mouse_x; y = mouse_y;
+	B2_unlock_mutex(mouse_lock);
+}
+
+
 /*
  *  Mouse button pressed
  */
@@ -289,6 +297,16 @@ void ADBKeyDown(int code)
 	// Trigger interrupt
 	SetInterruptFlag(INTFLAG_ADB);
 	TriggerInterrupt();
+}
+
+
+/*
+ *  Whether key events are queued that ADBInterrupt() hasn't taken yet
+ */
+
+bool ADBKeysPending(void)
+{
+	return __atomic_load_n(&key_read_ptr, __ATOMIC_ACQUIRE) != __atomic_load_n(&key_write_ptr, __ATOMIC_ACQUIRE);
 }
 
 

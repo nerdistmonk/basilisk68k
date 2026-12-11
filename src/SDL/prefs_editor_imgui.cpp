@@ -78,6 +78,10 @@ static const int_item_t modelid_items[] = {
 static const int_item_t bootdriver_items[] = { { 0, "Any" }, { -62, "CD-ROM" } };
 static const str_item_t speedhotkey_items[] = {
 	{ "ctrl+f12", "Ctrl+F12" }, { "esc+f12", "Esc+F12" }, { "ctrl+f11", "Ctrl+F11" }, { "ctrl+f10", "Ctrl+F10" }, { "none", "None" } };
+static const str_item_t gamepadpointer_items[] = {
+	{ "none", "None" }, { "leftstick", "Left stick" }, { "rightstick", "Right stick" }, { "dpad", "D-pad" } };
+static const str_item_t gamepadpointermode_items[] = {
+	{ "mouse", "Like a mouse (moves while held)" }, { "joystick", "Like a joystick (position on screen)" } };
 static const str_item_t sdlrender_items[] = {
 	{ "opengl", "OpenGL (default)" }, { "software", "Software" }, { "vulkan", "Vulkan" } };
 
@@ -178,7 +182,8 @@ static void combo_int_pref(const char *id, const char *pref, const int_item_t *i
 
 // String-valued pref dropdown. An unset pref shows default_value. Choosing
 // default_value removes the pref, so an unset pref is never written back.
-static void combo_str_pref(const char *id, const char *pref, const str_item_t *items, int count, const char *default_value)
+static void combo_str_pref(const char *id, const char *pref, const str_item_t *items, int count, const char *default_value,
+                           bool enabled = true)
 {
 	const char *pref_value = PrefsFindString(pref);
 	std::string current = pref_value ? pref_value : default_value;
@@ -187,6 +192,7 @@ static void combo_str_pref(const char *id, const char *pref, const str_item_t *i
 		if (current == items[i].value)
 			preview = items[i].label;
 	}
+	ImGui::BeginDisabled(!enabled);
 	ImGui::SetNextItemWidth(260);
 	if (ImGui::BeginCombo(id, preview.c_str())) {
 		for (int i = 0; i < count; i++) {
@@ -200,6 +206,7 @@ static void combo_str_pref(const char *id, const char *pref, const str_item_t *i
 		}
 		ImGui::EndCombo();
 	}
+	ImGui::EndDisabled();
 }
 
 // Text entry with a drop-down of presets.
@@ -873,6 +880,10 @@ static std::string mac_key_name(int code)
 {
 	if (code == GAMEPAD_NO_KEY)
 		return "None";
+	if (code == GAMEPAD_MOUSE_BUTTON)
+		return "Mouse button";
+	if (code == GAMEPAD_CONTROL_CLICK)
+		return "Control-click";
 	for (const auto &key : mac_keys)
 		if (key.code == code)
 			return key.name;
@@ -888,6 +899,15 @@ static bool key_combo(const char *id, int *code)
 			*code = GAMEPAD_NO_KEY;
 			changed = true;
 		}
+		if (ImGui::Selectable("Mouse button", *code == GAMEPAD_MOUSE_BUTTON)) {
+			*code = GAMEPAD_MOUSE_BUTTON;
+			changed = true;
+		}
+		if (ImGui::Selectable("Control-click", *code == GAMEPAD_CONTROL_CLICK)) {
+			*code = GAMEPAD_CONTROL_CLICK;
+			changed = true;
+		}
+		ImGui::Separator();
 		for (const auto &key : mac_keys) {
 			if (ImGui::Selectable(key.name, key.code == *code)) {
 				*code = key.code;
@@ -934,6 +954,7 @@ static bool draw_remap_controller(void)
 		gamepad_get_bindings(guid, codes);
 
 		bool changed = false;
+		int source = gamepad_pointer_source();
 		if (ImGui::BeginChild("bindings", ImVec2(560, 380), ImGuiChildFlags_Borders)) {
 			if (ImGui::BeginTable("controls", 2)) {
 				ImGui::TableSetupColumn("Control", ImGuiTableColumnFlags_WidthFixed, LABEL_WIDTH);
@@ -944,6 +965,11 @@ static bool draw_remap_controller(void)
 					ImGui::AlignTextToFramePadding();
 					ImGui::TextUnformatted(gamepad_controls[c].label);
 					ImGui::TableSetColumnIndex(1);
+					if (gamepad_moves_pointer(c, source)) {
+						ImGui::AlignTextToFramePadding();
+						ImGui::TextDisabled("Moves the pointer");
+						continue;
+					}
 					ImGui::PushID(c);
 					ImGui::SetNextItemWidth(200);
 					if (key_combo("##key", &codes[c]))
@@ -1024,6 +1050,19 @@ static void draw_input_pane(void)
 			gamepad_load_database();
 		});
 	ImGui::TextDisabled("Empty: use gamecontrollerdb.txt from the config directory, the executable's directory, or the install.");
+	label("Moves the pointer:");
+	combo_str_pref("##gamepadpointer", "gamepadpointer", gamepadpointer_items,
+	               sizeof gamepadpointer_items / sizeof gamepadpointer_items[0], "none");
+	bool pointer = gamepad_pointer_source() != GAMEPAD_POINTER_NONE;
+	label("Pointer mode:");
+	combo_str_pref("##gamepadpointermode", "gamepadpointermode", gamepadpointermode_items,
+	               sizeof gamepadpointermode_items / sizeof gamepadpointermode_items[0], "mouse", pointer);
+	const char *pmode = PrefsFindString("gamepadpointermode");
+	label("Pointer speed:");
+	spin_pref("##gamepadpointerspeed", "gamepadpointerspeed", 50, 5000,
+	          pointer && !(pmode && !strcmp(pmode, "joystick")));
+	ImGui::SameLine();
+	ImGui::TextUnformatted("pixels per second");
 	ImGui::Spacing();
 	if (ImGui::Button("Remap Controller..."))
 		open_remap_controller();
@@ -1566,6 +1605,7 @@ static void open_shortcuts(void)
 		}
 		ImGui::TextUnformatted("Left click  Grab mouse");
 		ImGui::TextUnformatted("Middle click Release mouse");
+		ImGui::TextUnformatted("Right click Control-click");
 		ImGui::SeparatorText("Mac OS Modifier Keys");
 		ImGui::TextUnformatted("Ctrl     Control");
 		ImGui::TextUnformatted("Alt      Option");

@@ -61,6 +61,7 @@
 #include "vm_alloc.h"
 #include "cdrom.h"
 #include "gamepad_sdl3.h"
+#include "gamepad_unix.h"
 #include "extra_screens_sdl3.h"
 #include "cpu_speed.h"
 #include "filewriter.h"
@@ -102,7 +103,19 @@ static SDL_Thread *redraw_thread = NULL;			// Redraw thread
 static volatile bool thread_stop_req = false;
 static volatile bool thread_stop_ack = false;		// Acknowledge for thread_stop_req
 
-static uint8 ctrl_keys_down = 0;					// Bit 0: Left Ctrl, bit 1: Right Ctrl (see track_ctrl_key)
+static uint8 ctrl_keys_down = 0;					// Holding the Mac's Control key: bit 0 Left Ctrl, bit 1 Right Ctrl (see track_ctrl_key), CLICK_* << 1 a Control-click
+static uint8 mac_button_down = 0;					// CLICK_* bits: what holds the Mac's mouse button
+static uint8 ctrl_click_pending = 0;				// Control-clicks whose button press waits for the Control key to reach the Mac
+static uint8 ctrl_click_release_pending = 0;		// ... and that were already released
+static int ctrl_click_wait = 0;						// Refreshes spent waiting, 0 when none waits
+
+// What holds the Mac's mouse button
+enum {
+	CLICK_LEFT = 1,				// Left button
+	CLICK_RIGHT = 2,			// Right button (Control-click)
+	CLICK_PAD = 4,				// Gamepad control bound to the mouse button
+	CLICK_PAD_CONTROL = 8		// Gamepad control bound to Control-click
+};
 static bool quit_full_screen = false;				// Flag: full-screen close requested from redraw thread
 static bool fullscreen_key_latched = false;			// Flag: last Return key-down was Ctrl-Return, so its key-up toggles fullscreen
 static SDL_Keycode speed_hotkey = SDLK_UNKNOWN;		// Function key of the CPU speed limit hotkey
@@ -1743,9 +1756,114 @@ static bool SDLCALL on_sdl_event_generated([[maybe_unused]] void *userdata, SDL_
 }
 
 
+// The Mac has one mouse button; several things can hold it (CLICK_* bits)
+static void mac_button_press(uint8 bits)
+{
+	if (mac_button_down == 0)
+		ADBMouseDown(0);
+	mac_button_down |= bits;
+}
+
+static void mac_button_release(uint8 bit)
+{
+	if (!(mac_button_down & bit))
+		return;
+	mac_button_down &= ~bit;
+	if (mac_button_down == 0)
+		ADBMouseUp(0);
+}
+
+// A Control-click: the Mac's Control key, then its button. The press is held
+// back until the Mac has taken the Control key, because ADBInterrupt()
+// handles queued button events before key events.
+static void control_click_press(uint8 bit)
+{
+	if ((mac_button_down | ctrl_click_pending) & bit)
+		return;
+	if (ctrl_keys_down == 0)
+		ADBKeyDown(0x36);
+	ctrl_keys_down |= bit << 1;
+	ctrl_click_pending |= bit;
+	ctrl_click_release_pending &= ~bit;
+	if (ctrl_click_wait == 0)
+		ctrl_click_wait = 1;
+}
+
+static void control_click_release(uint8 bit)
+{
+	if (ctrl_click_pending & bit) {
+		ctrl_click_release_pending |= bit;
+		return;
+	}
+	mac_button_release(bit);
+	uint8 before = ctrl_keys_down;
+	ctrl_keys_down &= ~(bit << 1);
+	if (before != 0 && ctrl_keys_down == 0)
+		ADBKeyUp(0x36);
+}
+
+static void control_click_flush(void)
+{
+	if (ctrl_click_wait == 0)
+		return;
+	// ~10 refreshes at most, in case the Mac isn't taking keys (no ADB yet)
+	if (ADBKeysPending() && ++ctrl_click_wait <= 10)
+		return;
+	ctrl_click_wait = 0;
+	uint8 pressed = ctrl_click_pending, released = ctrl_click_release_pending;
+	ctrl_click_pending = ctrl_click_release_pending = 0;
+	mac_button_press(pressed);
+	for (uint8 bit = 1; bit != 0; bit <<= 1)
+		if (released & bit)
+			control_click_release(bit);
+}
+
+// Gamepad controls bound to the mouse button or a Control-click (gamepad_sdl3.cpp)
+void video_gamepad_click(int binding, bool down)
+{
+	if (binding == GAMEPAD_MOUSE_BUTTON) {
+		if (down)
+			mac_button_press(CLICK_PAD);
+		else
+			mac_button_release(CLICK_PAD);
+	} else if (binding == GAMEPAD_CONTROL_CLICK) {
+		if (down)
+			control_click_press(CLICK_PAD_CONTROL);
+		else
+			control_click_release(CLICK_PAD_CONTROL);
+	}
+}
+
+// The main screen's place on the Mac desktop
+void video_main_screen(int &x, int &y, int &w, int &h)
+{
+	extra_screens_main_offset(x, y);
+	w = drv ? (int)drv->mode.x : 0;
+	h = drv ? (int)drv->mode.y : 0;
+}
+
+// Where the Mac lets the pointer go: its CrsrPin rectangle (every screen on
+// the desktop), or the main screen before the Mac has set it
+void video_pointer_bounds(int &left, int &top, int &right, int &bottom)
+{
+	top = (int16)ReadMacInt16(0x834);
+	left = (int16)ReadMacInt16(0x836);
+	bottom = (int16)ReadMacInt16(0x838);
+	right = (int16)ReadMacInt16(0x83a);
+	if (right <= left || bottom <= top) {
+		int w, h;
+		video_main_screen(left, top, w, h);
+		right = left + w;
+		bottom = top + h;
+	}
+}
+
 static void handle_events(void)
 {
 	SDL_Event events[10];
+
+	control_click_flush();
+	gamepad_tick();
 	const int n_max_events = sizeof(events) / sizeof(events[0]);
 	int n_events;
 
@@ -1772,9 +1890,9 @@ static void handle_events(void)
 					break;
 				}
 				if (button == SDL_BUTTON_LEFT)
-					ADBMouseDown(0);
+					mac_button_press(CLICK_LEFT);
 				else if (button == SDL_BUTTON_RIGHT)
-					ADBMouseDown(1);
+					control_click_press(CLICK_RIGHT);
 				else if (button == SDL_BUTTON_MIDDLE)
 					ADBMouseDown(2);
 				break;
@@ -1786,9 +1904,9 @@ static void handle_events(void)
 					break;
 				}
 				if (button == SDL_BUTTON_LEFT)
-					ADBMouseUp(0);
+					mac_button_release(CLICK_LEFT);
 				else if (button == SDL_BUTTON_RIGHT)
-					ADBMouseUp(1);
+					control_click_release(CLICK_RIGHT);
 				else if (button == SDL_BUTTON_MIDDLE)
 					ADBMouseUp(2);
 				break;
