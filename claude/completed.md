@@ -1701,7 +1701,7 @@ User, 2026-12-11: "would it be messy to add in the ability to bind gamepads to m
 - Verified (release, IIci ROM, System 7.6.1, 640x480, a virtual Xbox 360 pad on uinput (`/dev/uinput` and `/dev/input/event1` made with mknod, SDL with `SDL_JOYSTICK_DISABLE_UDEV=1`), the Mac's Mouse (0x830), MBState and KeyMap read from emulator memory): left stick, mouse mode, 600 px/s: full right 0.5 s = 299 px, full down 0.25 s = 149, half left 1 s = 84 (0.375^2 x 600), inside the dead zone nothing, clamped at 0,0 and 639,479; A (Mouse button): button down/up; B (Control-click): Control and button down, both up. D-pad source, default bindings: 0.25 s = 50 px, held to the bottom edge, no arrow keys sent, A still sends Space. Joystick mode, left stick: full right 639,240, half up y 128, corners 0,0 and 639,479, released 320,240; the real mouse then moved the pointer to 200,200 and it stayed. No source: D-pad sends Up Arrow, unbound stick sends nothing, the mouse's right button still gives Control + button. Settings window: the three settings, "Moves the pointer" on the D-pad rows, choosing Mouse button saved `south 128`. ASan/UBSan with right stick, clicks and Control-clicks: no reports, shut down from the menu. Release, ASan and the four warning builds: 0 warnings.
 
 
-### Emulated HP ScanJet IIc scanner, scanning through SANE (`HASH`)
+### Emulated HP ScanJet IIc scanner, scanning through SANE (`dd895eec`)
 
 User, 2026-12-11: "is it possible to make it so a new scanner can be presented to MacOS as a compatible scanner?"; uploaded `ScanJet-II.img.sit` (HP DeskScan II 2.4) as the Mac software; with no real scanner, "just use the test device to do the work" (SANE's `test` backend).
 
