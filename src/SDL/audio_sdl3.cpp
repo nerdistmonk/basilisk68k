@@ -234,6 +234,7 @@ void AudioExit(void)
 {
 	// Close audio device
 	close_audio();
+	audio_in_close();
 	// Delete semaphore
 	if (audio_irq_done_sem)
 		SDL_DestroySemaphore(audio_irq_done_sem);
@@ -597,4 +598,73 @@ void PlayStartupSound() {
 	startup_thread = SDL_CreateThread(play_startup, "play_startup", NULL);
 	if (startup_thread == NULL)
 		startup_busy = false;
+}
+
+
+/*
+ *  The host's recording device, for the sound input driver (sound_in.cpp)
+ */
+
+static SDL_AudioStream *input_stream = NULL;
+static int input_frame_bytes;
+static bool input_warned = false;
+
+bool audio_in_open(int rate, int channels)
+{
+	audio_in_close();
+	SDL_AudioSpec spec;
+	spec.format = SDL_AUDIO_S16;
+	spec.channels = channels;
+	spec.freq = rate;
+	input_stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_RECORDING, &spec, NULL, NULL);
+	if (input_stream == NULL) {
+		if (!input_warned)
+			fprintf(stderr, "WARNING: Cannot open sound input, recording silence: %s\n", SDL_GetError());
+		input_warned = true;
+		return false;
+	}
+	input_frame_bytes = 2 * channels;
+	SDL_ResumeAudioDevice(SDL_GetAudioStreamDevice(input_stream));
+	return true;
+}
+
+void audio_in_close(void)
+{
+	if (input_stream != NULL) {
+		SDL_DestroyAudioStream(input_stream);
+		input_stream = NULL;
+	}
+}
+
+int audio_in_read(int16 *buf, int frames)
+{
+	if (input_stream == NULL || frames <= 0)
+		return 0;
+	int bytes = SDL_GetAudioStreamData(input_stream, buf, frames * input_frame_bytes);
+	return bytes > 0 ? bytes / input_frame_bytes : 0;
+}
+
+void audio_in_clear(void)
+{
+	if (input_stream != NULL)
+		SDL_ClearAudioStream(input_stream);
+}
+
+void audio_in_trim(int max_frames)
+{
+	if (input_stream == NULL)
+		return;
+	if (max_frames <= 0) {
+		SDL_ClearAudioStream(input_stream);
+		return;
+	}
+	int extra = SDL_GetAudioStreamAvailable(input_stream) / input_frame_bytes - max_frames;
+	int16 scrap[1024];
+	while (extra > 0) {
+		int n = extra < 1024 / (input_frame_bytes / 2) ? extra : 1024 / (input_frame_bytes / 2);
+		int got = audio_in_read(scrap, n);
+		if (got <= 0)
+			break;
+		extra -= got;
+	}
 }

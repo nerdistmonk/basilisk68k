@@ -456,6 +456,7 @@ void EmulOp(uint16 opcode, M68kRegisters *r)
 					TimerInterrupt();
 #endif
 					VideoInterrupt();
+					SoundInInterrupt();
 
 					// Call DoVBLTask(0)
 					if (ROMVersion == ROM_VERSION_32) {

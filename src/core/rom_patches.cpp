@@ -454,6 +454,71 @@ static const uint8 cdrom_driver[] = {	// CD-ROM driver
 	0x4e, 0x75							//  rts
 };
 
+static const uint8 soundin_driver[] = {	// Sound input driver (the host's microphone)
+	// Driver header: needs lock, Status, Control and Read
+	0x4d, 0x00, 0, 0, 0, 0, 0, 0,
+	0x00, 0x1c,							// Open() offset
+	0x00, 0x20,							// Prime() offset
+	0x00, 0x24,							// Control() offset
+	0x00, 0x30,							// Status() offset
+	0x00, 0x56,							// Close() offset
+	0x08, 0x2e, 0x53, 0x6f, 0x75, 0x6e, 0x64, 0x49, 0x6e, 0x00,	// ".SoundIn"
+
+	// Open()
+	M68K_EMUL_OP_SOUNDIN_OPEN >> 8, M68K_EMUL_OP_SOUNDIN_OPEN & 0xff,
+	0x4e, 0x75,							//  rts
+
+	// Prime()
+	M68K_EMUL_OP_SOUNDIN_PRIME >> 8, M68K_EMUL_OP_SOUNDIN_PRIME & 0xff,
+	0x60, 0x0e,							//  bra		IOReturn
+
+	// Control()
+	M68K_EMUL_OP_SOUNDIN_CONTROL >> 8, M68K_EMUL_OP_SOUNDIN_CONTROL & 0xff,
+	0x0c, 0x68, 0x00, 0x01, 0x00, 0x1a,	//  cmp.w	#1,$1a(a0)
+	0x66, 0x04,							//  bne		IOReturn
+	0x4e, 0x75,							//  rts
+
+	// Status()
+	M68K_EMUL_OP_SOUNDIN_STATUS >> 8, M68K_EMUL_OP_SOUNDIN_STATUS & 0xff,
+
+	// IOReturn
+	0x32, 0x28, 0x00, 0x06,				//  move.w	6(a0),d1
+	0x08, 0x01, 0x00, 0x09,				//  btst		#9,d1
+	0x67, 0x0c,							//  beq		1
+	0x4a, 0x40,							//  tst.w	d0
+	0x6f, 0x02,							//  ble		2
+	0x42, 0x40,							//  clr.w	d0
+	0x31, 0x40, 0x00, 0x10,				//2 move.w	d0,$10(a0)
+	0x4e, 0x75,							//  rts
+	0x4a, 0x40,							//1 tst.w	d0
+	0x6f, 0x04,							//  ble		3
+	0x42, 0x40,							//  clr.w	d0
+	0x4e, 0x75,							//  rts
+	0x2f, 0x38, 0x08, 0xfc,				//3 move.l	$8fc,-(sp)
+	0x4e, 0x75,							//  rts
+
+	// Close()
+	M68K_EMUL_OP_SOUNDIN_CLOSE >> 8, M68K_EMUL_OP_SOUNDIN_CLOSE & 0xff,
+	0x4e, 0x75							//  rts
+};
+
+// SPBSignInDevice(D1.W refnum, A1 name), result in D0
+static const uint8 soundin_signin[] = {
+	0x42, 0x67,							//  clr.w	-(sp)
+	0x3f, 0x01,							//  move.w	d1,-(sp)
+	0x2f, 0x09,							//  move.l	a1,-(sp)
+	0x20, 0x3c, 0x03, 0x0c, 0x00, 0x14,	//  move.l	#$030c0014,d0
+	0xa8, 0x00,							//  _SoundDispatch
+	0x30, 0x1f,							//  move.w	(sp)+,d0
+	0x48, 0xc0,							//  ext.l	d0
+	0x4e, 0x75							//  rts
+};
+
+// Name of the sound input device in the Sound control panel
+static const uint8 soundin_name[] = { 8, 'B', 'u', 'i', 'l', 't', '-', 'i', 'n' };
+
+static int16 soundin_refnum;	// Sound input driver's refnum, 0 = not installed
+
 static const uint8 ain_driver[] = {	// .AIn driver header
 	// Driver header
 	0x4d, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
@@ -751,6 +816,42 @@ void InstallDrivers(uint32 pb)
 		r.a[0] = pb;
 		Execute68kTrap(0xa000, &r);		// Open()
 	}
+
+	// Install and open the sound input driver in the highest free unit
+	// table entry from 48 up; it signs in to the Sound Input Manager after
+	// startup (PatchAfterStartup)
+	soundin_refnum = 0;
+	if (PrefsFindBool("soundinput")) {
+		int count = ReadMacInt16(0x1d2);
+		uint32 table = ReadMacInt32(0x11c);
+		int unit = count - 1;
+		while (unit >= 48 && ReadMacInt32(table + unit * 4) != 0)
+			unit--;
+		if (unit < 48)
+			fprintf(stderr, "WARNING: Sound input: no free driver unit\n");
+		else {
+			r.a[0] = ROMBaseMac + sony_offset + 0xe00;
+			r.d[0] = (uint32)(int32)~unit;
+			Execute68kTrap(0xa43d, &r);		// DrvrInstallRsrvMem()
+			uint32 h = ReadMacInt32(ReadMacInt32(0x11c) + unit * 4);
+			if (h == 0)
+				fprintf(stderr, "WARNING: Sound input: cannot install the driver\n");
+			else {
+				r.a[0] = h;
+				Execute68kTrap(0xa029, &r);		// HLock()
+				dce = ReadMacInt32(h);
+				WriteMacInt32(dce + dCtlDriver, ROMBaseMac + sony_offset + 0xe00);
+				WriteMacInt16(dce + dCtlFlags, (soundin_driver[0] << 8) | soundin_driver[1]);
+				WriteMacInt32(pb + ioNamePtr, ROMBaseMac + sony_offset + 0xe12);
+				r.a[0] = pb;
+				Execute68kTrap(0xa000, &r);		// Open()
+				if ((int16)ReadMacInt16(pb + ioResult) == noErr)
+					soundin_refnum = (int16)~unit;
+				else
+					fprintf(stderr, "WARNING: Sound input: cannot open the driver (%d)\n", (int16)ReadMacInt16(pb + ioResult));
+			}
+		}
+	}
 }
 
 
@@ -817,6 +918,23 @@ void PatchAfterStartup(void)
 	// Install external file system
 	InstallExtFS();
 #endif
+
+	// Sign the sound input driver in to the Sound Input Manager, if the
+	// system has one (Gestalt 'snd ' gestaltSoundIOMgrPresent)
+	if (soundin_refnum) {
+		M68kRegisters r;
+		r.d[0] = FOURCC('s','n','d',' ');
+		Execute68kTrap(0xa1ad, &r);		// Gestalt()
+		if (r.d[0] != 0 || !(r.a[0] & (1 << 3)))
+			fprintf(stderr, "WARNING: Sound input: this system has no Sound Input Manager\n");
+		else {
+			r.d[1] = (uint16)soundin_refnum;
+			r.a[1] = ROMBaseMac + sony_offset + 0xf20;
+			Execute68k(ROMBaseMac + sony_offset + 0xf00, &r);
+			if ((int16)r.d[0] != noErr)
+				fprintf(stderr, "WARNING: Sound input: SPBSignInDevice failed (%d)\n", (int16)r.d[0]);
+		}
+	}
 }
 
 
@@ -1357,6 +1475,11 @@ static bool patch_rom_32(void)
 	memcpy(ROMBaseHost + sony_offset + 0x800, DiskIcon, sizeof(DiskIcon));
 	CDROMIconAddr = ROMBaseMac + sony_offset + 0xa00;
 	memcpy(ROMBaseHost + sony_offset + 0xa00, CDROMIcon, sizeof(CDROMIcon));
+
+	// Sound input driver and its sign-in routine
+	memcpy(ROMBaseHost + sony_offset + 0xe00, soundin_driver, sizeof(soundin_driver));
+	memcpy(ROMBaseHost + sony_offset + 0xf00, soundin_signin, sizeof(soundin_signin));
+	memcpy(ROMBaseHost + sony_offset + 0xf20, soundin_name, sizeof(soundin_name));
 
 	// Install SERD patch and serial drivers
 	serd_offset = find_rom_resource(FOURCC('S','E','R','D'), 0);

@@ -836,6 +836,7 @@ static void draw_video_pane(void)
 	ImGui::SeparatorText("Audio");
 	check_pref("Enable sound output", "nosound", true);
 	check_pref("Startup chime", "startupchime", false, !PrefsFindBool("nosound"));
+	check_pref("Enable sound input (microphone)", "soundinput");
 }
 
 /*

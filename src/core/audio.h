@@ -34,6 +34,15 @@ extern int16 SoundInPrime(uint32 pb, uint32 dce);
 extern int16 SoundInControl(uint32 pb, uint32 dce);
 extern int16 SoundInStatus(uint32 pb, uint32 dce);
 extern int16 SoundInClose(uint32 pb, uint32 dce);
+extern void SoundInInterrupt(void);
+
+// The host's recording device (sound_in.cpp): 16-bit native-endian samples,
+// channels interleaved, at the given rate
+extern bool audio_in_open(int rate, int channels);
+extern void audio_in_close(void);
+extern int audio_in_read(int16 *buf, int frames);	// frames read, 0 if none waiting
+extern void audio_in_clear(void);
+extern void audio_in_trim(int max_frames);			// drop the oldest frames past max_frames
 
 // System specific and internal functions/data
 extern void AudioInit(void);
