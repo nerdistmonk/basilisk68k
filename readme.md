@@ -26,6 +26,9 @@
 - Focused on supporting the IICI and Quadra 650 specifically, with the correct CPU auto selected for which machine you choose. (Both systems work in 7.6.1, while the 650 requires a minimum of 7.5, 7.1 can be made to work if you got the correct enabler on the disk.)
 - Optional CPU speed limit that locks the Mac to the exact speed of a real 68030 or 68040, for software that misbehaves on an unrealistically fast CPU (e.g. Full Tilt! Pinball running in slow motion). A hotkey (Ctrl+F12 by default, configurable) toggles it while the Mac runs, and the window title shows when it is on. Prefs: `cpulimit`, `cpuspeed` (MHz), `speedhotkey`.
 
+## Note about Apple IIGS
+- You can create an hdv image by using the create button and ending the file in .hdv, when formatted as regular HFS (System 7 only supports HFS, 8.1 supports HFS+), IIGS-Emu is able to use an HFS formatted hdv image, allowing for interchangability between the two emulators.
+
 ## Build Requirements
 - GNU/Linux x86-64
 - GCC (tested with 14.2 and 16.2)
