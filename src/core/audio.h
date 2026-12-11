@@ -35,6 +35,7 @@ extern int16 SoundInControl(uint32 pb, uint32 dce);
 extern int16 SoundInStatus(uint32 pb, uint32 dce);
 extern int16 SoundInClose(uint32 pb, uint32 dce);
 extern void SoundInInterrupt(void);
+extern void SoundInReset(void);
 
 // The host's recording device (sound_in.cpp): 16-bit native-endian samples,
 // channels interleaved, at the given rate

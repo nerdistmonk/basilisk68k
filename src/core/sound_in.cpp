@@ -188,6 +188,18 @@ static void si_complete(int16 result)
 
 
 /*
+ *  MacOS reset: the Mac's memory starts again, so the deferred task and the
+ *  buffer are gone; the driver is installed and opened again at boot
+ */
+
+void SoundInReset(void)
+{
+	si_host_stop();
+	memset(&si, 0, sizeof(si));
+}
+
+
+/*
  *  Driver Open() routine
  */
 
