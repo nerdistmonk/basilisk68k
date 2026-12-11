@@ -1717,7 +1717,7 @@ User, 2026-12-11: "what shape is disk.cpp in?"; "go ahead" on the review's first
 - Confirmed before the fix (release, IIci ROM, System 7.6.1): `disktest` on a partitioned image (1 MB HFS partition, then one starting with "NEXT"): reading past the partition end returned noErr and "NEXT", writing past it replaced "NEXT" with the app's "BADL", writing 1024 bytes at the last block, and reading or writing 512 bytes straddling the end of RAM all returned noErr (8 failed checks). gdb on a `-O0` build with a 400K image: `DiskOpen` had `start_byte` 12461288 and `num_blocks` 11623952 for it.
 - Verified after: `disktest` 13/13 in the release (direct addressing), the banks-addressing build (frame buffer at 0xa0000000) and ASan/UBSan (no reports); reading the last block, the last 512 bytes of RAM and the frame buffer still work; the next partition keeps "NEXT". gdb: the 400K drive has 0 blocks in `DiskOpen`, 800 when `DiskMountVolume` inserts it. Every guest shut down from the Special menu (the first gdb attempt exited during `DiskOpen`, before boot, on a throwaway disk copy). Release, ASan/UBSan and the four warning builds: 0 warnings.
 
-### Disk driver: a partition running past the end of a truncated image (`HASH`)
+### Disk driver: a partition running past the end of a truncated image (`b6a63da3`)
 
 User, 2026-12-11: "go ahead and take care of those two, i don't care about multi-partition images" (the partition map's size against the file, and the partition type `strcmp`).
 
