@@ -159,6 +159,14 @@ static void find_hfs_partition(disk_drive_info &info)
 			info.start_byte = (loff_t)((map[8] << 24) | (map[9] << 16) | (map[10] << 8) | map[11]) << 9;
 			info.num_blocks = (map[12] << 24) | (map[13] << 16) | (map[14] << 8) | map[15];
 			D(bug(" HFS partition found at %lld, %u blocks\n", (long long)info.start_byte, info.num_blocks));
+
+			// A truncated image: keep to the blocks the file holds
+			loff_t size = SysGetFileSize(info.fh);
+			if (size > 0) {
+				loff_t avail = size > info.start_byte ? (size - info.start_byte) / 512 : 0;
+				if ((loff_t)info.num_blocks > avail)
+					info.num_blocks = uint32(avail);
+			}
 			break;
 		}
 	}
