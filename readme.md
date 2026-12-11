@@ -84,6 +84,15 @@ If you run Docker and a bridged Mac gets no network: Docker's firewall blocks tr
 - The disk must be in place when the Mac starts; one inserted later is not noticed. PC floppy drives, USB ones included, read only 1.4 MB disks, not the Mac's 400K and 800K disks.
 - 400K disk images (anything smaller than 800K) go in only after the Mac has started up, whether ticked Floppy or not, so the Mac never tries to start up from one: their boot blocks are too old for the emulated Macs. Their files can still be used from the desktop.
 
+## Shared Folder
+- **Shared folder** (Volumes tab, pref `extfs`) is a Linux folder the Mac sees as a disk named "Unix". New setups use `~/MacOS Shared`.
+- The Finder's own files (`Desktop`, `Desktop Folder`, `Trash`, `DesktopPrinters DB` and so on) are kept in a hidden `.macos` folder inside it, so the folder itself only holds your files. Finder info (type, creator, icon position) and resource forks are kept there too, under `.macos/meta`.
+- Moving or renaming a file on the Linux side loses its Finder info and resource fork. Move Mac files from the Mac.
+- Finder info and resource forks saved by versions before 3.0 (in `.finf` and `.rsrc` folders) are not read. Copy files that need them to the Mac again.
+
+## Mouse
+- The right button sends a Control-click (the Mac has one mouse button). A Ctrl key held down at the same time stays down.
+
 ## Gamepads
 - In the Input tab, **Remap Controller** assigns each button, D-pad direction, stick direction and trigger to a Mac key, the Mac's **Mouse button**, or a **Control-click**. Bindings are saved per controller, and a change takes effect the next time the emulator starts.
 - A controller with no saved bindings uses the default layout: the D-pad sends the arrow keys, and A, B, X and Y send Space, Return, Z and X.
