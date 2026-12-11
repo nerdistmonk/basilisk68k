@@ -479,7 +479,7 @@ uint16 InsertNewDriverUnit(uint32 handle) {
 
 	// Write in our new entry
 	uint16 unitNum = newUnitEntryCount - 1;
-	uint32 unitEntryAddr = unitTableAddr + 4 * unitNum;
+	uint32 unitEntryAddr = newUnitTableAddr + 4 * unitNum;
 	WriteMacInt32(unitEntryAddr, handle);
 	uint16 refNum = ~unitNum;
 
