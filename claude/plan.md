@@ -8,7 +8,7 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 
 - Version 2.8 is released: tag `v2.8` at `e2dc595c`, the Latest GitHub release (2026-12-08). Earlier releases: `v2.6` (`d88a38f5`, 2026-12-08), `v2.4` (`efd71093`, 2026-12-05), `v2.2` (`5f30c44e`, 2026-12-04) and `v2.0` (`7fcf9488`, 2026-12-03).
 - Since the tag, not yet released: the shared folder keeping Finder info and resource forks in `.macos` (`a791d196`, `63bc1903`), "Program (|command)..." in the port lists (`e8ac2bd3`), the FileWriter printer (`0a1a072c`) and Print to CUPS (`f1e10d10`), the virtual modem guide (`35985881`), the screenshot key (`bdca0865`), the second CD drive's unit table fix (`49a43553`), sound input (`3e7d3628`, `93375bc4`), right click as Control-click and gamepad clicks (`09fb2f03`), the ScanJet IIc through SANE (`dd895eec`), and the disk, floppy and CD driver checks (`6243f55a`, `b6a63da3`, `47607370`). The source is now version 3.0 (`src/core/version.h`, `src/Unix/CMakeLists.txt`), not yet tagged or released. See `completed.md`.
-- The last code change is `47607370`.
+- The last code change is `df444696`.
 - Supported machines: the IIci ROM as `modelid 5` (68030 with FPU) and the Quadra 650 ROM as `modelid 30` (68040; Gestalt machine type 36, a Quadra 650). The settings window calls them "Mac IICI (System 7.0+)" and "Quadra 650 (System 7.5+)". Settings with `modelid 14` (the Quadra 900's ID, used for the Quadra 650 until 2026-12-08) are read as 30.
 - The Quadra 900 ROM is dropped by the user's choice (see `completed.md`, Closed by decision). Do not spend time on it.
 

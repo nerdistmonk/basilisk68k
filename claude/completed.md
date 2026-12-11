@@ -1740,7 +1740,7 @@ User, 2026-12-11: "(check them)" on `sony.cpp` and `cdrom.cpp` passing guest buf
 - plan.md's status now names `v2.8` as the latest release and lists the changes since it.
 - Verified: `./build_release` and warning builds wb-1 to wb-4 give 0 warnings; `--help` prints "Basilisk68k V3.0" in all five, and CMake reports project version 3.0.
 
-### Shared folder, serial port and sound input: I/O buffers checked against the Mac's memory (`HASH`)
+### Shared folder, serial port and sound input: I/O buffers checked against the Mac's memory (`df444696`)
 
 User, 2026-12-11: "audit the codebase for bugs and mistakes, then report back", then "go for it" on confirming and fixing the findings.
 
