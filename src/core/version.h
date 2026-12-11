@@ -21,9 +21,9 @@
 #ifndef VERSION_H
 #define VERSION_H
 
-const int VERSION_MAJOR = 2;
-const int VERSION_MINOR = 8;
+const int VERSION_MAJOR = 3;
+const int VERSION_MINOR = 0;
 
-#define VERSION_STRING "Basilisk68k V2.8 SDL3"
+#define VERSION_STRING "Basilisk68k V3.0 SDL3"
 
 #endif
