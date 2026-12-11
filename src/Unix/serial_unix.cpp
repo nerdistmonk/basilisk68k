@@ -145,6 +145,7 @@ public:
 		fw_fd = -1;
 		fw = NULL;
 		fw_thread_active = false;
+		fw_cups = false;
 		speed = 9600;
 		open_warned = false;
 		input_thread_active = output_thread_active = false;
@@ -191,7 +192,7 @@ public:
 private:
 	bool open_pty(void);
 	void stop_child(void);
-	bool open_filewriter(void);
+	bool open_filewriter(bool to_cups);
 	void stop_filewriter(void);
 	static void *filewriter_func(void *arg);
 	void warn_open(const char *what, const char *name, int err);
@@ -211,6 +212,8 @@ private:
 	FileWriter *fw;						// FileWriter printer
 	bool fw_thread_active;				// Flag: FileWriter printer thread running
 	pthread_t fw_thread;				// FileWriter printer thread
+	bool fw_cups;						// Flag: the printer's jobs go to CUPS (Print to CUPS)
+	std::string cups_printer;			// CUPS printer for them, empty = the default
 	uint32 speed;						// Speed in bits per second
 	bool open_warned;					// Flag: a failed open was already reported
 
@@ -280,9 +283,9 @@ int16 XSERDPort::open(uint16 config)
 		if (!open_pty())
 			goto open_error;
 	}
-	else if (strcmp(device_name, FILEWRITER_PORT_NAME) == 0) {
+	else if (strcmp(device_name, FILEWRITER_PORT_NAME) == 0 || strcmp(device_name, CUPS_PORT_NAME) == 0) {
 		// The FileWriter printer, on the other end of a socket pair
-		if (!open_filewriter())
+		if (!open_filewriter(strcmp(device_name, CUPS_PORT_NAME) == 0))
 			goto open_error;
 	}
 	else {
@@ -694,29 +697,35 @@ void XSERDPort::stop_child(void)
  *  The FileWriter printer: an ImageWriter II that saves its pages as PNG
  *  files. The port's fd is one end of a socket pair; a thread reads the Mac's
  *  bytes from the other end, prints them and sends the printer's answers back.
+ *  For Print to CUPS, the pages of a job are sent to CUPS when the Mac closes
+ *  the port (the ImageWriter driver closes it after each job), one lp job each.
  */
 
-bool XSERDPort::open_filewriter(void)
+bool XSERDPort::open_filewriter(bool to_cups)
 {
 	protocol = filewriter;
+	fw_cups = to_cups;
+	const char *name = to_cups ? "Print to CUPS" : "the FileWriter printer";
+	const char *printer = PrefsFindString("cupsprinter");
+	cups_printer = printer ? printer : "";
 	const char *dir = PrefsFindString("filewriterdir");
 	const char *def = filewriter_default_dir();
 	if (dir == NULL || dir[0] == 0)
 		dir = def;
 	if (dir == NULL) {
-		warn_open("cannot start", "the FileWriter printer (no folder for its pages)", ENOENT);
+		warn_open("cannot start", to_cups ? "Print to CUPS (no folder for its pages)" : "the FileWriter printer (no folder for its pages)", ENOENT);
 		return false;
 	}
 	int sv[2];
 	if (socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, sv) < 0) {
-		warn_open("cannot start", "the FileWriter printer", errno);
+		warn_open("cannot start", name, errno);
 		return false;
 	}
 	fd = sv[0];
 	fw_fd = sv[1];
-	fw = FileWriterNew(dir, def != NULL && strcmp(dir, def) == 0);
+	fw = FileWriterNew(dir, def != NULL && strcmp(dir, def) == 0, to_cups);
 	if (fw == NULL) {
-		warn_open("cannot start", "the FileWriter printer", ENOMEM);
+		warn_open("cannot start", name, ENOMEM);
 		::close(fw_fd);
 		fw_fd = -1;
 		return false;
@@ -744,6 +753,88 @@ void XSERDPort::stop_filewriter(void)
 	}
 	pthread_join(fw_thread, NULL);
 	fw_thread_active = false;
+}
+
+// Prints one page on a CUPS printer (empty = the default) with lp; true if lp accepted it
+static bool cups_lp(const std::string &printer, const std::string &page)
+{
+	std::vector<std::string> args;
+	args.push_back("lp");
+	if (!printer.empty()) {
+		args.push_back("-d");
+		args.push_back(printer);
+	}
+	args.push_back("-t");
+	args.push_back("Basilisk68k");
+	args.push_back("-o");
+	args.push_back("fit-to-page");
+	args.push_back(page[0] == '/' ? page : "./" + page);	// never read as an option
+	std::vector<char *> argv;
+	for (size_t i = 0; i < args.size(); i++)
+		argv.push_back((char *)args[i].c_str());
+	argv.push_back(NULL);
+
+	posix_spawnattr_t attr;
+	posix_spawn_file_actions_t actions;
+	posix_spawnattr_init(&attr);
+	posix_spawn_file_actions_init(&actions);
+	sigset_t sigdef, sigmask;
+	sigfillset(&sigdef);
+	sigemptyset(&sigmask);
+	posix_spawnattr_setsigdefault(&attr, &sigdef);
+	posix_spawnattr_setsigmask(&attr, &sigmask);
+	posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK);
+	posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0);
+#if defined(__GLIBC__)
+#if __GLIBC_PREREQ(2, 34)
+	posix_spawn_file_actions_addclosefrom_np(&actions, 3);
+#endif
+#endif
+	pid_t pid;
+	int err = posix_spawnp(&pid, "lp", &actions, &attr, argv.data(), environ);
+	posix_spawn_file_actions_destroy(&actions);
+	posix_spawnattr_destroy(&attr);
+	if (err != 0) {
+		fprintf(stderr, "WARNING: Print to CUPS: cannot run lp (%s)\n", strerror(err));
+		return false;
+	}
+
+	// lp only hands the file to the CUPS server; a minute is plenty, and a
+	// stuck server can't keep the Mac or the emulator waiting for ever
+	int status = 0;
+	pid_t r = 0;
+	for (int t = 0; t < 60000; t += 20) {
+		r = waitpid(pid, &status, WNOHANG);
+		if (r != 0 && !(r < 0 && errno == EINTR))
+			break;
+		usleep(20000);
+	}
+	if (r == 0) {
+		kill(pid, SIGKILL);
+		while (waitpid(pid, &status, 0) < 0 && errno == EINTR)
+			;
+		fprintf(stderr, "WARNING: Print to CUPS: lp did not finish within a minute\n");
+		return false;
+	}
+	return r == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0;
+}
+
+// Sends a job's pages to CUPS, one lp job per page (a job of several files
+// can lose all but the first), deleting each page once lp has taken it. A page
+// lp doesn't take stays where it is (the FileWriter folder).
+static void cups_print(const std::string &printer, const std::vector<std::string> &pages)
+{
+	const char *dest = printer.empty() ? "the default printer" : printer.c_str();
+	int sent = 0;
+	for (size_t i = 0; i < pages.size(); i++) {
+		if (cups_lp(printer, pages[i])) {
+			unlink(pages[i].c_str());
+			sent++;
+		} else
+			fprintf(stderr, "WARNING: Print to CUPS: could not print to %s; page kept as %s\n", dest, pages[i].c_str());
+	}
+	if (sent > 0)
+		printf("Print to CUPS: sent %d page%s to %s\n", sent, sent == 1 ? "" : "s", dest);
 }
 
 void *XSERDPort::filewriter_func(void *arg)
@@ -781,10 +872,13 @@ void *XSERDPort::filewriter_func(void *arg)
 			reply.clear();
 		}
 	}
-	FileWriterDelete(s->fw);
+	std::vector<std::string> pages;
+	FileWriterDelete(s->fw, s->fw_cups ? &pages : NULL);
 	s->fw = NULL;
 	::close(s->fw_fd);
 	s->fw_fd = -1;
+	if (!pages.empty())
+		cups_print(s->cups_printer, pages);
 	return NULL;
 }
 

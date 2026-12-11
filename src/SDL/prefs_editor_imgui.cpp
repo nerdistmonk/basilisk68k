@@ -103,9 +103,9 @@ struct editor_t {
 	std::string extra_res[2];		// Screens 2 and 3
 	std::string mag_rate;
 	std::string rom, extfs, keycodefile, gamecontrollerdb, redir_lan_addr;
-	std::string seriala, serialb, filewriterdir, ether, tapmac;
+	std::string seriala, serialb, filewriterdir, cupsprinter, ether, tapmac;
 	std::string ramsize, jitcachesize;
-	std::vector<preset_t> serial_presets, ether_presets;
+	std::vector<preset_t> serial_presets, cups_presets, ether_presets;
 	bool rom_error;
 	bool start_clicked;
 	bool done;
@@ -1334,6 +1334,10 @@ static void draw_ports_pane(void)
 	label("Printer port:");
 	if (edit_combo("##serialb", ed.serialb, ed.serial_presets, 260, true, "None"))
 		set_string_pref("serialb", ed.serialb);
+	label("CUPS printer:");
+	bool cups = ed.seriala == CUPS_PORT_NAME || ed.serialb == CUPS_PORT_NAME;
+	if (edit_combo("##cupsprinter", ed.cupsprinter, ed.cups_presets, 260, cups, "Default printer"))
+		set_string_pref("cupsprinter", ed.cupsprinter);
 	label("FileWriter folder:");
 	if (edit_text("##filewriterdir", ed.filewriterdir, 380)) set_string_pref("filewriterdir", ed.filewriterdir);
 	ImGui::SameLine();
@@ -1814,12 +1818,42 @@ static std::vector<preset_t> serial_port_names(void)
 	printer.label = "FileWriter Printer";
 	names.push_back(printer);
 
+	// The FileWriter printer sending each job to a CUPS printer
+	preset_t cups;
+	cups.value = CUPS_PORT_NAME;
+	cups.label = "Print to CUPS";
+	names.push_back(cups);
+
 	// A program run on the port (docs/serial.md)
 	preset_t program;
 	program.value = "|";
 	program.label = "Program (|command)...";
 	program.type_after = true;
 	names.push_back(program);
+	return names;
+}
+
+// CUPS printers for Print to CUPS: the default printer, then each printer
+// lpstat lists (none if CUPS is not installed)
+static std::vector<preset_t> cups_printer_names(void)
+{
+	std::vector<preset_t> names;
+	preset_t def;
+	def.label = "Default printer";
+	names.push_back(def);
+	FILE *f = popen("lpstat -e 2>/dev/null", "re");
+	if (f == NULL)
+		return names;
+	char line[256];
+	while (fgets(line, sizeof line, f) != NULL) {
+		line[strcspn(line, "\r\n")] = 0;
+		if (line[0]) {
+			preset_t p;
+			p.value = p.label = line;
+			names.push_back(p);
+		}
+	}
+	pclose(f);
 	return names;
 }
 
@@ -1959,9 +1993,11 @@ static void load_editor_state(void)
 	ed.seriala = str("seriala");
 	ed.serialb = str("serialb");
 	ed.filewriterdir = str("filewriterdir");
+	ed.cupsprinter = str("cupsprinter");
 	ed.ether = str("ether");
 	ed.tapmac = str("tapmac");
 	ed.serial_presets = serial_port_names();
+	ed.cups_presets = cups_printer_names();
 	ed.ether_presets = ethernet_names();
 
 	char ram[32];

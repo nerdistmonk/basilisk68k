@@ -34,6 +34,7 @@
  */
 
 #include <atomic>
+#include <vector>
 #include <new>
 #include <errno.h>
 #include <stdio.h>
@@ -107,6 +108,8 @@ enum {
 struct FileWriter {
 	std::string	dir;		// folder for the pages
 	bool		make_dir;	// create dir when the first page is saved
+	bool		job;		// pages are kept for a print job: saved only when finished, at 160 x 160 dpi
+	std::vector<std::string> job_pages;	// paths of the job's pages, in order
 	std::string	*reply;		// bytes to send back, set during FileWriterPut
 	unsigned char	*canvas;	// FW_PAGE_W x FW_CANVAS_ROWS, 0 = paper, else FW_INK_* bits
 	unsigned char	spill[FW_SPILL_ROWS * FW_PAGE_W];	// ink below the page end, carried to the next page
@@ -305,11 +308,17 @@ static void fw_ink_rgb(unsigned char bits, unsigned char rgb[3])
 				rgb[c] = (unsigned char)(rgb[c] * ink[i][c] / 255);
 }
 
-// Saves the page: 1-bit black on white when it has only black ink, else 4-bit with the ink palette
+// Saves the page: 1-bit black on white when it has only black ink, else 4-bit with the ink palette.
+// A job's page has its rows stretched to 160 dpi, so its dots are square.
 static bool fw_save_png(const FileWriter *p, const char *path)
 {
 	if (p->page_len < 1)
 		return false;
+	int h = p->job ? (p->page_len * FW_CANVAS_DPI_X + FW_CANVAS_DPI_Y - 1) / FW_CANVAS_DPI_Y : p->page_len;
+	auto canvas_row = [p](int y) {
+		int cy = p->job ? y * FW_CANVAS_DPI_Y / FW_CANVAS_DPI_X : y;
+		return p->canvas + (size_t)cy * FW_PAGE_W;
+	};
 	bool color = false;
 	for (int y = 0; y < p->page_len && !color; y++) {
 		const unsigned char *row = p->canvas + (size_t)y * FW_PAGE_W;
@@ -321,7 +330,7 @@ static bool fw_save_png(const FileWriter *p, const char *path)
 	}
 
 	size_t row_bytes = color ? (FW_PAGE_W + 1) / 2 : (FW_PAGE_W + 7) / 8;
-	unsigned char *rows = (unsigned char *)calloc(row_bytes, (size_t)p->page_len);
+	unsigned char *rows = (unsigned char *)calloc(row_bytes, (size_t)h);
 	if (rows == NULL)
 		return false;
 	bool ok;
@@ -329,22 +338,22 @@ static bool fw_save_png(const FileWriter *p, const char *path)
 		unsigned char pal[16 * 3];
 		for (int i = 0; i < 16; i++)
 			fw_ink_rgb((unsigned char)i, pal + i * 3);
-		for (int y = 0; y < p->page_len; y++) {
-			const unsigned char *row = p->canvas + (size_t)y * FW_PAGE_W;
+		for (int y = 0; y < h; y++) {
+			const unsigned char *row = canvas_row(y);
 			unsigned char *out = rows + (size_t)y * row_bytes;
 			for (int x = 0; x < FW_PAGE_W; x++)
 				out[x >> 1] |= (unsigned char)((row[x] & 0x0f) << ((x & 1) ? 0 : 4));
 		}
-		ok = fw_write_png(path, FW_PAGE_W, p->page_len, 4, 3, pal, 16, rows, row_bytes);
+		ok = fw_write_png(path, FW_PAGE_W, h, 4, 3, pal, 16, rows, row_bytes);
 	} else {
-		for (int y = 0; y < p->page_len; y++) {
-			const unsigned char *row = p->canvas + (size_t)y * FW_PAGE_W;
+		for (int y = 0; y < h; y++) {
+			const unsigned char *row = canvas_row(y);
 			unsigned char *out = rows + (size_t)y * row_bytes;
 			for (int x = 0; x < FW_PAGE_W; x++)
 				if (!row[x])
 					out[x >> 3] |= (unsigned char)(0x80 >> (x & 7));
 		}
-		ok = fw_write_png(path, FW_PAGE_W, p->page_len, 1, 0, NULL, 0, rows, row_bytes);
+		ok = fw_write_png(path, FW_PAGE_W, h, 1, 0, NULL, 0, rows, row_bytes);
 	}
 	free(rows);
 	return ok;
@@ -390,9 +399,12 @@ static void fw_write_page(FileWriter *p)
 	// Written under a temporary name first, so the page is never seen half written
 	std::string path = fw_path(p, p->stem, ".png");
 	std::string tmp = fw_path(p, p->stem, ".png.part");
-	if (fw_save_png(p, tmp.c_str()) && rename(tmp.c_str(), path.c_str()) == 0)
-		printf("FileWriter: wrote %s\n", path.c_str());
-	else {
+	if (fw_save_png(p, tmp.c_str()) && rename(tmp.c_str(), path.c_str()) == 0) {
+		if (p->job)
+			p->job_pages.push_back(path);
+		else
+			printf("FileWriter: wrote %s\n", path.c_str());
+	} else {
 		fprintf(stderr, "WARNING: FileWriter: cannot write %s (%s)\n", path.c_str(), strerror(errno));
 		unlink(tmp.c_str());
 	}
@@ -1253,7 +1265,7 @@ static void fw_dispatch(FileWriter *p, unsigned char b)
  *  Public interface
  */
 
-FileWriter *FileWriterNew(const char *dir, bool make_dir)
+FileWriter *FileWriterNew(const char *dir, bool make_dir, bool job)
 {
 	FileWriter *p = new (std::nothrow) FileWriter();
 	if (p == NULL)
@@ -1265,6 +1277,7 @@ FileWriter *FileWriterNew(const char *dir, bool make_dir)
 	}
 	p->dir = dir ? dir : "";
 	p->make_dir = make_dir;
+	p->job = job;
 	p->ink = FW_INK_K;
 	p->cmax = FW_CUSTOM_NARROW;
 	p->page_len = FW_DEF_LEN;
@@ -1296,15 +1309,17 @@ void FileWriterPut(FileWriter *p, unsigned char b, std::string &reply)
 // feeding the paper past the page length, and closes the port after the job
 void FileWriterIdle(FileWriter *p, int idle_seconds)
 {
-	if (p->dirty && p->unsaved && idle_seconds >= FW_SAVE_SECONDS)
+	if (!p->job && p->dirty && p->unsaved && idle_seconds >= FW_SAVE_SECONDS)
 		fw_write_page(p);
 }
 
-void FileWriterDelete(FileWriter *p)
+void FileWriterDelete(FileWriter *p, std::vector<std::string> *job_pages)
 {
 	if (p == NULL)
 		return;
 	fw_flush(p);
+	if (job_pages != NULL)
+		job_pages->swap(p->job_pages);
 	free(p->canvas);
 	delete p;
 }

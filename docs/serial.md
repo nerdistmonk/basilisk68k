@@ -10,6 +10,7 @@ The list next to each port shows:
 - **USB serial adapters** (`ttyUSB0`, `ttyACM0`, ...), shown only while plugged in. An adapter that has a `/dev/serial/by-id/...` name is listed and saved under that name: it stays the same when you replug it or plug in a second adapter, while `ttyUSB0` and `ttyUSB1` can swap.
 - **Built-in serial ports** (`/dev/ttyS0`, ...), only those with hardware behind them. Linux makes several `ttyS` devices whether or not the PC has the ports.
 - **FileWriter Printer**: a printer that saves each page as a picture file (below).
+- **Print to CUPS**: the same printer, but each page is printed on one of your PC's printers (below).
 - **Program (|command)...**: puts `|` in the box with the cursor after it, ready for you to type a command to run on the port (see below).
 
 You can also type any device path, or a `|command`, into the box.
@@ -58,6 +59,15 @@ The command runs in its own session, with the port as its terminal, and gets non
 - The printer answers the Mac's "who are you" query as an ImageWriter II with a color ribbon.
 - Text printed in the ImageWriter's own font (draft quality) uses the public-domain X11 6x9 font, so it does not look exactly like a real ImageWriter's. The Mac's Faithful and Best qualities send everything as graphics, which come out dot for dot.
 - Not emulated: the ImageWriter's paper-out and status signals, true proportional spacing, and the near-letter-quality font (text marked NLQ is printed twice, a little bolder).
+
+## Print to CUPS
+
+**Print to CUPS** (pref value `cups`) is the FileWriter Printer sending its pages to a printer on your PC through CUPS, the Linux printing system, instead of keeping them. Set it up on the Mac the same way: choose the ImageWriter in the Chooser on that port.
+
+- Pick the printer in **CUPS printer** (Ports tab; pref `cupsprinter`). The list shows **Default printer** (CUPS's default, also used when the pref is unset) and the printers CUPS knows; you can also type a printer's name. The list is greyed out unless the Modem or Printer port is set to Print to CUPS.
+- The pages are printed when the Mac closes the port, which its ImageWriter driver does after each job. Each page is sent with `lp` as a print job of its own, scaled to fit the printer's paper with its proportions kept.
+- Each page is first saved as a PNG in the FileWriter folder and deleted once `lp` has taken it. If CUPS is not installed, the printer doesn't exist or `lp` fails, the page stays in the folder and the emulator prints the reason in the terminal.
+- Needs the `lp` and `lpstat` commands (package `cups-client` on Debian, Ubuntu and Fedora).
 
 ## Connecting to a program that wants a serial device
 
