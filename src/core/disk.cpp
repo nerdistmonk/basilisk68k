@@ -39,7 +39,6 @@ using std::vector;
 #include "sys.h"
 #include "prefs.h"
 #include "disk.h"
-#include "video.h"
 
 #define DEBUG 0
 #include "debug.h"
@@ -108,28 +107,6 @@ static drive_vec::iterator get_drive_info(int num)
 			return info;
 	}
 	return info;
-}
-
-
-/*
- *  Check that n bytes at Mac address a lie in RAM or in a frame buffer
- */
-
-static bool in_range(uint32 a, uint32 n, uint32 base, uint32 size)
-{
-	return a >= base && n <= size && a - base <= size - n;
-}
-
-static bool buffer_ok(uint32 a, uint32 n)
-{
-	if (in_range(a, n, RAMBaseMac, RAMSize))
-		return true;
-	for (monitor_desc *m : VideoMonitors) {
-		const video_mode &mode = m->get_current_mode();
-		if (in_range(a, n, m->get_mac_frame_base(), mode.bytes_per_row * mode.y))
-			return true;
-	}
-	return false;
 }
 
 
@@ -368,7 +345,7 @@ int16 DiskPrime(uint32 pb, uint32 dce)
 	loff_t disk_size = (loff_t)info->num_blocks * 512;
 	if (position < 0 || position > disk_size || (loff_t)length > disk_size - position)
 		return paramErr;
-	if (length > 0 && !buffer_ok(mac_buffer, (uint32)length))
+	if (length > 0 && !MacBufferOK(mac_buffer, (uint32)length))
 		return paramErr;
 	void *buffer = length > 0 ? Mac2HostAddr(mac_buffer) : NULL;
 

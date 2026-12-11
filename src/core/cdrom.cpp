@@ -591,11 +591,14 @@ int16 CDROMPrime(uint32 pb, uint32 dce)
 		return offLinErr;
 	
 	// Get parameters
-	void *buffer = Mac2HostAddr(ReadMacInt32(pb + ioBuffer));
+	uint32 mac_buffer = ReadMacInt32(pb + ioBuffer);
 	size_t length = ReadMacInt32(pb + ioReqCount);
 	loff_t position = ReadMacInt32(dce + dCtlPosition);
 	if ((length & (info->block_size - 1)) || (position & (info->block_size - 1)))
 		return paramErr;
+	if (length > 0 && !MacBufferOK(mac_buffer, (uint32)length))
+		return paramErr;
+	void *buffer = length > 0 ? Mac2HostAddr(mac_buffer) : NULL;
 	info->twok_offset = (position + info->start_byte) & 0x7ff;
 	
 	size_t actual = 0;

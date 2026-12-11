@@ -27,6 +27,7 @@
 #include "cdrom.h"
 #include "macos_util.h"
 #include "prefs.h"
+#include "video.h"
 #include <algorithm>
 
 #define DEBUG 0
@@ -210,4 +211,27 @@ time_t MacTimeToTime(uint32 t)
 	#endif
 
 	return out;
+}
+
+
+/*
+ *  Check that size bytes at Mac address addr lie in RAM or in a frame buffer,
+ *  so a driver can hand them to the host as one block
+ */
+
+static bool in_range(uint32 a, uint32 n, uint32 base, uint32 size)
+{
+	return a >= base && n <= size && a - base <= size - n;
+}
+
+bool MacBufferOK(uint32 addr, uint32 size)
+{
+	if (in_range(addr, size, RAMBaseMac, RAMSize))
+		return true;
+	for (monitor_desc *m : VideoMonitors) {
+		const video_mode &mode = m->get_current_mode();
+		if (in_range(addr, size, m->get_mac_frame_base(), mode.bytes_per_row * mode.y))
+			return true;
+	}
+	return false;
 }

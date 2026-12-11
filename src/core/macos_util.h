@@ -266,6 +266,7 @@ extern void FileDiskLayout(loff_t size, uint8 *data, loff_t &start_byte, loff_t 
 extern uint32 DebugUtil(uint32 Selector);			// DebugUtil() Replacement
 extern uint32 TimeToMacTime(time_t t);				// Convert time_t value to MacOS time
 extern time_t MacTimeToTime(uint32 t);				// Convert MacOS time to time_t value
+extern bool MacBufferOK(uint32 addr, uint32 size);	// Check that a driver's I/O buffer lies wholly in RAM or a frame buffer
 
 // Construct four-character-code
 #define FOURCC(a,b,c,d) (((uint32)(a) << 24) | ((uint32)(b) << 16) | ((uint32)(c) << 8) | (uint32)(d))
