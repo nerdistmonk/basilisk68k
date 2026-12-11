@@ -1686,14 +1686,14 @@ User, 2026-12-11: "double check the work you did to ensure you didn't create any
 - Done: `SoundInReset()` (`sound_in.cpp`, called from `M68K_EMUL_OP_RESET` next to `AudioReset`) closes the host recording device and clears the driver's state. Before, a Mac restart (Special > Restart) left `si.dt` pointing into the old system heap, so the reinstalled driver's Open skipped allocating its deferred task and buffer.
 - Confirmed before the fix (release, IIci ROM, System 7.6.1): `sitest` from Startup Items passed, then after Special > Restart its second run crashed ("unexpectedly quit ... error of type 3"). After: the second run passes every check (release and ASan/UBSan, no reports). Also checked: `sitest` with the JIT on, Quadra 650 ROM, 68040: all checks pass; `lp` with CUPS not running fails in about 0.01 s, so Print to CUPS doesn't stall the Mac's Close. Release, ASan and the four warning builds: 0 warnings.
 
-### Right button sends Control-click (`HASH`)
+### Right button sends Control-click (`09fb2f03`)
 
 User, 2026-12-11: "change right click to control + click".
 
 - Done: `video_sdl3.cpp`: the right button now presses the Mac's Control key (0x36) and then its (only) mouse button, instead of sending ADB button 2, which System 7 ignores. The button press is held back until `ADBKeysPending()` (new, `adb.cpp`) says the Mac has taken the Control key (at most ~10 refreshes), because `ADBInterrupt()` handles queued button events before key events. Release: button up, then Control up. The Mac's button stays down while either host button holds it (`mac_button_down`); Control is shared with the real Ctrl keys through `ctrl_keys_down` (bit 2), so a held Ctrl key isn't released by a right click. Middle button unchanged. Keyboard Shortcuts window lists "Right click Control-click". System 7.6.1 has no contextual menus (Mac OS 8 or a third-party add-on), so there the right button acts as a Control-click and nothing more.
 - Verified (release, IIci ROM, System 7.6.1, `hardcursor true`, gdb reading the Mac's KeyMap at 0x174 and MBState at 0x172): right button held: Control bit set (KeyMap byte 7, 0x08, the same as the real Ctrl key) and button down; released: both clear; left button: button only; right held then left pressed, right released: button stays down until left goes up. Guest shut down from the menu after the clicks (release and ASan/UBSan, no reports). An ad hoc test app reading GetNextEvent modifiers was dropped: its first version wrote past its A5 area and left the Finder unable to run menu commands (the guest, on a throwaway disk copy, had to be stopped); the second also blocked shutdown, while the same build with `sitest` and right clicks shut down cleanly. Release, ASan and the four warning builds: 0 warnings.
 
-### Gamepad: mouse button, Control-click and pointer movement (`HASH`)
+### Gamepad: mouse button, Control-click and pointer movement (`09fb2f03`)
 
 User, 2026-12-11: "would it be messy to add in the ability to bind gamepads to mouse movement and (left/right) mouse buttons?"; X-Wing's joystick support uses the mouse button; a SNES pad (D-pad only) must work too; "proceed" on: Mouse button and Control-click as bindings, a pointer source (left stick, right stick or D-pad) with a mouse mode and a joystick mode.
 
