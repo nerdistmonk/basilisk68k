@@ -1725,7 +1725,7 @@ User, 2026-12-11: "go ahead and take care of those two, i don't care about multi
 - Confirmed before the fix (`-O0` build under gdb, IIci ROM, System 7.6.1): the `disktest` image cut to 1764 blocks (the 2048-block partition at block 64 holds 1700): `DiskOpen` gave the drive 2048 blocks. Cut to 1088 blocks (under 800K, so inserted after start-up), a Read at the file's end failed with readErr.
 - Verified after: gdb shows 1700 blocks; the Mac still mounts the volume ("DiskTest"). `disktest` 13/13 in the release and ASan/UBSan (with the truncated image as a third disk; no reports). User: a 512 MB file copied between a 550 MB image, other drives and the Unix folder kept its MD5 (on the previous commit, the Prime checks). Every guest shut down from the Special menu. Release, ASan/UBSan and the four warning builds: 0 warnings.
 
-### Floppy and CD drivers: I/O buffers checked against the Mac's memory (`HASH`)
+### Floppy and CD drivers: I/O buffers checked against the Mac's memory (`47607370`)
 
 User, 2026-12-11: "(check them)" on `sony.cpp` and `cdrom.cpp` passing guest buffers to the host unchecked; "go for it".
 
