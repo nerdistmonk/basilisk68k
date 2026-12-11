@@ -4,14 +4,19 @@
 
 ![Alt text](screenshot.png)
 ![Alt text](screenshot2.png)
+(Picture of triple monitor setup, with one screen above the other two, different resolutions for each)
 
-## Features
+## Codebase Features
 - Native Linux Codebase, 64bit codebase, all of the old/ancient architectures/operating systems have been cleanly removed.
 - SDL3 powered with imgui for the config window (vendored in src/imgui), SDL1/2 and GTK2/3 cleanly removed.
 - Uses SDL3 Audio, OSS/ESD cleanly removed.
 - Uses libslirp with original slirp removed, libslirp is vendored in the codebase just as slirp was.
 - Numerous old-world bugs fixed in codebase.
 - Modern build system, ported fully to cmake.
+- Modernized CPU/FPU/jit core code, allowing for a more accurate imitation of the 68030 and 68040, while the x87 based FPU is capable of far more accurate arithmetic.
+- The new CPU core has been tested in over 350 different metrics, Basilisk68k scores identical to qemu in the paranoia.c floating point test, where qemu has one reported flaw, compared to BasiliskII which reports 1 serious defect and two flaws.
+
+## Unique Features
 - Support for mapping gamepads to the MacOS keyboard layout.
 - Up to three Mac screens, each in its own window (see Multiple Monitors below).
 - Renderer chosen in the Audio/Video pane: OpenGL (default), Software or Vulkan.
@@ -20,8 +25,6 @@
 - An emulated HP ScanJet IIc SCSI scanner that scans with your PC's scanner through SANE (see Scanner below).
 - Focused on supporting the IICI and Quadra 650 specifically, with the correct CPU auto selected for which machine you choose. (Both systems work in 7.6.1, while the 650 requires a minimum of 7.5, 7.1 can be made to work if you got the correct enabler on the disk.)
 - Optional CPU speed limit that locks the Mac to the exact speed of a real 68030 or 68040, for software that misbehaves on an unrealistically fast CPU (e.g. Full Tilt! Pinball running in slow motion). A hotkey (Ctrl+F12 by default, configurable) toggles it while the Mac runs, and the window title shows when it is on. Prefs: `cpulimit`, `cpuspeed` (MHz), `speedhotkey`.
-- Newly modernized CPU/FPU core code, allowing for a more accurate imitation of the 68030 and 68040, while the x87 based FPU is capable of far more accurate arithmetic.
-- The new CPU core has been tested in over 350 different metrics, Basilisk68k scores identical to qemu in the paranoia.c floating point test, where qemu has one reported flaw, compared to BasiliskII which reports 1 serious defect and two flaws.
 
 ## Build Requirements
 - GNU/Linux x86-64
