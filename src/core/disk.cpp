@@ -39,6 +39,7 @@ using std::vector;
 #include "sys.h"
 #include "prefs.h"
 #include "disk.h"
+#include "video.h"
 
 #define DEBUG 0
 #include "debug.h"
@@ -70,8 +71,8 @@ const uint8 DiskIcon[258] = {
 
 // Struct for each drive
 struct disk_drive_info {
-	disk_drive_info() : num(0), fh(NULL), start_byte(0), read_only(false), status(0) {}
-	disk_drive_info(void *fh_, bool ro) : num(0), fh(fh_), read_only(ro), status(0) {}
+	disk_drive_info() : num(0), fh(NULL), start_byte(0), num_blocks(0), to_be_mounted(false), read_only(false), status(0) {}
+	disk_drive_info(void *fh_, bool ro) : num(0), fh(fh_), start_byte(0), num_blocks(0), to_be_mounted(false), read_only(ro), status(0) {}
 
 	void close_fh(void) { Sys_close(fh); }
 
@@ -107,6 +108,28 @@ static drive_vec::iterator get_drive_info(int num)
 			return info;
 	}
 	return info;
+}
+
+
+/*
+ *  Check that n bytes at Mac address a lie in RAM or in a frame buffer
+ */
+
+static bool in_range(uint32 a, uint32 n, uint32 base, uint32 size)
+{
+	return a >= base && n <= size && a - base <= size - n;
+}
+
+static bool buffer_ok(uint32 a, uint32 n)
+{
+	if (in_range(a, n, RAMBaseMac, RAMSize))
+		return true;
+	for (monitor_desc *m : VideoMonitors) {
+		const video_mode &mode = m->get_current_mode();
+		if (in_range(a, n, m->get_mac_frame_base(), mode.bytes_per_row * mode.y))
+			return true;
+	}
+	return false;
 }
 
 
@@ -325,13 +348,21 @@ int16 DiskPrime(uint32 pb, uint32 dce)
 		return offLinErr;
 
 	// Get parameters
-	void *buffer = Mac2HostAddr(ReadMacInt32(pb + ioBuffer));
+	uint32 mac_buffer = ReadMacInt32(pb + ioBuffer);
 	size_t length = ReadMacInt32(pb + ioReqCount);
 	loff_t position = ReadMacInt32(dce + dCtlPosition);
 	if (ReadMacInt16(pb + ioPosMode) & 0x100)	// 64 bit positioning
 		position = ((loff_t)ReadMacInt32(pb + ioWPosOffset) << 32) | ReadMacInt32(pb + ioWPosOffset + 4);
 	if ((length & 0x1ff) || (position & 0x1ff))
 		return paramErr;
+
+	// Stay within the disk (or its HFS partition) and the Mac's memory
+	loff_t disk_size = (loff_t)info->num_blocks * 512;
+	if (position < 0 || position > disk_size || (loff_t)length > disk_size - position)
+		return paramErr;
+	if (length > 0 && !buffer_ok(mac_buffer, (uint32)length))
+		return paramErr;
+	void *buffer = length > 0 ? Mac2HostAddr(mac_buffer) : NULL;
 
 	size_t actual = 0;
 	if ((ReadMacInt16(pb + ioTrap) & 0xff) == aRdCmd) {
