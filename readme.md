@@ -17,6 +17,7 @@
 - Renderer chosen in the Audio/Video pane: OpenGL (default), Software or Vulkan.
 - The startup chime at power on and restart (Startup chime in the Audio/Video pane, on by default; needs sound on): the IICI's is made the way its ROM makes it, the Quadra 650's is the recording in its ROM, read from your ROM file.
 - Sound input: your PC's microphone as the Mac's "Built-in" recording device (Enable sound input (microphone) in the Audio/Video pane, pref `soundinput`, off by default). Programs that record through the Sound Input Manager use it (tested with the Sound control panel and its Add... button); it records uncompressed 8-bit or 16-bit sound, mono or stereo, at 11 to 44 kHz. The microphone is open only while a Mac program has the device open. With no microphone, recordings are silent. Play-through is not supported, and the device has no Options dialog.
+- An emulated HP ScanJet IIc SCSI scanner that scans with your PC's scanner through SANE (see Scanner below).
 - Focused on supporting the IICI and Quadra 650 specifically, with the correct CPU auto selected for which machine you choose. (Both systems work in 7.6.1, while the 650 requires a minimum of 7.5, 7.1 can be made to work if you got the correct enabler on the disk.)
 - Optional CPU speed limit that locks the Mac to the exact speed of a real 68030 or 68040, for software that misbehaves on an unrealistically fast CPU (e.g. Full Tilt! Pinball running in slow motion). A hotkey (Ctrl+F12 by default, configurable) toggles it while the Mac runs, and the window title shows when it is on. Prefs: `cpulimit`, `cpuspeed` (MHz), `speedhotkey`.
 - Newly modernized CPU/FPU core code, allowing for a more accurate imitation of the 68030 and 68040, while the x87 based FPU is capable of far more accurate arithmetic.
@@ -27,6 +28,7 @@
 - GCC (tested with 14.2 and 16.2)
 - CMake 3.16 or newer
 - SDL3 3.0 or newer, found through pkg-config. Set `PKG_CONFIG_PATH` if SDL3 is installed outside the default paths.
+- Optional: SANE (`sane-backends`, found through pkg-config) for the emulated scanner.
 
 ## Build Instructions
 - `./build_release` does a clean optimised Release build in `build/release/`, with the emulator at `build/release/basilisk68k`. The Release binary has no debug info, so use `build_debug` for gdb backtraces.
@@ -35,6 +37,7 @@
 - Options are set with `-D`, for example `-DENABLE_STANDALONE_GUI=ON`:
   - `ENABLE_STANDALONE_GUI` (OFF): also build `basilisk68kGUI`, the settings window on its own.
   - `ENABLE_JIT_COMPILER` (ON).
+  - `ENABLE_SANE` (ON): scan with the PC's scanners for the emulated scanner, if SANE is installed.
   - `ENABLE_WERROR` (OFF): stop the build on any compiler warning. The project's own code builds with `-Wall -Wextra -Wshadow` and no warnings; the bundled libslirp keeps its upstream settings and is not affected.
   - `ADDRESSING` (fastest): `fastest`, `direct` or `banks`. The JIT needs direct addressing, so `banks` turns it off.
 - Install with `cmake --install build`. The default prefix is `/usr/local`.
@@ -53,6 +56,15 @@ If you run Docker and a bridged Mac gets no network: Docker's firewall blocks tr
 - The Modem and Printer ports (Ports tab) can be connected to a USB serial adapter, a built-in serial port, the **FileWriter Printer** (an ImageWriter II that saves each page as a PNG file), **Print to CUPS** (the same printer, printing each page on a CUPS printer), or a program (`|command`, for example `|socat - TCP:bbs.example.com:23` for a telnet BBS). New setups start with both set to None.
 - Serial devices usually need you in the `dialout` group; the emulator tells you which group when it can't open a port. See [docs/serial.md](docs/serial.md).
 - A Mac terminal program such as ZTerm can use a `|command` port as a virtual modem: ssh or a shell on the host, telnet BBSes, Hayes `AT` dialing with tcpser, and ZMODEM transfers. See [docs/virtual_modem.md](docs/virtual_modem.md).
+
+## Scanner
+- The Mac can have an **HP ScanJet IIc** on its SCSI bus. Mac scanning software that drives a ScanJet (tested with HP DeskScan II 2.4) sees it as a real one; the scanning itself is done by a scanner on your PC through SANE, so any scanner that works with `scanimage` can be used.
+- **Scanner** (Ports tab, pref `scanner`): None (no ScanJet), **First scanner found** (`auto`), or a SANE device. **Find Scanners** lists the scanners SANE can see, which can take a few seconds. **Scanner SCSI ID** (pref `scannerid`, 0-6, default 2) is where the ScanJet sits on the bus.
+- Each scan opens the PC's scanner, scans the area and resolution the Mac asked for (the nearest one the scanner has; the image is then resized to what the Mac expects), and closes it again, so other programs can use the scanner between scans. Brightness, contrast, mirror, inverse, the Mac program's tone map and line art and halftone settings are applied by the emulator. Colour correction matrices are ignored.
+- The ScanJet's glass is 8.5 x 14 inches. A smaller scanner fills the part of the Mac's area beyond its own glass with white.
+- If the scan fails (no scanner found, or it is busy), the emulator prints a warning and the Mac program gets an error from the ScanJet.
+- The automatic document feeder and transparency adapter are not emulated. Scanning programs for other scanner makes won't find a scanner.
+- Building with SANE needs its development files (`libsane-dev` on Debian and Ubuntu). Without them, or with `-DENABLE_SANE=OFF`, the ScanJet is still on the bus but has nothing to scan with: Find Scanners finds nothing and every scan fails.
 
 ## CD-ROM
 - CD images (`.iso`, `.toast`, and `.cue` with its `.bin` files, one per disc or one per track, audio tracks included) go in the Volumes list with CD-ROM ticked. Real drives are added with **Add CD Drive...** on the Volumes tab; new setups have none.

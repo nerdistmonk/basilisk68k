@@ -32,6 +32,7 @@ endforeach()
 
 option(ENABLE_STANDALONE_GUI "Build basilisk68kGUI, a standalone settings window" OFF)
 option(ENABLE_JIT_COMPILER "Enable the JIT compiler" ON)
+option(ENABLE_SANE "Scan with the host's scanners (SANE) for the emulated ScanJet, if SANE is installed" ON)
 option(ENABLE_WERROR "Treat compiler warnings in the project's own code as errors" OFF)
 set(ADDRESSING "fastest" CACHE STRING "Addressing mode: fastest, direct or banks")
 set_property(CACHE ADDRESSING PROPERTY STRINGS fastest direct banks)
@@ -205,6 +206,17 @@ if(BII_PROBE_BYTE_BITFIELDS STREQUAL "0")
 endif()
 set(HAVE_SLIRP ${CAN_SLIRP})
 
+set(HAVE_SANE OFF)
+if(ENABLE_SANE)
+  pkg_check_modules(SANE IMPORTED_TARGET sane-backends)
+  if(SANE_FOUND)
+    set(HAVE_SANE ON)
+    list(APPEND BII_LINK_LIBS PkgConfig::SANE)
+  else()
+    message(STATUS "SANE not found: the emulated scanner will have nothing to scan with")
+  endif()
+endif()
+
 # Addressing mode (ADDRESSING_TEST_ORDER in configure.ac).
 if(ADDRESSING STREQUAL "fastest")
   set(addressing_order direct banks)
@@ -296,7 +308,7 @@ set(BII_MAIN_SOURCES
   ../core/main.cpp ../core/prefs.cpp ../core/prefs_items.cpp sys_unix.cpp ../core/rom_patches.cpp ../core/slot_rom.cpp
   ../core/rsrc_patches.cpp ../core/emul_op.cpp ../core/macos_util.cpp ../core/xpram.cpp xpram_unix.cpp ../core/timer.cpp ../core/cpu_speed.cpp
   timer_unix.cpp ../core/adb.cpp ../core/serial.cpp ../core/filewriter.cpp ../core/ether.cpp ../core/sony.cpp ../core/disk.cpp ../core/cdrom.cpp ../core/bincue.cpp
-  ../core/scsi.cpp ../core/video.cpp ../core/audio.cpp ../core/sound_in.cpp ../core/startup_chime.cpp ../core/extfs.cpp
+  ../core/scsi.cpp ../core/scanjet.cpp scanner_sane.cpp ../core/video.cpp ../core/audio.cpp ../core/sound_in.cpp ../core/startup_chime.cpp ../core/extfs.cpp
   ../core/user_strings.cpp user_strings_unix.cpp rpc_unix.cpp gdb_stub.cpp
   ../core/vm_alloc.cpp ../core/sigsegv.cpp ../core/video_blit.cpp
   ../SDL/video_sdl3.cpp ../SDL/extra_screens_sdl3.cpp extfs_unix.cpp serial_unix.cpp serial_termios2.cpp ether_unix.cpp
@@ -317,7 +329,7 @@ set(BII_GUI_SOURCES
   ../core/prefs.cpp prefs_unix.cpp ../SDL/prefs_editor_imgui.cpp ../SDL/imgui_app.cpp ../SDL/gamepad_unix.cpp ../SDL/extra_screens_sdl3.cpp
   ../imgui/imgui.cpp ../imgui/imgui_draw.cpp ../imgui/imgui_tables.cpp ../imgui/imgui_widgets.cpp
   ../imgui/backends/imgui_impl_sdl3.cpp ../imgui/backends/imgui_impl_sdlrenderer3.cpp
-  ../core/prefs_items.cpp ../core/user_strings.cpp user_strings_unix.cpp xpram_unix.cpp sys_unix.cpp ../core/bincue.cpp rpc_unix.cpp)
+  ../core/prefs_items.cpp ../core/user_strings.cpp user_strings_unix.cpp xpram_unix.cpp sys_unix.cpp ../core/bincue.cpp rpc_unix.cpp scanner_sane.cpp)
 
 if(CAN_SLIRP)
   set(BII_SLIRP_SOURCES

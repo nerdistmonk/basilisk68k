@@ -58,6 +58,8 @@ prefs_desc common_prefs_items[] = {
 	{"fpu", TYPE_BOOLEAN, false,      "enable FPU emulation, ignored when modelid is 5 or 30"},
 	{"nocdrom", TYPE_BOOLEAN, false,  "don't install CD-ROM driver"},
 	{"nosound", TYPE_BOOLEAN, false,  "don't enable sound output"},
+	{"scanner", TYPE_STRING, false,  "SANE scanner the emulated HP ScanJet scans with (auto = the first found; unset = no scanner)"},
+	{"scannerid", TYPE_INT32, false,  "SCSI ID of the emulated scanner, 0-6"},
 	{"soundinput", TYPE_BOOLEAN, false, "give the Mac a sound input device (the host's microphone)"},
 	{"startupchime", TYPE_BOOLEAN, false, "play the Mac's startup chime at power on and restart"},
 	{"noclipconversion", TYPE_BOOLEAN, false, "don't convert clipboard contents"},
@@ -130,6 +132,7 @@ void AddPrefsDefaults(void)
 	PrefsAddBool("nocdrom", false);
 	PrefsAddBool("nosound", false);
 	PrefsAddBool("soundinput", false);
+	PrefsAddInt32("scannerid", 2);
 	PrefsAddInt32("gamepadpointerspeed", 600);
 	PrefsAddBool("startupchime", true);
 	PrefsAddBool("noclipconversion", false);

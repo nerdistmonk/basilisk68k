@@ -398,21 +398,21 @@ void EmulOp(uint16 opcode, M68kRegisters *r)
 					stack = 2;
 					break;
 				case 3:		// SCSICmd
-					WriteMacInt16(r->a[7] + 6, SCSICmd());
+					WriteMacInt16(r->a[7] + 6, SCSICmd(ReadMacInt32(r->a[7] + 2), ReadMacInt16(r->a[7])));
 					stack = 6;
 					break;
 				case 4:		// SCSIComplete
-					WriteMacInt16(r->a[7] + 12, SCSIComplete(ReadMacInt32(r->a[7] + 4)));
+					WriteMacInt16(r->a[7] + 12, SCSIComplete(ReadMacInt32(r->a[7] + 8), ReadMacInt32(r->a[7] + 4)));
 					stack = 12;
 					break;
 				case 5:		// SCSIRead
 				case 8:		// SCSIRBlind
-					WriteMacInt16(r->a[7] + 4, SCSIRead());
+					WriteMacInt16(r->a[7] + 4, SCSIRead(ReadMacInt32(r->a[7])));
 					stack = 4;
 					break;
 				case 6:		// SCSIWrite
 				case 9:		// SCSIWBlind
-					WriteMacInt16(r->a[7] + 4, SCSIWrite());
+					WriteMacInt16(r->a[7] + 4, SCSIWrite(ReadMacInt32(r->a[7])));
 					stack = 4;
 					break;
 				case 10:	// SCSIStat

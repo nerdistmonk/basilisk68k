@@ -29,6 +29,7 @@
 #include "extfs.h"
 #include "audio.h"
 #include "video.h"
+#include "scanjet.h"
 #include "serial.h"
 #include "ether.h"
 #include "clip.h"
@@ -124,6 +125,9 @@ bool InitAll(const char *vmdir)
 	// Init serial ports
 	SerialInit();
 
+	// Init the emulated scanner
+	ScanJetInit();
+
 	// Init network
 	EtherInit();
 
@@ -192,6 +196,9 @@ void ExitAll(void)
 
 	// Exit serial ports
 	SerialExit();
+
+	// Exit the emulated scanner
+	ScanJetExit();
 
 	// Exit network
 	EtherExit();

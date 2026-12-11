@@ -21,14 +21,14 @@
 #ifndef SCSI_H
 #define SCSI_H
 
-// SCSIDispatch() selectors, for a bus with no devices (see scsi.cpp)
+// SCSIDispatch() selectors (see scsi.cpp)
 extern int16 SCSIReset(void);
 extern int16 SCSIGet(void);
 extern int16 SCSISelect(int id);
-extern int16 SCSICmd(void);
-extern int16 SCSIRead(void);
-extern int16 SCSIWrite(void);
-extern int16 SCSIComplete(uint32 message);
+extern int16 SCSICmd(uint32 cdb, int len);
+extern int16 SCSIRead(uint32 tib);
+extern int16 SCSIWrite(uint32 tib);
+extern int16 SCSIComplete(uint32 stat, uint32 message);
 extern uint16 SCSIStat(void);
 extern int16 SCSIMgrBusy(void);
 extern int16 SCSIUnknown(int selector);

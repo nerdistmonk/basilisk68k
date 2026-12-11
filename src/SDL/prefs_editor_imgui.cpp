@@ -37,6 +37,7 @@
 #include "tap_mac.h"
 #include "extra_screens_sdl3.h"
 #include "filewriter.h"
+#include "scanner_host.h"
 
 #ifdef STANDALONE_GUI
 #include <errno.h>
@@ -109,7 +110,8 @@ struct editor_t {
 	std::string rom, extfs, keycodefile, gamecontrollerdb, redir_lan_addr;
 	std::string seriala, serialb, filewriterdir, cupsprinter, ether, tapmac;
 	std::string ramsize, jitcachesize;
-	std::vector<preset_t> serial_presets, cups_presets, ether_presets;
+	std::vector<preset_t> serial_presets, cups_presets, ether_presets, scanner_presets;
+	std::string scanner;
 	bool rom_error;
 	bool start_clicked;
 	bool done;
@@ -1366,6 +1368,8 @@ static void draw_tap_mac(void)
 }
 #endif
 
+static std::vector<preset_t> scanner_names(bool search);
+
 static void draw_ports_pane(void)
 {
 	label("Modem port:");
@@ -1378,6 +1382,14 @@ static void draw_ports_pane(void)
 	bool cups = ed.seriala == CUPS_PORT_NAME || ed.serialb == CUPS_PORT_NAME;
 	if (edit_combo("##cupsprinter", ed.cupsprinter, ed.cups_presets, 260, cups, "Default printer"))
 		set_string_pref("cupsprinter", ed.cupsprinter);
+	label("Scanner:");
+	if (edit_combo("##scanner", ed.scanner, ed.scanner_presets, 260, true, "None"))
+		set_string_pref("scanner", ed.scanner);
+	ImGui::SameLine();
+	if (ImGui::Button("Find Scanners"))
+		ed.scanner_presets = scanner_names(true);
+	label("Scanner SCSI ID:");
+	spin_pref("##scannerid", "scannerid", 0, 6, !ed.scanner.empty());
 	label("FileWriter folder:");
 	if (edit_text("##filewriterdir", ed.filewriterdir, 380)) set_string_pref("filewriterdir", ed.filewriterdir);
 	ImGui::SameLine();
@@ -1874,6 +1886,27 @@ static std::vector<preset_t> serial_port_names(void)
 	return names;
 }
 
+// Scanners for the emulated HP ScanJet: None, the first SANE finds, then
+// (after Find Scanners, as looking can take a while) each one SANE lists
+static std::vector<preset_t> scanner_names(bool search)
+{
+	std::vector<preset_t> names;
+	preset_t none, first;
+	none.label = "None";
+	first.value = "auto";
+	first.label = "First scanner found";
+	names.push_back(none);
+	names.push_back(first);
+	if (search)
+		for (const host_scanner &s : host_list_scanners()) {
+			preset_t p;
+			p.value = s.name;
+			p.label = s.label;
+			names.push_back(p);
+		}
+	return names;
+}
+
 // CUPS printers for Print to CUPS: the default printer, then each printer
 // lpstat lists (none if CUPS is not installed)
 static std::vector<preset_t> cups_printer_names(void)
@@ -2039,6 +2072,8 @@ static void load_editor_state(void)
 	ed.tapmac = str("tapmac");
 	ed.serial_presets = serial_port_names();
 	ed.cups_presets = cups_printer_names();
+	ed.scanner = str("scanner");
+	ed.scanner_presets = scanner_names(false);
 	ed.ether_presets = ethernet_names();
 
 	char ram[32];

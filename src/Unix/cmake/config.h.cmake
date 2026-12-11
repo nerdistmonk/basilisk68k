@@ -13,6 +13,7 @@
 #cmakedefine HAVE_ASM_UCONTEXT 1
 #cmakedefine HAVE_SIGINFO_T 1
 #cmakedefine HAVE_SLIRP 1
+#cmakedefine HAVE_SANE 1
 #cmakedefine HAVE_MMAP_VM 1
 #cmakedefine HAVE_MMAP_ANON 1
 #cmakedefine HAVE_MMAP_ANONYMOUS 1
