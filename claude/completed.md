@@ -1678,7 +1678,7 @@ User, 2026-12-11: "What's the simplest way to implement audio input?"; then "yes
 - Verified (release, System 7.6.1): Sound control panel lists "Built-in" (microphone icon) under Sound In, IIci and Quadra 650 ROMs; pref off: no device, Gestalt bit 5 clear (0x1c0d vs 0x1c2d). `sitest` with SDL's disk driver fed a 440 Hz tone: settings 22254.55 Hz/8/mono/offset; sync 8-bit 0.5 s (31 ticks): 440 Hz, mean 127.5, peak 63; 16-bit: 440 Hz, peak 16002; async 1 s: 44 interrupt calls with 22254 bytes, completion routine ran; 5 s stopped after 30 ticks: abortErr, 11366 bytes. Same through PipeWire (loopback source, tone 12000): peaks 47 and 12001, 440 Hz; ASan/UBSan with both: no reports. Sound control panel Alert Sounds > Add... (PipeWire, sound on): Record showed the level meter, Play gave 2.9 s of 440 Hz on the output, Save named it "MicTest"; the System file's `snd ` "MicTest" is 2.99 s, 22254.55 Hz, 8-bit, mean 127.5, peak 47, 440 Hz. Options... does nothing (no driver dialog). Settings window checkbox reads and toggles the pref. Release, ASan and the four warning builds: 0 warnings.
 
 
-### Sound input: reset on Mac restart (`HASH`)
+### Sound input: reset on Mac restart (`93375bc4`)
 
 User, 2026-12-11: "double check the work you did to ensure you didn't create any bugs or breakages."
 
