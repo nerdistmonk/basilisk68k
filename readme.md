@@ -17,12 +17,13 @@
 - The new CPU core has been tested in over 350 different metrics, Basilisk68k scores identical to qemu in the paranoia.c floating point test, where qemu has one reported flaw, compared to BasiliskII which reports 1 serious defect and two flaws.
 
 ## Unique Features
-- Support for mapping gamepads to the MacOS keyboard layout.
-- Up to three Mac screens, each in its own window (see Multiple Monitors below).
+- Support for mapping gamepads to the MacOS keyboard layout or to the mouse.
+- Multi-monitor output for up to 3 displays, each in its own window (see Multiple Monitors below).
 - Renderer chosen in the Audio/Video pane: OpenGL (default), Software or Vulkan.
 - The startup chime at power on and restart (Startup chime in the Audio/Video pane, on by default; needs sound on): the IICI's is made the way its ROM makes it, the Quadra 650's is the recording in its ROM, read from your ROM file.
 - Sound input: your PC's microphone as the Mac's "Built-in" recording device (Enable sound input (microphone) in the Audio/Video pane, pref `soundinput`, off by default). Programs that record through the Sound Input Manager use it (tested with the Sound control panel and its Add... button); it records uncompressed 8-bit or 16-bit sound, mono or stereo, at 11 to 44 kHz. The microphone is open only while a Mac program has the device open. With no microphone, recordings are silent. Play-through is not supported, and the device has no Options dialog.
 - An emulated HP ScanJet IIc SCSI scanner that scans with your PC's scanner through SANE (see Scanner below).
+- Supports printing via the FileWriter module and via CUPS to your modern printer (The FileWriter is a virtual ImageWriter II capable of color output)
 - Focused on supporting the IICI and Quadra 650 specifically, with the correct CPU auto selected for which machine you choose. (Both systems work in 7.6.1, while the 650 requires a minimum of 7.5, 7.1 can be made to work if you got the correct enabler on the disk.)
 - Optional CPU speed limit that locks the Mac to the exact speed of a real 68030 or 68040, for software that misbehaves on an unrealistically fast CPU (e.g. Full Tilt! Pinball running in slow motion). A hotkey (Ctrl+F12 by default, configurable) toggles it while the Mac runs, and the window title shows when it is on. Prefs: `cpulimit`, `cpuspeed` (MHz), `speedhotkey`.
 
