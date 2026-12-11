@@ -1739,3 +1739,26 @@ User, 2026-12-11: "(check them)" on `sony.cpp` and `cdrom.cpp` passing guest buf
 - The banner, the About dialog and the slot ROM board revision ("V3.0", the same length as before) take the version from `VERSION_MAJOR` and `VERSION_MINOR`.
 - plan.md's status now names `v2.8` as the latest release and lists the changes since it.
 - Verified: `./build_release` and warning builds wb-1 to wb-4 give 0 warnings; `--help` prints "Basilisk68k V3.0" in all five, and CMake reports project version 3.0.
+
+### Shared folder, serial port and sound input: I/O buffers checked against the Mac's memory (`HASH`)
+
+User, 2026-12-11: "audit the codebase for bugs and mistakes, then report back", then "go for it" on confirming and fixing the findings.
+
+- Audit: cppcheck (with the build's compile commands) and a GCC `-fanalyzer` build with extra warnings over the project's own code, then reading the code that takes buffers, lengths or names from the Mac: the SCSI Manager and ScanJet, the FileWriter parser, the shared folder's paths, Ethernet, the video driver's palette and gamma calls, sound output, cue sheets and the gdb stub. These were clean. The analyzer's other reports were false alarms.
+- Wrong finding, withdrawn: the serial port's `read_pending`, `write_pending` and `cum_errors` are not set in the constructors, but `SerialOpen` sets them before the port is marked open, and every other entry point checks `is_open` first. Not changed.
+- Done:
+  - `MacSourceOK()` (`macos_util.cpp`) is `MacBufferOK()` plus the ROM, for buffers the host only reads. The Resource Manager writes its empty resource file from ROM: seen when the Finder made the shared folder's Desktop file (16 and 30 bytes from 0x401aa10).
+  - The shared folder's `fs_read`/`fs_write`, the serial port's `prime_in`/`prime_out` and sound input's `SoundInPrime` now return paramErr when the buffer isn't wholly in RAM or a frame buffer. Writes may also come from ROM. The shared folder checks before it seeks, so a refused call leaves the file position alone. 0-byte requests are not checked.
+  - Correction to `6243f55a` and `47607370`: the disk and floppy drivers' writes, and floppy 'SC', now accept a source in ROM (`MacSourceOK`); reads still need RAM or a frame buffer.
+  - New test app `iobuftest`; `disktest` gained ROM checks (plan.md test notes).
+- Confirmed before the fix (`-O0` build under gdb, IIci ROM, System 7.6.1; gdb skipped the host reads and the sound input copy past RAM):
+  - Shared folder: a write from 0x3ffff00 (RAM end 0x4000000), a read into it and a read into ROMBase all reached `extfs_write`/`extfs_read` and returned noErr.
+  - Modem port: the write from 0x3ffff00 reached `write()`, and the far end got the ROM's first bytes.
+  - Sound input: the recording was copied to 0x3ffff00, 512 bytes.
+  - Disk driver (release): a write from ROMBase returned paramErr.
+  - The serial read past RAM was not seen reaching the host: the test's first version used `_Control` csCode 1 for KillIO, which left `.AIn` busy. The Mac was freed by clearing that driver's queue in its DCE, then shut down from the menu. The test now uses `_KillIO`.
+- Verified after:
+  - `iobuftest` 28/28, `disktest` 15/15 and `fdcdtest` 15/15 in the release, ASan/UBSan (no reports) and the banks-addressing build (ROM at 0x40800000; `fdcdtest` not run there).
+  - `serialtest` (echo) bad 0; `sitest` records the 440 Hz tone, sync and async, as before.
+  - Every guest shut down from the Special menu.
+  - Release, ASan/UBSan and the four warning builds: 0 warnings.

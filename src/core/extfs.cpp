@@ -53,6 +53,7 @@
 #include "prefs.h"
 #include "user_strings.h"
 #include "extfs.h"
+#include "macos_util.h"
 #include "extfs_defs.h"
 
 #define DEBUG 0
@@ -1985,6 +1986,9 @@ static int16 fs_read(uint32 pb)
 	// Check parameters
 	if ((int32)ReadMacInt32(pb + ioReqCount) < 0)
 		return paramErr;
+	// The buffer: RAM or a frame buffer
+	if (ReadMacInt32(pb + ioReqCount) > 0 && !MacBufferOK(ReadMacInt32(pb + ioBuffer), ReadMacInt32(pb + ioReqCount)))
+		return paramErr;
 
 	// Find FCB and fd for file
 	uint32 fcb = find_fcb(ReadMacInt16(pb + ioRefNum));
@@ -2038,6 +2042,9 @@ static int16 fs_write(uint32 pb)
 
 	// Check parameters
 	if ((int32)ReadMacInt32(pb + ioReqCount) < 0)
+		return paramErr;
+	// The buffer: RAM or a frame buffer, or ROM to write from
+	if (ReadMacInt32(pb + ioReqCount) > 0 && !MacSourceOK(ReadMacInt32(pb + ioBuffer), ReadMacInt32(pb + ioReqCount)))
 		return paramErr;
 
 	// Find FCB and fd for file

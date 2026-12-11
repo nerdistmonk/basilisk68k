@@ -344,12 +344,13 @@ int16 SonyPrime(uint32 pb, uint32 dce)
 	loff_t position = ReadMacInt32(dce + dCtlPosition);
 	if ((length & 0x1ff) || (position & 0x1ff))
 		return set_dsk_err(paramErr);
-	if (length > 0 && !MacBufferOK(mac_buffer, (uint32)length))
+	bool reading = (ReadMacInt16(pb + ioTrap) & 0xff) == aRdCmd;
+	if (length > 0 && !(reading ? MacBufferOK : MacSourceOK)(mac_buffer, (uint32)length))
 		return set_dsk_err(paramErr);
 	void *buffer = length > 0 ? Mac2HostAddr(mac_buffer) : NULL;
 
 	size_t actual = 0;
-	if ((ReadMacInt16(pb + ioTrap) & 0xff) == aRdCmd) {
+	if (reading) {
 
 		// Read
 		actual = Sys_read(info->fh, buffer, position, length);
@@ -478,7 +479,7 @@ int16 SonyControl(uint32 pb, uint32 dce)
 				err = offLinErr;
 			} else if (info->read_only) {
 				err = wPrErr;
-			} else if (!MacBufferOK(ReadMacInt32(pb + csParam + 2), 2880*512)) {
+			} else if (!MacSourceOK(ReadMacInt32(pb + csParam + 2), 2880*512)) {
 				err = paramErr;
 			} else {
 				// Assume that the disk is already formatted and only write the data

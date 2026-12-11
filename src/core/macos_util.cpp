@@ -216,7 +216,9 @@ time_t MacTimeToTime(uint32 t)
 
 /*
  *  Check that size bytes at Mac address addr lie in RAM or in a frame buffer,
- *  so a driver can hand them to the host as one block
+ *  so a driver can hand them to the host as one block. MacSourceOK also takes
+ *  the ROM, for data that is only read: the Resource Manager writes its empty
+ *  resource file from there.
  */
 
 static bool in_range(uint32 a, uint32 n, uint32 base, uint32 size)
@@ -234,4 +236,9 @@ bool MacBufferOK(uint32 addr, uint32 size)
 			return true;
 	}
 	return false;
+}
+
+bool MacSourceOK(uint32 addr, uint32 size)
+{
+	return MacBufferOK(addr, size) || in_range(addr, size, ROMBaseMac, ROMSize);
 }

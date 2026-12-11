@@ -13,7 +13,8 @@
 |  44 read 512 into RAM end-512 (the last 512 bytes of RAM)
 |  48 write 512 from ScrnBase   52 read 512 into ScrnBase (the frame buffer)
 |  56 read 512 at 64-bit position 2048 blocks (past the end)
-|  60 RAM end (Gestalt 'ram '; RAM starts at 0)   64 ROMBase                       then DON1
+|  60 RAM end (Gestalt 'ram '; RAM starts at 0)   64 ROMBase
+|  68 write 512 from ROMBase (the same place as 48)   72 read 512 into ROMBase     then DON1
 | Parameter block at a4+200 (50 bytes); I/O buffer (1024 bytes) at A5-3000.
 	.text
 	.globl	start
@@ -98,6 +99,12 @@ start:
 	move.l	0x824,%a1
 	bsr	rd
 	move.l	%d0,52(%a4)
+	move.l	0x2ae,%a1		| ROMBase: write from it, but not read into it
+	bsr	wr
+	move.l	%d0,68(%a4)
+	move.l	0x2ae,%a1
+	bsr	rd
+	move.l	%d0,72(%a4)
 
 	bsr	clrpb			| 64-bit position past the end
 	move.l	%a2,32(%a3)

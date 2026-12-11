@@ -38,7 +38,7 @@ def find():
 addr = find()
 if addr is None: print('none'); sys.exit(1)
 with open(f'/proc/{pid}/mem', 'r+b', 0) as mem:
-    mem.seek(addr); blk = mem.read(68)
+    mem.seek(addr); blk = mem.read(76)
     st = blk[8:12]
     if mode == 'status': print(st.decode('latin-1')); sys.exit(0)
     if mode in ('go', 'abort'):
@@ -56,6 +56,8 @@ chk('read into half outside RAM', L(40), paramErr)
 chk('read into the last 512 bytes of RAM', L(44), 0)
 chk('write from the frame buffer', L(48), 0)
 chk('read into the frame buffer', L(52), 0)
+chk('write from ROM', L(68), 0)
+chk('read into ROM', L(72), paramErr)
 chk('read past the end, 64-bit position', L(56), paramErr)
 if os.environ.get('DISKIMG'):
     with open(os.environ['DISKIMG'], 'rb') as f:

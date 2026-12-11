@@ -368,6 +368,10 @@ open_error:
 
 int16 XSERDPort::prime_in(uint32 pb, uint32 dce)
 {
+	uint32 length = ReadMacInt32(pb + ioReqCount);
+	if (length > 0 && !MacBufferOK(ReadMacInt32(pb + ioBuffer), length))
+		return paramErr;
+
 	// Send input command to input_thread
 	read_done = false;
 	read_pending = true;
@@ -384,6 +388,10 @@ int16 XSERDPort::prime_in(uint32 pb, uint32 dce)
 
 int16 XSERDPort::prime_out(uint32 pb, uint32 dce)
 {
+	uint32 length = ReadMacInt32(pb + ioReqCount);
+	if (length > 0 && !MacSourceOK(ReadMacInt32(pb + ioBuffer), length))
+		return paramErr;
+
 	// Send output command to output_thread
 	write_done = false;
 	write_pending = true;

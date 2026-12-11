@@ -345,12 +345,13 @@ int16 DiskPrime(uint32 pb, uint32 dce)
 	loff_t disk_size = (loff_t)info->num_blocks * 512;
 	if (position < 0 || position > disk_size || (loff_t)length > disk_size - position)
 		return paramErr;
-	if (length > 0 && !MacBufferOK(mac_buffer, (uint32)length))
+	bool reading = (ReadMacInt16(pb + ioTrap) & 0xff) == aRdCmd;
+	if (length > 0 && !(reading ? MacBufferOK : MacSourceOK)(mac_buffer, (uint32)length))
 		return paramErr;
 	void *buffer = length > 0 ? Mac2HostAddr(mac_buffer) : NULL;
 
 	size_t actual = 0;
-	if ((ReadMacInt16(pb + ioTrap) & 0xff) == aRdCmd) {
+	if (reading) {
 
 		// Read
 		actual = Sys_read(info->fh, buffer, position + info->start_byte, length);

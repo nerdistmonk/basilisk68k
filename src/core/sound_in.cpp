@@ -242,6 +242,8 @@ int16 SoundInPrime(uint32 pb, uint32 dce)
 	WriteMacInt32(pb + ioActCount, 0);
 	if (ReadMacInt32(pb + ioBuffer) != 0 && ReadMacInt32(pb + ioReqCount) == 0)
 		return noErr;
+	if (ReadMacInt32(pb + ioBuffer) != 0 && !MacBufferOK(ReadMacInt32(pb + ioBuffer), ReadMacInt32(pb + ioReqCount)))
+		return paramErr;
 
 	si_host_start();
 	if (!si.continuous)
