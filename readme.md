@@ -1,4 +1,8 @@
 # Basilisk68k - Emulator of 68k-era MacOS
+
+### Notice about the shared folder system
+- Basilisk68k uses a new layout for storing forks in the Unix Shared Folder, it is recommended you move anything in your existing Basilisk II shared folder into an HFS drive image to protect their forks before switching to Basilisk68k full time, you can simply move the items back off of the drive image into the newly made (and empty) shared folder of your choice so that the new fork layout is created. (It will show up as a .macos folder inside of the shared folder)
+
 ### AI Team Member Notice: 
 - Claude is my coding partner on all of my projects, use my projects or don't, that's up to you, just know this project would not of been done without Claude's help and given basiliskII's codebase is 30 years old, it's safe to say no one was going to modernize it otherwise. I do care immensely about the quality of my work, and a great deal of effort is put into Q/A.
 
