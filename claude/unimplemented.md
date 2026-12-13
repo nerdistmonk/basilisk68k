@@ -1,4 +1,5 @@
 # Emulator: unimplemented features and quirks
+# NOTE: THIS IS NOT A TODO LIST! THIS IS PURELY FOR CLAUDE TO KEEP TRACK OF THINGS I INTENTIONALLY MARKED AS NO ACTION REQUIRED.
 
 ## Not implemented
 
