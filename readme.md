@@ -11,11 +11,11 @@
 (Picture of triple monitor setup, with one screen above the other two, different resolutions for each)
 
 ## Codebase Features
+- Dozens of Basilisk II era bugs fixed. (Tried to be polite and call them old-world bugs, but reading comprehension is poor in the 2020s)
 - Native Linux Codebase, 64bit codebase, all of the old/ancient architectures/operating systems have been cleanly removed.
 - SDL3 powered with imgui for the config window (vendored in src/imgui), SDL1/2 and GTK2/3 cleanly removed.
 - Uses SDL3 Audio, OSS/ESD cleanly removed.
 - Uses libslirp with original slirp removed, libslirp is vendored in the codebase just as slirp was.
-- Numerous old-world bugs fixed in codebase.
 - Modern build system, ported fully to cmake.
 - Modernized CPU/FPU/jit core code, allowing for a more accurate imitation of the 68030 and 68040, while the x87 based FPU is capable of far more accurate arithmetic.
 - The new CPU core has been tested in over 350 different metrics, Basilisk68k scores identical to qemu in the paranoia.c floating point test, where qemu has one reported flaw, compared to BasiliskII which reports 1 serious defect and two flaws.
