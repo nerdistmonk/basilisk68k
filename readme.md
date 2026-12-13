@@ -1,8 +1,5 @@
 # Basilisk68k - Emulator of 68k-era MacOS
 
-### Notice about the shared folder system
-- Basilisk68k uses a new layout for storing forks in the Unix Shared Folder, it is recommended you move anything in your existing Basilisk II shared folder into an HFS drive image to protect their forks before switching to Basilisk68k full time, you can simply move the items back off of the drive image into the newly made (and empty) shared folder of your choice so that the new fork layout is created. (It will show up as a .macos folder inside of the shared folder)
-
 ### AI Team Member Notice: 
 - Claude is my coding partner on all of my projects, use my projects or don't, that's up to you, just know this project would not of been done without Claude's help and given basiliskII's codebase is 30 years old, it's safe to say no one was going to modernize it otherwise. I do care immensely about the quality of my work, and a great deal of effort is put into Q/A.
 
@@ -11,14 +8,12 @@
 (Picture of triple monitor setup, with one screen above the other two, different resolutions for each)
 
 ## Codebase Features
-- Dozens of Basilisk II era bugs fixed. (Tried to be polite and call them old-world bugs, but reading comprehension is poor in the 2020s)
-- Native Linux Codebase, 64bit codebase, all of the old/ancient architectures/operating systems have been cleanly removed.
-- SDL3 powered with imgui for the config window (vendored in src/imgui), SDL1/2 and GTK2/3 cleanly removed.
-- Uses SDL3 Audio, OSS/ESD cleanly removed.
-- Uses libslirp with original slirp removed, libslirp is vendored in the codebase just as slirp was.
-- Modern build system, ported fully to cmake.
-- Modernized CPU/FPU/jit core code, allowing for a more accurate imitation of the 68030 and 68040, while the x87 based FPU is capable of far more accurate arithmetic.
-- The new CPU core has been tested in over 350 different metrics, Basilisk68k scores identical to qemu in the paranoia.c floating point test, where qemu has one reported flaw, compared to BasiliskII which reports 1 serious defect and two flaws.
+- Dozens of Basilisk II era bugs fixed.
+- Native Linux Codebase, 64bit codebase.
+- Powered by SDL3 for graphics and sound.
+- Fully modernized networking stack built on libslirp.
+- Modern cmake build system.
+- Modern CPU/FPU/jit core built off of fs-uae, allowing for a near perfect emulation of the 68030/68040 processors, tested in over 350 metrics, Basilisk68k scores identical to qemu in the paranoia.c floating point tests.
 
 ## Unique Features
 - Support for mapping gamepads to the MacOS keyboard layout or to the mouse.
