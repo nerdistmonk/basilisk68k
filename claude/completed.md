@@ -1778,3 +1778,17 @@ User, 2026-12-20: "fix the basilisk68k bug", for the bug recorded in `bugs.md` o
   - IIci and Quadra 650 boot and shut down from the Special menu.
   - Release and the four warning builds: 0 warnings, built with the sandbox's g++ 13.3.0 and SDL3 3.2.31, since GCC 16.2.0 was not installed.
   - Not run: `cputest`. This sandbox has no `macemutest` user, ROM or disk image set up for it, and the change touches no CPU code.
+
+### `CLKNOMEM` reads keep D2's upper bytes: no grey-screen wait on the IIci
+
+User, 2026-12-20, testing the v3.05 build: "I can't boot on the newest basilisk68k", then "IICI won't boot, quadra does", "it sat on a grey screen for ages, then booted" and "it does it every boot, that hang is new and unwanted". A regression from the D0 fix above.
+
+- Cause: the IIci ROM checks PRAM very early in boot, before RAM is set up (ROM offset 0xB2FE). It reads the 4 signature bytes at 0x0C one at a time, shifting D2 left 8 bits before each read, and compares D2 with 'NuMc'. The ROM's ClkNoMem shifts the byte into D2's low 8 bits only, but the `CLKNOMEM` emul op set all of D2 to the byte. A gdb breakpoint on the compare (0x400B320 with 64 MB) showed D2 = `0x00000063`. So the check failed at every boot, and the ROM reset PRAM: signature, 0x20-0xFF to zero, and its defaults, including the default startup device at 0x76-0x7B (`0001 FFFF FFDF`, SCSI ID 0). It then waited on a grey screen for about 22 s for that SCSI disk before falling back to the emulator's disks. Before the D0 fix, the reset's own multi-byte writes went wrong, so the startup device was never written and there was no wait. The Quadra 650 ROM was not affected. This is the PRAM reset noted for the Quadra 900 ROM ("Closed by decision").
+- Fix: every `CLKNOMEM` read (XPRAM, PRAM and the clock) sets only D2's low byte (`set_clk_read_byte`), as the ROM routine does. The later `_ReadXPRam` check at ROM offset 0xC616 already passed.
+- Verified after (IIci, 25 MHz cap, 64 MB):
+  - The signature check passes, and PRAM is no longer reset: after a boot, 0x0C-0x0F hold 'NuMc' and 0x78-0x7B hold the emulator's `0000 0000`.
+  - No grey-screen wait, with the PRAM saved by an earlier IIci boot and with no PRAM file. Measured on screen grabs once a second: about 22 s of grey before the fix, none after. The build before the D0 fix had none either.
+  - The clock is still right: a folder made on the IIci was dated 20:29:21 UTC, against 20:29:23 on the host.
+  - The Quadra 650 still boots. Every guest was shut down from the Special menu (over AppleBridge).
+  - Release and the four warning builds: 0 warnings (g++ 13.3.0, SDL3 3.2.31).
+  - Not run: `cputest` (no CPU code touched; not set up in this sandbox).

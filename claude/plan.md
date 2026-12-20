@@ -7,7 +7,7 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 ## Status
 
 - Version 3.0 is released: tag `v3.0` at `82c2a236`, the Latest GitHub release (2026-12-11). Earlier releases: `v2.8` (`e2dc595c`, 2026-12-08), `v2.6` (`d88a38f5`, 2026-12-08), `v2.4` (`efd71093`, 2026-12-05), `v2.2` (`5f30c44e`, 2026-12-04) and `v2.0` (`7fcf9488`, 2026-12-03).
-- Since the tag: `CLKNOMEM` leaves D0 alone, so multi-byte XPRAM reads and writes (`ReadLocation`'s time zone) work on the IIci ROM (`completed.md`).
+- Since the tag: `CLKNOMEM` leaves D0 alone, so multi-byte XPRAM reads and writes (`ReadLocation`'s time zone) work on the IIci ROM (`completed.md`). Tag `v3.05` (`736223a6`) has that fix, but its IIci boots wait about 22 s on a grey screen; the follow-up fix ("`CLKNOMEM` reads keep D2's upper bytes") is after it.
 - The last code change is `8b55f62f`.
 - Supported machines: the IIci ROM as `modelid 5` (68030 with FPU) and the Quadra 650 ROM as `modelid 30` (68040; Gestalt machine type 36, a Quadra 650). The settings window calls them "Mac IICI (System 7.0+)" and "Quadra 650 (System 7.5+)". Settings with `modelid 14` (the Quadra 900's ID, used for the Quadra 650 until 2026-12-08) are read as 30.
 - The Quadra 900 ROM is dropped by the user's choice (see `completed.md`, Closed by decision). Do not spend time on it.
