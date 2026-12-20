@@ -173,7 +173,8 @@ void EmulOp(uint16 opcode, M68kRegisters *r)
 					D(bug("RTC %s op %d, d1 %08x d2 %08x\n", is_read ? "read" : "write", reg, r->d[1], r->d[2]));
 				}
 			}
-			r->d[0] = 0;
+			// D0 is left alone, as the ROM's ClkNoMem leaves it: _ReadXPRam and
+			// _WriteXPRam keep the next byte's clock command in D0 across calls.
 			r->d[1] = r->d[2];
 			break;
 		}

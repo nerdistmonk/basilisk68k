@@ -1764,3 +1764,17 @@ User, 2026-12-11: "audit the codebase for bugs and mistakes, then report back", 
   - `serialtest` (echo) bad 0; `sitest` records the 440 Hz tone, sync and async, as before.
   - Every guest shut down from the Special menu.
   - Release, ASan/UBSan and the four warning builds: 0 warnings.
+
+### `CLKNOMEM` leaves D0 alone: multi-byte XPRAM reads and writes on the IIci ROM
+
+User, 2026-12-20: "fix the basilisk68k bug", for the bug recorded in `bugs.md` on 2026-12-12 (found with ELinks).
+
+- Cause, recorded in `bugs.md`: the IIci ROM's `_ReadXPRam` and `_WriteXPRam` loop over the bytes. They keep the next byte's clock-chip command in D0 across calls to ClkNoMem. The ROM's own ClkNoMem never touches D0, but the `CLKNOMEM` emul op (`src/core/emul_op.cpp`) ended with `r->d[0] = 0;`, so every byte after the first used the wrong command. This was inherited from upstream Basilisk II.
+- Seen again, 2026-12-20, in NetScorch68k on the IIci (`modelid 5`, System 7.6.1). Its `FE_UTCTime` calls `ReadLocation`, which is `_ReadXPRam` with D0 `0x000C00E4`, 12 bytes from 0xE4. XPRAM 0xE4-0xEF were all zero, but a gdb breakpoint on the trap showed the `MachineLocation` buffer holding leftover stack bytes after it ran. Its GMT offset read as 0x4055 on one call and 0x4FA378 on the next, so the clock was off by up to about 60 days and every HTTPS certificate was "not yet valid". The Quadra 650 ROM reads XPRAM through `READ_XPRAM2` and was not affected.
+- Fix: the `r->d[0] = 0;` line is removed. D0 is left as the ROM routine leaves it.
+- Verified after:
+  - NetScorch68k's expired-certificate page on the IIci shows the Mac's UTC time correctly (19:22 UTC, matching the host), and HTTPS pages load. The Quadra 650 is still correct (19:24 UTC).
+  - PRAM: the IIci now saves its settings to the right bytes. Before the fix, byte 0x01 had been left as 0xFF; it is now 0x80 (DynWait), and 0x02-0x03, 0x56-0x58 and 0xB8-0xB9 now hold the System's own values. A second IIci boot kept them. Between the IIci and the Quadra 650, only 0x58 and the default startup device (0x78-0x7B) change, because each ROM writes its own value into the shared XPRAM file. This is likely also the cause of the Quadra 900 note ("Closed by decision"), where every write decoded as register 0x01, but that was not retested, as the ROM is dropped.
+  - IIci and Quadra 650 boot and shut down from the Special menu.
+  - Release and the four warning builds: 0 warnings, built with the sandbox's g++ 13.3.0 and SDL3 3.2.31, since GCC 16.2.0 was not installed.
+  - Not run: `cputest`. This sandbox has no `macemutest` user, ROM or disk image set up for it, and the change touches no CPU code.
