@@ -1,6 +1,7 @@
 # Emulator: unimplemented features and quirks
 
 > **This is not a to-do list.** It records things the user intentionally marked as no action required. Line numbers are as of 2026-12-13.
+> NOTE TO HUMAN READERS - THIS LIST IS STUFF THAT ESSENTIALLY PROVIDES NO USEFUL VALUE TO THE USER EXPERIENCE, It's intentionally not implemented because it does not make MacOS function any better than it does now, and in some cases, would slow the CPU core down needlessly.
 
 ## Not implemented
 
