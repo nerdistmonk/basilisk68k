@@ -85,6 +85,7 @@ Code and fixes ported from other projects:
  - John R. Hauser, SoftFloat IEC/IEEE Floating-point Arithmetic Package,
    Release 2a: the extended-precision helpers in `decimal.cpp`, which keeps
    its notice
+ - korkman of the emaculation forums for the appimage port of Basilisk68k.
 
 SDL controller database (`src/SDL/gamecontrollerdb.txt`), from https://github.com/mdqinc/SDL_GameControllerDB:
 Copyright (C) 1997-2025 Sam Lantinga. Distributed under the zlib license.
