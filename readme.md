@@ -1,7 +1,7 @@
 # Basilisk68k - Emulator of 68k-era MacOS
 
 ### AI Team Member Notice: 
-- Claude is my coding partner on all of my projects, use my projects or don't, that's up to you, just know this project would not of been done without Claude's help and given basiliskII's codebase is 30 years old, it's safe to say no one was going to modernize it otherwise. I do care immensely about the quality of my work, and a great deal of effort is put into Q/A.
+- Claude is my coding partner on all of my projects, use my projects or don't, that's up to you, just know this project would not of been done without Claude's help. I do care immensely about the quality of my work, and a great deal of effort is put into Q/A.
 
 ![Alt text](screenshot.png)
 ![Alt text](screenshot2.png)
