@@ -1,5 +1,7 @@
 # Basilisk68k - Emulator of 68k-era MacOS
 
+## Notice to forkers - Read the bottom section regarding licensing, if you use code from this repo without including the credits.md file, you are violating this software's license terms.
+
 ### AI Team Member Notice: 
 - Claude is my coding partner on all of my projects, use my projects or don't, that's up to you, just know this project would not of been done without Claude's help and given basiliskII's codebase is 30 years old, it's safe to say no one was going to modernize it otherwise. I do care immensely about the quality of my work, and a great deal of effort is put into Q/A.
 
@@ -117,4 +119,4 @@ If you run Docker and a bridged Mac gets no network: Docker's firewall blocks tr
 
 ## Licensing and Credit
 - Licensed under GPL2, some vendor code uses a compatible BSD license.
-- Basilisk68k is designed by R.Shaklfrd and developed alongside Claude, I only ask that the [credits.md](docs/credits.md) file be kept with any forks, as Basilisk68k is derived from BasiliskII, which has a 30 year development history, I tried to capture the names of every person who ever contributed to it's codebase into credits.md, forgive me if I missed anyone. (This includes contributors from the 1990's, from the original git, from the cebix branch and from the kanji branch that is currently the most popular variant of BII)
+- Basilisk68k is designed by R.Shaklfrd and developed alongside Claude, My only stipulation is that the [credits.md](docs/credits.md) file be kept with any forks, as Basilisk68k is derived from BasiliskII, which has a 30 year development history, I tried to capture the names of every person who ever contributed to it's codebase into credits.md, forgive me if I missed anyone. (This includes contributors from the 1990's, from the original git, from the cebix branch and from the kanji branch that is currently the most popular variant of BII)
