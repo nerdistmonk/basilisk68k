@@ -8,7 +8,7 @@
 (Picture of triple monitor setup, with one screen above the other two, different resolutions for each)
 
 ## Codebase Features
-- Dozens of Basilisk II era bugs fixed.
+- Scores of Basilisk II era bugs fixed.
 - Native Linux Codebase, 64bit codebase.
 - Powered by SDL3 for graphics and sound.
 - Fully modernized networking stack built on libslirp.
@@ -117,4 +117,4 @@ If you run Docker and a bridged Mac gets no network: Docker's firewall blocks tr
 
 ## Licensing and Credit
 - Licensed under GPL2, some vendor code uses a compatible BSD license.
-- Basilisk68k is designed by R.Shaklfrd and developed alongside Claude, My only wish is that the [credits.md](docs/credits.md) file be kept with any forks, as Basilisk68k is derived from BasiliskII, which has a 30 year development history, I tried to capture the names of every person who ever contributed to it's codebase into credits.md, forgive me if I missed anyone. (This includes contributors from the 1990's, from the original git, from the cebix branch and from the kanji branch that is currently the most popular variant of BII)
+- Basilisk68k is designed by R.Shaklfrd and developed alongside Claude, My only wish is that the [credits.md](docs/credits.md) file be kept with any forks, though you are not required to do so, as Basilisk68k is derived from BasiliskII, which has a 30 year development history, I tried to capture the names of every person who ever contributed to it's codebase into credits.md, forgive me if I missed anyone. (This includes contributors from the 1990's, from the original git, from the cebix branch and from the kanji branch that is currently the most popular variant of BII)
