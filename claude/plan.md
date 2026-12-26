@@ -1,31 +1,38 @@
-# Master Design Plan
+# basilisk68k plan
 
-## Project Description
+This file lists open items only. Finished work is in `completed.md`. Things left out by user decision are in 'unimplemented.md'.
+Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, built with GCC and CMake, and uses SDL3 and Dear ImGui (vendored in `src/imgui`).
 
-## System Requirements
+## Status
 
-## How it fits together
+- Version 3.0 is released: tag `v3.0` at `82c2a236`, the Latest GitHub release (2026-12-11). Earlier releases: `v2.8` (`e2dc595c`, 2026-12-08), `v2.6` (`d88a38f5`, 2026-12-08), `v2.4` (`efd71093`, 2026-12-05), `v2.2` (`5f30c44e`, 2026-12-04) and `v2.0` (`7fcf9488`, 2026-12-03).
+- Since the tag: `CLKNOMEM` leaves D0 alone, so multi-byte XPRAM reads and writes (`ReadLocation`'s time zone) work on the IIci ROM (`completed.md`). Tag `v3.05` (`736223a6`) has that fix, but its IIci boots wait about 22 s on a grey screen; the follow-up fix ("`CLKNOMEM` reads keep D2's upper bytes") is after it.
+- The last code change is `0e7c2485`.
+- Supported machines: the IIci ROM as `modelid 5` (68030 with FPU) and the Quadra 650 ROM as `modelid 30` (68040; Gestalt machine type 36, a Quadra 650). The settings window calls them "Mac IICI (System 7.0+)" and "Quadra 650 (System 7.5+)". Settings with `modelid 14` (the Quadra 900's ID, used for the Quadra 650 until 2026-12-08) are read as 30.
 
-## Resume here
+## Resume
 
-- No task is in progress. Ask the user which item to take next.
-- The toolchain can be found on the MonkDevKit repo.
-- ArLeeTermy/Applebridge contain features to aid you in working in the emulated mac environment.
+None.
 
-## Milestones
+## Open decisions
 
-## Testing
+None. The last one (exact overflow and underflow flags in compiled FPU code) was closed on 2026-12-11: left as they are, by the user's choice (`completed.md`, Closed by decision; `unimplemented.md`).
 
-## Open Items (Bugs/Decisions go here)
+The review of code that had never been run (2026-12-08) is finished: serial (`f33c6a9b`), CD drives (`25aaa298`), floppy drives (`4a4e3478`, then `56105dd4` and `dc1bf5cc`) and SCSI (removed, `f948a358`); the startup chime (`6393983f`) one-bin-per-track cue sheets (`67658e58`) and the Quadra 650's own model ID (`522e6456`) came after it. All are in `completed.md`.
 
-## How to work on it
+Left from serial: parity on a real wire is unverified (see `completed.md`, Serial port rework).
 
-- Projects built with Retro68 are to be built with FPU support by using (-m68020 -m68881) on both the compiler and linker.
-- Never kill the mac emulator because it will corrupt the disk image, shutdown inside of MacOS properly.
-- The Basilisk68k emulator's CPU speed governor is completely accurate to the real machines and is byte for byte accurate on the CPU/FPU level because projects are intended to run on real mac hardware as well as the emulator itself.
-- GUI testing is typically required during development so xorg and wayland (sway) should be available, pipewire is the preferred sound system.
-- Ensure background tasks are closed cleanly after serving their purpose rather than being left in a hung state to ensure sandbox stability.
-- Projects must build free of warnings using (-Wall -Wextra -Wshadow -Wduplicated-cond -Wduplicated-branches -Wlogical-op -fanalyzer, ASan/UBSan and undefined behavior checks/fuzzing), this includes vendored code.
-- Extra warning checks are handled on a case by case basis due to noise (-Wformat=2 -Wnull-dereference -Wold-style-cast -Wuseless-cast -Wconversion, memory leak checks)
-- Projects should be built with -00 at first and then ultimately -02 since it reveals more warnings, we also release using -02.
-- 68k projects have to handle running out of memory with grace, likewise they need to warn users without an FPU why it can't run on their machine.
+## Observed, not investigated
+
+- FPU against fs-uae, op by op (2026-12-08, `claude/cputest/sanediff`, `fpulog.patch` and `replay`): of 339,457 FPU operations the IIci ROM's SANE ran in the SANE test and 172,731 the Quadra 650's, every result matches fs-uae's SoftFloat except the known odd-denormal limit (`unimplemented.md`). Left: FCMP's condition codes for special operands (fs-uae: an infinity against a finite number gives N or nothing, not I; -0 against -0 gives N and Z; a NaN is unsigned on the 68882), and FREM with a zero result from an infinite divisor or an exact zero remainder (fs-uae raises UNFL, which looks like a side effect of its SoftFloat). Branches and SANE's own answers are the same either way. Not changed.
+
+- Gestalt `'sndf'` (sound attributes) is undefined (-5551) on the IIci and the Quadra 650, `modelid` 5, 14 and 30 (`beeptest`, 2026-12-08). Real Macs with System 7 define it; programs that check it for stereo or 16-bit output may think the Mac has neither. Probably because the emulator replaces the ROM's sound driver. Not looked into.
+
+## Repo notes
+
+- fs-uae is the only reference for CPU and FPU behaviour. Don't use other emulators' code or manuals over it.
+- `origin` is `nerdistmonk/basilisk68k`. The `upstream` remote is `kanjitalk755/macemu`. basilisk68k is a separate project, and nothing is synced from upstream.
+- Use `git log --all` without a path filter. Path-filtered logs miss the history from before the flatten (`f53a9e6a`).
+- `src/imgui/` is vendored Dear ImGui v1.93.1, unmodified apart from the added `imconfig.h` and `LICENSE`. Do not edit it. Replace it by re-vendoring a release.
+- The standalone GUI sources are compiled with `STANDALONE_GUI` for `basilisk68kGUI` (`BII_GUI_SOURCES` in `src/Unix/CMakeLists.txt`).
+- `docs/` holds the user guides (`bridging.md`, `gdb_userguide.md`) and `credits.md`. `build_release` and `build_debug` copy `docs/credits.md` beside the binary, where the About box's "See 'credits.md'" points.
