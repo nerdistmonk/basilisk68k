@@ -1,2 +1,0 @@
-- Add vendored HFS Utils to allow for repair/clean of images from the config gui?
-- Vendor AppleBridge and wire it into the emulator for enhanced debug work?
