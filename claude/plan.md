@@ -14,18 +14,16 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 
 None.
 
-## Open decisions
+## Open decisions/Planned Work
 
-None. The last one (exact overflow and underflow flags in compiled FPU code) was closed on 2026-12-11: left as they are, by the user's choice (`completed.md`, Closed by decision; `unimplemented.md`).
-
-The review of code that had never been run (2026-12-08) is finished: serial (`f33c6a9b`), CD drives (`25aaa298`), floppy drives (`4a4e3478`, then `56105dd4` and `dc1bf5cc`) and SCSI (removed, `f948a358`); the startup chime (`6393983f`) one-bin-per-track cue sheets (`67658e58`) and the Quadra 650's own model ID (`522e6456`) came after it. All are in `completed.md`.
-
-Left from serial: parity on a real wire is unverified (see `completed.md`, Serial port rework).
+- The review of code that had never been run (2026-12-08) is finished: serial (`f33c6a9b`), CD drives (`25aaa298`), floppy drives (`4a4e3478`, then `56105dd4` and `dc1bf5cc`) and SCSI (removed, `f948a358`); the startup chime (`6393983f`) one-bin-per-track cue sheets (`67658e58`) and the Quadra 650's own model ID (`522e6456`) came after it. All are in `completed.md`.
+- Left from serial: parity on a real wire is unverified (see `completed.md`, Serial port rework).
+- Add vendored HFS Utils to allow for repair/clean of images from the config gui?
+- Vendor AppleBridge and wire it into the emulator for enhanced debug work?
 
 ## Observed, not investigated
 
 - FPU against fs-uae, op by op (2026-12-08, `claude/cputest/sanediff`, `fpulog.patch` and `replay`): of 339,457 FPU operations the IIci ROM's SANE ran in the SANE test and 172,731 the Quadra 650's, every result matches fs-uae's SoftFloat except the known odd-denormal limit (`unimplemented.md`). Left: FCMP's condition codes for special operands (fs-uae: an infinity against a finite number gives N or nothing, not I; -0 against -0 gives N and Z; a NaN is unsigned on the 68882), and FREM with a zero result from an infinite divisor or an exact zero remainder (fs-uae raises UNFL, which looks like a side effect of its SoftFloat). Branches and SANE's own answers are the same either way. Not changed.
-
 - Gestalt `'sndf'` (sound attributes) is undefined (-5551) on the IIci and the Quadra 650, `modelid` 5, 14 and 30 (`beeptest`, 2026-12-08). Real Macs with System 7 define it; programs that check it for stereo or 16-bit output may think the Mac has neither. Probably because the emulator replaces the ROM's sound driver. Not looked into.
 
 ## Repo notes
