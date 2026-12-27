@@ -19,6 +19,8 @@
 - Support for mapping gamepads to the MacOS keyboard layout or to the mouse.
 - Multi-monitor output for up to 3 displays, each in its own window (see Multiple Monitors below).
 - Renderer chosen in the Audio/Video pane: OpenGL (default), Software or Vulkan.
+- Supports mounting multiple folders as disks MacOS can read/write to, featuring instant updating when either host or guest performs a file operation.
+- Enhanced GUI designed for ease of use, allowing to set any image as a boot disk, or turning off any image so it isn't used by MacOS.
 - The startup chime at power on and restart (Startup chime in the Audio/Video pane, on by default; needs sound on): the IICI's is made the way its ROM makes it, the Quadra 650's is the recording in its ROM, read from your ROM file.
 - Sound input: your PC's microphone as the Mac's "Built-in" recording device (Enable sound input (microphone) in the Audio/Video pane, pref `soundinput`, off by default). Programs that record through the Sound Input Manager use it (tested with the Sound control panel and its Add... button); it records uncompressed 8-bit or 16-bit sound, mono or stereo, at 11 to 44 kHz. The microphone is open only while a Mac program has the device open. With no microphone, recordings are silent. Play-through is not supported, and the device has no Options dialog.
 - An emulated HP ScanJet IIc SCSI scanner that scans with your PC's scanner through SANE (see Scanner below).
