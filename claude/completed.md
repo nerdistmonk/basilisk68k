@@ -1195,6 +1195,10 @@ The final release binary is byte-identical to the one built from `4804f787` and 
 
 ## Verification log (completed work)
 
+### Dropping a CD image with a CD already listed
+
+A dropped image went into the last listed CD drive, over its disc: nothing appeared, and that drive held both files. There is now always a spare empty drive, and drops go only into an empty one. Tested with an XDND drag: drop, refused second drop, eject, drop again, with and without a listed CD.
+
 ### On column in the volumes list
 
 User, 2026-12-27: "a column named \"ON/OFF\", if the disk in unchecked, it's like it's totally unplugged"; shared folders too.

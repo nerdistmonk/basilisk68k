@@ -325,23 +325,23 @@ void CDROMInit(void)
 			drives.insert(PrefsIsBootVolume(str) ? drives.begin() : drives.end(), cdrom_drive_info(fh));
 	}
 
-	if (drives.empty()) {
-	    // create a placeholder drive for images
-	    drives.push_back(cdrom_drive_info());
-	    drives.begin()->init_null = true;
-	}
+	// An empty drive for dropped images, after any listed ones
+	drives.push_back(cdrom_drive_info());
+	drives.back().init_null = true;
 
 }
 
 void CDROMDrop(const char *path) {
-	if (!drives.empty()) {
-		cdrom_drive_info &info = drives.back();
-		if (!info.drop) {
+	// Only into an empty drive: one with a disc keeps it
+	for (auto &info : drives) {
+		if (!info.fh) {
 			info.fh = Sys_open(path, true, true);
 			if (info.fh)
 				info.drop = true;
+			return;
 		}
 	}
+	fprintf(stderr, "WARNING: Eject the dropped disc before dropping %s\n", path);
 }
 
 /*
