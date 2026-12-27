@@ -1,0 +1,128 @@
+# Warning audit (2026-12-27)
+
+A survey of the whole tree, vendored code included, against the warning standard in
+`CLAUDE.md`. **No source was changed and no finding has been checked yet.**
+
+- Code audited: `586a4b4f`.
+- Compiler: GCC 16.2.0, built from `nerdistmonk/MonkDevKit` (`formula.md`), installed at
+  `/opt/gcc-16.2.0`.
+- Flags: `-O2 -Wall -Wextra -Wshadow -Wduplicated-cond -Wduplicated-branches
+  -Wlogical-op`, passed through `CMAKE_C_FLAGS`/`CMAKE_CXX_FLAGS` so that libslirp and
+  ImGui get them too. `ENABLE_STANDALONE_GUI=ON`.
+- Builds: default; `ENABLE_JIT_COMPILER=OFF`; `ADDRESSING=banks` (all three build and give
+  the same 103 unique warnings); and a fourth with `-fanalyzer` added.
+
+## Summary (unique file, line and warning type)
+
+| Area | Basic flags | `-fanalyzer` |
+|---|---|---|
+| Project code | 0 | 31 |
+| libslirp (vendored) | 103 | 9 |
+| ImGui (vendored) | 0 | 29 |
+
+(The chat report first gave 31 for ImGui; the deduplicated figure is 29.)
+
+## `-fanalyzer`: project code (31)
+
+`gencpu`, `gencomp` and `readcpu` are build-time generator tools, not part of the
+running emulator.
+
+| Where | Warning | Detail |
+|---|---|---|
+| `core/extfs.cpp:239` | use-after-free | use after `delete` of `c` |
+| `core/extfs.cpp:240` | infinite-recursion | |
+| `core/extfs.cpp:354` | malloc-leak | `opendir(dir_path)` |
+| `core/extfs.cpp:372` | malloc-leak | `opendir(&path)` |
+| `core/bincue.cpp:263` | null-dereference | `text` |
+| `core/cdrom.cpp:200` | malloc-leak | `new[](512)` |
+| `core/disk.cpp:126` | malloc-leak | `new[](512)` |
+| `core/timer.cpp:207` | malloc-leak | `new(32)` |
+| `core/ether.cpp:102` | fd-leak | `s` |
+| `Unix/sys_unix.cpp:652` | fd-use-without-check | `read` on a possibly invalid descriptor |
+| `Unix/xpram_unix.cpp:46` | fd-leak | `open(xpram_name)` |
+| `Unix/rpc_unix.cpp:519,699,716,930` | va-list-leak | missing `va_end` |
+| `Unix/rpc_unix.cpp:716` | malloc-leak | `str` |
+| `SDL/extra_screens_sdl3.cpp:696,704,709` | null-dereference | |
+| `uae_cpu/cpu_emulation.h:72` | uninitialized value | a `std::string` |
+| `uae_cpu/gencpu.c:68` | possibly-NULL argument | `counts` |
+| `uae_cpu/gencpu.c:88,89,90` | possibly-NULL dereference | `opcode_next_clev`, `opcode_last_postfix`, `opcode_map` |
+| `uae_cpu/gencpu.c:91` | uninitialized value | `count` |
+| `uae_cpu/compiler/gencomp.c:107` | possibly-NULL argument | `counts` |
+| `uae_cpu/compiler/gencomp.c:131,132,133` | possibly-NULL dereference | as in `gencpu.c` |
+| `uae_cpu/compiler/gencomp.c:134` | uninitialized value | `count` |
+| `uae_cpu/readcpu.cpp:798` | possibly-NULL dereference | `table68k` |
+
+## `-fanalyzer`: libslirp (9)
+
+| Where | Warning |
+|---|---|
+| `compat/glib-compat.c:125` | null argument (`copy`) |
+| `compat/glib-compat.c:338` | null-dereference |
+| `src/misc.c:109` (`sv[1]`), `src/misc.c:459` | fd-leak |
+| `src/tcp_subr.c:524,530` | fd-leak |
+| `src/udp.c:392` | fd-leak |
+| `src/util.h:236` | fd-leak |
+| `src/vmstate.c:411` | null-dereference (`curr_elem`) |
+
+## `-fanalyzer`: ImGui (29)
+
+| Where | Warning |
+|---|---|
+| `backends/imgui_impl_sdl3.cpp:155,172,178,191,642,644,656,716,728,747,749,779` | null-dereference |
+| `backends/imgui_impl_sdlrenderer3.cpp:307` | null-dereference |
+| `imgui.h:2288`, `imgui_internal.h:851` | null-dereference |
+| `imgui.cpp:5550` | null-dereference (`hovered_root`) |
+| `imgui.cpp:2457,2488,3316,3318,3345,15593,18236,18246`, `imgui_widgets.cpp:294` | va-list-leak |
+| `imgui.cpp:2665` | FILE leak and malloc leak (two warnings) |
+| `imgui_draw.cpp:5257,6106` | infinite-recursion |
+
+`imgui.cpp` could not be analyzed at full strength: GCC needed more than 5 GB and was
+killed (8 GB machine, no swap). It was redone alone with
+`-fanalyzer-call-summaries --param=analyzer-max-enodes-per-program-point=2
+--param=analyzer-bb-explosion-factor=2`, so it may have findings this run missed.
+
+## Basic flags: libslirp (103)
+
+| File (under `libslirp/`) | Warning | Lines |
+|---|---|---|
+| `compat/glib-compat.c` | unused-parameter | 236-240, 247, 248 |
+| `compat/glib.h` | sign-compare | 37 |
+| `src/ip6_icmp.c` | unused-parameter | 112, 364 |
+| `src/ip6_input.c` | sign-compare | 41 |
+| `src/ip_icmp.c` | sign-compare | 560, 797, 843, 849 |
+| `src/ip_icmp.c` | logical-op (`or` of equal expressions) | 820 |
+| `src/ip_input.c` | sign-compare | 86, 97 |
+| `src/mbuf.c`, `src/mbuf.h` | sign-compare | 255, 279; 221 |
+| `src/misc.c` | unused-parameter | 136 |
+| `src/ncsi.c` | unused-parameter | 60, 61, 185, 186, 197, 198, 213, 214, 223, 224 |
+| `src/ncsi.c` | sign-compare | 103, 147, 158, 299, 309 |
+| `src/sbuf.c` | sign-compare | 175 |
+| `src/slirp.c` | logical-op (`or` of equal expressions) | 1132 |
+| `src/slirp.c` | sign-compare | 1222, 1418, 1740 |
+| `src/slirp.c` | unused-parameter | 1498 |
+| `src/socket.c` | sign-compare | 131, 133, 139, 145, 150, 161, 241, 272, 368, 376, 426, 448, 453, 459, 475 |
+| `src/state.c` | unused-parameter | 29, 102, 145, 150, 203 |
+| `src/stream.c` | sign-compare | 30, 35 |
+| `src/tcp_input.c` | sign-compare | 235, 314, 319, 1111 |
+| `src/tcp_output.c` | sign-compare | 117 |
+| `src/tcp_subr.c` | unused-parameter | 282 |
+| `src/tftp.c` | sign-compare | 413, 457 |
+| `src/udp.c` | sign-compare | 91 |
+| `src/util.c` | sign-compare | 477, 500 |
+| `src/vmstate.c` | unused-parameter | 48, 49, 58, 59, 78, 79, 86, 87, 102, 103, 110, 111, 126, 127, 134, 135, 150, 151, 158, 159, 174, 175, 182, 183, 241, 247 |
+| `src/vmstate.c` | shadow (`ret`) | 390 |
+
+## Not done
+
+- ASan/UBSan builds, runtime checks and fuzzing.
+- Confirming any finding at runtime. Analyzer reports are often false alarms; `CLAUDE.md`
+  requires each bug to be reproduced before code is changed.
+- The extra, case-by-case flags (`-Wformat=2` and the rest).
+
+## To decide
+
+- Suggested order: check the 31 project findings first (starting with `extfs.cpp`), and
+  fix only what is real. Not yet agreed by the owner.
+- `plan.md` says not to edit `src/imgui`, while `CLAUDE.md` applies the warning standard to
+  vendored code too.
+- An earlier pass left libslirp on its upstream warning settings (`completed.md`).
