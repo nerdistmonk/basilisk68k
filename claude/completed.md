@@ -1807,7 +1807,7 @@ User, 2026-12-11: "(check them)" on `sony.cpp` and `cdrom.cpp` passing guest buf
 
 ### Version 3.2
 
-- The version is now 3.2 by the user's request (2026-12-27), done the same way as the 3.0 bump (`7bc28778`): `src/core/version.h` and `project()` in `src/Unix/CMakeLists.txt`. Not tagged or released.
+- The version is now 3.2 by the user's request (2026-12-27), done the same way as the 3.0 bump (`7bc28778`): `src/core/version.h` and `project()` in `src/Unix/CMakeLists.txt`. Later tagged `v3.2` at `582b0f79` and released as the Latest GitHub release (2026-12-27).
 - Verified: the release build gives 0 warnings, `--help` prints "Basilisk68k V3.2" and CMake reports project version 3.2.
 
 ### Shared folder, serial port and sound input: I/O buffers checked against the Mac's memory (`df444696`)
