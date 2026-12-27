@@ -1987,14 +1987,18 @@ static void gen_opcode (unsigned long int opcode)
      case i_MOVES:		/* ignore DFC and SFC because we have no MMU */
 	{
 	    int old_brace_level;
+	    int old_m68k_pc_offset;
 	    genamode (curi->smode, "srcreg", curi->size, "extra", 1, 0);
 	    printf ("\tif (extra & 0x800)\n");
+	    old_m68k_pc_offset = m68k_pc_offset;
 	    old_brace_level = n_braces;
 	    start_brace ();
 	    printf ("\tuae_u32 src = regs.regs[(extra >> 12) & 15];\n");
 	    genamode (curi->dmode, "dstreg", curi->size, "dst", 2, 0);
 	    genastore ("src", curi->dmode, "dstreg", curi->size, "dst");
 	    pop_braces (old_brace_level);
+	    /* Both directions read the same extension words */
+	    m68k_pc_offset = old_m68k_pc_offset;
 	    printf ("else");
 	    start_brace ();
 	    genamode (curi->dmode, "dstreg", curi->size, "src", 1, 0);

@@ -1195,6 +1195,10 @@ The final release binary is byte-identical to the one built from `4804f787` and 
 
 ## Verification log (completed work)
 
+### MOVES with extension words
+
+From upstream `a9bd6cc1`, whose other fixes (CAS, CAS2, bit fields, exception frames, FSCALE) were already covered here. `gencpu.c` let the two directions of `MOVES` consume the extension words one after the other: with `(d16,An)`, `(d8,An,Xn)` and absolute addresses, reads took the wrong address, and the PC ended up wrong. Reproduced and verified with `claude/cputest/movestest.sh`, JIT off and on. Only `MOVES` handlers differ in the generated `cpuemu.cpp`.
+
 ### "Native" resolution
 
 The boxes and list show `Native` for `0 x 0` ("Maximum" before), and the label is `Resolution:` (replaces the earlier "0x0 = Desktop Res" wording, user 2026-12-27). The saved value is unchanged: picking Native from the list writes `screen win/0/0`.

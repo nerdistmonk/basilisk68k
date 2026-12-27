@@ -55,6 +55,7 @@ Contributions by:
 * FabioLolix
 * fragglet
 * ifernandez
+* jhonnaker1
 * kanjitalk755
 * kallisti5
 * karelbilek
