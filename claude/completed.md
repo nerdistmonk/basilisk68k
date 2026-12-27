@@ -1195,6 +1195,10 @@ The final release binary is byte-identical to the one built from `4804f787` and 
 
 ## Verification log (completed work)
 
+### Serial KillIO just after a transfer finished
+
+`KillIO` waited for `read_pending`/`write_pending` to clear, but a finished transfer is only cleared by the serial interrupt, which cannot run while the CPU thread is inside `KillIO`: the emulator froze. It now cancels such a transfer itself (idea from upstream `0d5cd715`, whose other fixes were already here since `03b9ae8e`). Reproduced under gdb and verified with `claude/cputest/killiotest.sh`, reading and writing (the freeze itself was only reproduced on a read).
+
 ### MOVES with extension words
 
 From upstream `a9bd6cc1`, whose other fixes (CAS, CAS2, bit fields, exception frames, FSCALE) were already covered here. `gencpu.c` let the two directions of `MOVES` consume the extension words one after the other: with `(d16,An)`, `(d8,An,Xn)` and absolute addresses, reads took the wrong address, and the PC ended up wrong. Reproduced and verified with `claude/cputest/movestest.sh`, JIT off and on. Only `MOVES` handlers differ in the generated `cpuemu.cpp`.

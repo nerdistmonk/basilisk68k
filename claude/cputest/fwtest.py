@@ -14,7 +14,7 @@ def find():
     with open(f'/proc/{pid}/maps') as m, open(f'/proc/{pid}/mem', 'rb', 0) as mem:
         for line in m:
             a, b = (int(x, 16) for x in line.split()[0].split('-'))
-            if 'rw' not in line.split()[1] or b - a < 32 << 20: continue
+            if 'rw' not in line.split()[1] or not 32 << 20 <= b - a < 1 << 30: continue  # ASan's shadow is huge
             mem.seek(a); data = mem.read(b - a)
             i = data.find(TAG)
             if i >= 0: return a + i

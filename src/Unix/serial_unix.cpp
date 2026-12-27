@@ -415,8 +415,22 @@ int16 XSERDPort::control(uint32 pb, [[maybe_unused]] uint32 dce, uint16 code)
 			signal_wake_pipe(output_wake);
 			if (protocol == serial)
 				tcflush(fd, TCIOFLUSH);
-			while (read_pending || write_pending)
-				usleep(10000);
+			// A transfer that finished before the Mac took its interrupt is cancelled
+			// here: the interrupt cannot run until this call returns
+			while (read_pending || write_pending) {
+				if (read_pending && read_done) {
+					WriteMacInt16(input_pb + ioResult, uint16(abortErr));
+					WriteMacInt32(input_pb + ioActCount, 0);
+					read_pending = read_done = false;
+				}
+				if (write_pending && write_done) {
+					WriteMacInt16(output_pb + ioResult, uint16(abortErr));
+					WriteMacInt32(output_pb + ioActCount, 0);
+					write_pending = write_done = false;
+				}
+				if (read_pending || write_pending)
+					usleep(10000);
+			}
 			io_killed = false;
 			return noErr;
 
