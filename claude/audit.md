@@ -190,6 +190,15 @@ was huge, e.g. `INDEX 01 2147483647:00:00`. Times are now limited to 99:59:74, a
 to four digits, so an oversized number cannot wrap to a small one. After the fix the same
 batches (30000 inputs) gave no reports.
 
+## Emulator test: CD images
+
+2026-12-27, `9f95b07f`, IIci ROM, release and ASan/UBSan builds. A cue/bin with a
+MODE1/2352 data track and a 10 s audio track: the volume mounts, a program runs from it, a
+1 MiB file reads back intact, the TOC is correct, and the audio comes out as generated. A cue
+sheet with a 100-minute index is not taken as a cue sheet; it is opened as a plain file
+instead and appears as an empty "Audio CD 1". No new leaks. The libslirp misalignment below
+was also reported at `misc.c:15-27` and `tcp_input.c:155`.
+
 ## Not done
 
 - ASan/UBSan runs beyond the one above (JIT on, `banks`, other machines and features), and
