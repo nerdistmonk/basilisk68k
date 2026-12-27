@@ -108,7 +108,8 @@ struct sony_drive_info {
 	int num;			// Drive number
 	void *fh;			// Floppy driver file handle
 	bool to_be_mounted;	// Flag: drive must be mounted in accRun
-	bool reinsert_after_boot;	// Flag: put the disk in at accRun (ejected during startup, or 400K)
+	bool may_boot = false;	// Flag: the Mac may start up from the disk
+	bool reinsert_after_boot;	// Flag: put the disk in at accRun (held back, or ejected during startup)
 	bool read_only;		// Flag: force write protection
 	uint32 status;		// Mac address of drive status record
 };
@@ -150,14 +151,20 @@ void SonyInit(void)
 	int index = 0;
 	const char *str;
 	while ((str = PrefsFindString("floppy", index++)) != NULL) {
+		bool boot = PrefsIsBootVolume(str);
+		// Without a ticked startup volume, a hand-set "bootdriver -5" still means floppy
+		bool may_boot = boot || (PrefsFindString("bootvolume") == NULL && PrefsFindInt32("bootdriver") == SonyRefNum);
 		bool read_only = false;
 		if (str[0] == '*') {
 			read_only = true;
 			str++;
 		}
 		void *fh = Sys_open(str, read_only);
-		if (fh)
-			drives.push_back(sony_drive_info(fh, SysIsReadOnly(fh)));
+		if (fh) {
+			sony_drive_info info(fh, SysIsReadOnly(fh));
+			info.may_boot = may_boot;
+			drives.insert(boot ? drives.begin() : drives.end(), info);
+		}
 	}
 }
 
@@ -298,10 +305,11 @@ int16 SonyOpen([[maybe_unused]] uint32 pb, uint32 dce)
 
 			// Disk in drive?
 			if (SysIsDiskInserted(info->fh)) {
-				if (SysGetFileSize(info->fh) < 800 * 1024) {
-					// A 400K disk: the ROM would try to start up from it, but boot blocks
-					// that old crash it (Sad Mac). Insert it once the system is running.
-					D(bug(" 400K disk, inserting after startup\n"));
+				if (!info->may_boot || SysGetFileSize(info->fh) < 800 * 1024) {
+					// Only the chosen startup floppy is there for the ROM to find. A 400K
+					// disk never is: boot blocks that old crash it (Sad Mac). The rest
+					// go in once the system is running.
+					D(bug(" inserting after startup\n"));
 					info->reinsert_after_boot = true;
 				} else {
 					WriteMacInt8(info->status + dsDiskInPlace, 1);	// Inserted removable disk
@@ -400,7 +408,7 @@ int16 SonyControl(uint32 pb, uint32 dce)
 			// The Start Manager ejects floppies without boot blocks while looking
 			// for a startup disk. A user would push the disk back in afterwards;
 			// do that here, because an ejected image could never come back.
-			// 400K disks held back by SonyOpen() go in here too.
+			// 400K disks and other non-startup disks held back by SonyOpen() go in here too.
 			drive_vec::iterator info, end = drives.end();
 			for (info = drives.begin(); info != end; ++info) {
 				if (info->reinsert_after_boot) {

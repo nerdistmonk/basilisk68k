@@ -192,7 +192,7 @@ static drive_vec::iterator get_drive_info(int num, uint16 driverRefNum)
 static void find_hfs_partition(cdrom_drive_info &info)
 {
 	info.start_byte = 0;
-	uint8 *map = new uint8[512];
+	uint8 map[512];
 	D(bug("Looking for HFS partitions on CD-ROM...\n"));
 	
 	// Search first 64 blocks for HFS partition
@@ -216,7 +216,6 @@ static void find_hfs_partition(cdrom_drive_info &info)
 			break;
 		}
 	}
-	delete[] map;
 }
 
 
@@ -321,7 +320,7 @@ void CDROMInit(void)
 	while ((str = PrefsFindString("cdrom", index++)) != NULL) {
 		void *fh = Sys_open(str, true, true);
 		if (fh)
-			drives.push_back(cdrom_drive_info(fh));
+			drives.insert(PrefsIsBootVolume(str) ? drives.begin() : drives.end(), cdrom_drive_info(fh));
 	}
 
 	if (drives.empty()) {

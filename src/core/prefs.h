@@ -56,6 +56,9 @@ extern int32 PrefsFindInt32(const char *name);
 
 extern void PrefsRemoveItem(const char *name, int index = 0);
 
+// Whether a "disk", "cdrom" or "floppy" entry is the one the "bootvolume" item names
+extern bool PrefsIsBootVolume(const char *entry);
+
 /*
  *  Definition of preferences items
  */

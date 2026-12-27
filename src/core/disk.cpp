@@ -119,7 +119,7 @@ static void find_hfs_partition(disk_drive_info &info)
 {
 	info.start_byte = 0;
 	info.num_blocks = 0;
-	uint8 *map = new uint8[512];
+	uint8 map[512];
 
 	// Search first 64 blocks for HFS partition
 	for (int i=0; i<64; i++) {
@@ -147,7 +147,6 @@ static void find_hfs_partition(disk_drive_info &info)
 			break;
 		}
 	}
-	delete[] map;
 }
 
 
@@ -172,7 +171,9 @@ void DiskInit(void)
 		}
 		void *fh = Sys_open(str, read_only);
 		if (fh)
-			drives.push_back(disk_drive_info(fh, SysIsReadOnly(fh)));
+			// The startup volume goes first, to get the lowest drive number
+			drives.insert(PrefsIsBootVolume(str) ? drives.begin() : drives.end(),
+			              disk_drive_info(fh, SysIsReadOnly(fh)));
 	}
 }
 

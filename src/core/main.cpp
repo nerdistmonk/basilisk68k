@@ -45,6 +45,27 @@
 #include "debug.h"
 
 /*
+ *  Driver the Mac should try to start up from: the one holding "bootvolume",
+ *  otherwise "bootdriver" (0 = the ROM's own order)
+ */
+
+static int16 BootDriverRefNum(void)
+{
+	static const struct {
+		const char *item;
+		int refnum;
+	} kinds[] = { { "floppy", SonyRefNum }, { "cdrom", CDROMRefNum }, { "disk", DiskRefNum } };
+	for (const auto &kind : kinds) {
+		const char *str;
+		for (int i = 0; (str = PrefsFindString(kind.item, i)) != NULL; i++)
+			if (PrefsIsBootVolume(str))
+				return kind.refnum;
+	}
+	return PrefsFindInt32("bootdriver");
+}
+
+
+/*
  *  Initialize everything, returns false on error
  */
 
@@ -108,7 +129,7 @@ bool InitAll(const char *vmdir)
 	int16 i16 = PrefsFindInt32("bootdrive");
 	XPRAM[0x78] = i16 >> 8;
 	XPRAM[0x79] = i16 & 0xff;
-	i16 = PrefsFindInt32("bootdriver");
+	i16 = BootDriverRefNum();
 	XPRAM[0x7a] = i16 >> 8;
 	XPRAM[0x7b] = i16 & 0xff;
 

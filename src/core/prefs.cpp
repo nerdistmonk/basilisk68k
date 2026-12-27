@@ -321,6 +321,16 @@ void PrefsReplaceInt32(const char *name, int32 val)
  *  Get prefs items
  */
 
+bool PrefsIsBootVolume(const char *entry)
+{
+	const char *boot = PrefsFindString("bootvolume");
+	if (boot == NULL)
+		return false;
+	if (*entry == '*')	// read-only marker, not part of the path
+		entry++;
+	return strcmp(entry, boot) == 0;
+}
+
 const char *PrefsFindString(const char *name, int index)
 {
 	prefs_node *p = find_node(name, TYPE_STRING, index);

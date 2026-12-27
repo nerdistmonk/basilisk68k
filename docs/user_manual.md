@@ -67,7 +67,7 @@ If you change compilers, delete the build directory first so CMake does not reus
 
 1. Put your ROM file next to the executable, or in the directory you start it from, and name it `ROM`. Otherwise choose it in the settings window (System tab).
 2. Run `build/release/basilisk68k`. The settings window opens.
-3. On the **Volumes** tab, click **Add...** and pick your boot disk image. To make a new blank disk, click **Create...**.
+3. On the **Volumes** tab, click **Add...** and pick your boot disk image. To make a new blank disk, click **Create...**. To start from an install floppy or CD instead, add it, tick **Floppy** or **CD-ROM**, and tick its **Boot** box.
 4. Click **Start** (or press Ctrl+S).
 
 If the ROM is missing, the emulator asks you to find one instead of starting.
@@ -94,6 +94,7 @@ Settings are stored in your settings file (see [Settings files](#8-settings-file
 ### Disks
 - **Add...** attaches an image or device. **Remove** detaches it.
 - **Create...** makes a new image. Name it, then give a size in MB, or pick **1.44MB**, **800KB** or **400KB** for a formatted floppy image.
+- Tick **Boot** next to the disk, floppy or CD-ROM the Mac should start up from; only one can be ticked, and it wins over everything else. With none ticked, the Mac starts from the topmost hard disk, and never by itself from a floppy or CD-ROM: to install Mac OS from floppies or a CD, tick its Boot box, or a Mac with a blank hard disk shows a flashing question mark.
 - Tick **Floppy** to present a volume as a floppy disk, or **CD-ROM** for a CD image. See the readme sections on [floppy disks](../readme.md#floppy-disks) and [CD-ROM](../readme.md#cd-rom).
 - A new `.hdv` image can also be used by IIGS-Emu when formatted as HFS.
 

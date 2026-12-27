@@ -1195,6 +1195,14 @@ The final release binary is byte-identical to the one built from `4804f787` and 
 
 ## Verification log (completed work)
 
+### Boot column in the volumes list
+
+User, 2026-12-27: "get rid of the damn list, have a new checkbox row that says Boot"; "boot tick overrides all, only one tick is permitted"; "carefully remove" the floppy tick's ability to boot.
+
+- The "Boot from:" list is gone. A ticked row is saved as `bootvolume`; its image goes first in its driver (the ROM ignores the `bootdrive` number) and XPRAM names that driver.
+- Without the tick, floppies are held out of the drive until the system is running, so none starts the Mac. A hand-set `bootdriver -5` without `bootvolume` still does. An old `bootdriver -62` still starts the CD, and shows as a tick on the first CD-ROM.
+- Tested on the IIci ROM with two system disks, floppy and CD copies of them, and Apple's Disk Tools and Install Disk 1: every tick starts from that volume, no tick from the top hard disk. With a blank hard disk and an unticked install floppy the Mac shows the flashing question mark.
+
 ### Several shared folders, listed with the other volumes
 
 User, 2026-12-27: "how hard would it be to have multiple shared folders? (and we alter the volumes window so shared folders are just part of the volumes list now...)".
