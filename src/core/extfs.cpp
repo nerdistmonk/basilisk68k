@@ -670,7 +670,7 @@ void ExtFSInit(void)
 	vol = volumes;
 	const char *path;
 	for (int i = 0; (path = PrefsFindString("extfs", i)) != NULL; i++)
-		if (*path)
+		if (*path && !PrefsIsVolumeOff(path))
 			add_shared_folder(path);
 }
 

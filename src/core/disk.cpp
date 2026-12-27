@@ -164,6 +164,8 @@ void DiskInit(void)
 	int index = 0;
 	const char *str;
 	while ((str = PrefsFindString("disk", index++)) != NULL) {
+		if (PrefsIsVolumeOff(str))
+			continue;
 		bool read_only = false;
 		if (str[0] == '*') {
 			read_only = true;

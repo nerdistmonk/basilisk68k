@@ -151,6 +151,8 @@ void SonyInit(void)
 	int index = 0;
 	const char *str;
 	while ((str = PrefsFindString("floppy", index++)) != NULL) {
+		if (PrefsIsVolumeOff(str))
+			continue;
 		bool boot = PrefsIsBootVolume(str);
 		// Without a ticked startup volume, a hand-set "bootdriver -5" still means floppy
 		bool may_boot = boot || (PrefsFindString("bootvolume") == NULL && PrefsFindInt32("bootdriver") == SonyRefNum);

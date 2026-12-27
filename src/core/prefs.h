@@ -59,6 +59,9 @@ extern void PrefsRemoveItem(const char *name, int index = 0);
 // Whether a "disk", "cdrom" or "floppy" entry is the one the "bootvolume" item names
 extern bool PrefsIsBootVolume(const char *entry);
 
+// Whether a "volumeoff" item names a "disk", "cdrom", "floppy" or "extfs" entry
+extern bool PrefsIsVolumeOff(const char *entry);
+
 /*
  *  Definition of preferences items
  */

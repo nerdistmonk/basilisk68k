@@ -318,6 +318,8 @@ void CDROMInit(void)
 	int index = 0;
 	const char *str;
 	while ((str = PrefsFindString("cdrom", index++)) != NULL) {
+		if (PrefsIsVolumeOff(str))
+			continue;
 		void *fh = Sys_open(str, true, true);
 		if (fh)
 			drives.insert(PrefsIsBootVolume(str) ? drives.begin() : drives.end(), cdrom_drive_info(fh));

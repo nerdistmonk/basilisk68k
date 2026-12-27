@@ -102,6 +102,7 @@ struct volume_t {
 	bool cdrom;
 	bool floppy;	// in the Mac's floppy drive (prefs "floppy"): ejectable, like a real floppy
 	bool boot;		// the Mac starts up from this one (prefs "bootvolume"); at most one
+	bool on;		// plugged in; off keeps it listed but hidden from the Mac (prefs "volumeoff")
 };
 
 struct editor_t {
@@ -312,6 +313,17 @@ static std::string file_size_text(const std::string &path)
 
 static void add_volume(const std::string &path, bool cdrom, bool floppy = false)
 {
+	// Adding one that is switched off plugs it back in
+	for (size_t i = 0; i < ed.volumes.size(); i++) {
+		volume_t &old = ed.volumes[i];
+		if (!old.on && !old.folder && old.path == path) {
+			old.on = true;
+			old.cdrom = cdrom;
+			old.floppy = floppy;
+			ed.selected_volume = (int)i;
+			return;
+		}
+	}
 	volume_t v;
 	v.path = path;
 	v.size = file_size_text(path);
@@ -319,6 +331,7 @@ static void add_volume(const std::string &path, bool cdrom, bool floppy = false)
 	v.cdrom = cdrom;
 	v.floppy = floppy;
 	v.boot = false;
+	v.on = true;
 	ed.volumes.push_back(v);
 }
 
@@ -339,6 +352,7 @@ static void add_folder(const std::string &path)
 	v.cdrom = false;
 	v.floppy = false;
 	v.boot = false;
+	v.on = true;
 	ed.volumes.push_back(v);
 }
 
@@ -355,6 +369,7 @@ static void share_folder(const std::string &path)
 	for (size_t i = 0; i < ed.volumes.size(); i++) {
 		if (ed.volumes[i].folder && found && stat(ed.volumes[i].path.c_str(), &other) == 0
 		 && other.st_dev == st.st_dev && other.st_ino == st.st_ino) {
+			ed.volumes[i].on = true;
 			ed.selected_volume = (int)i;
 			return;
 		}
@@ -363,7 +378,7 @@ static void share_folder(const std::string &path)
 		add_folder(path);
 }
 
-// Saves the volume list to the disk, cdrom, floppy, extfs and bootvolume prefs
+// Saves the volume list to the disk, cdrom, floppy, extfs, bootvolume and volumeoff prefs
 static void save_volumes(void)
 {
 	while (PrefsFindString("disk"))
@@ -376,12 +391,16 @@ static void save_volumes(void)
 		PrefsRemoveItem("extfs");
 	while (PrefsFindString("bootvolume"))
 		PrefsRemoveItem("bootvolume");
+	while (PrefsFindString("volumeoff"))
+		PrefsRemoveItem("volumeoff");
 	// The Boot column is the only choice of startup volume made here
 	PrefsReplaceInt32("bootdriver", 0);
 	PrefsReplaceInt32("bootdrive", 0);
 	for (size_t i = 0; i < ed.volumes.size(); i++) {
 		if (ed.volumes[i].boot)
 			PrefsAddString("bootvolume", ed.volumes[i].path.c_str() + (ed.volumes[i].path[0] == '*' ? 1 : 0));
+		if (!ed.volumes[i].on)
+			PrefsAddString("volumeoff", ed.volumes[i].path.c_str() + (ed.volumes[i].path[0] == '*' ? 1 : 0));
 		if (ed.volumes[i].folder)
 			PrefsAddString("extfs", ed.volumes[i].path.c_str());
 		else if (ed.volumes[i].cdrom)
@@ -416,6 +435,8 @@ static void load_volumes(void)
 	while ((str = PrefsFindString("extfs", index++)) != NULL)
 		if (*str)
 			add_folder(str);
+	for (auto &v : ed.volumes)
+		v.on = !PrefsIsVolumeOff(v.path.c_str());
 	// Tick the startup volume. Settings from before the Boot column named a driver
 	// instead ("CD-ROM" in the old "Boot from" list): tick its first volume.
 	int32_t driver = PrefsFindString("bootvolume") ? 0 : PrefsFindInt32("bootdriver");
@@ -712,9 +733,10 @@ static void move_volume(int from, int to)
 static void draw_volume_table(void)
 {
 	int move_from = -1, move_to = -1;
-	if (ImGui::BeginTable("volumes", 6, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY,
+	if (ImGui::BeginTable("volumes", 7, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY,
 	                      ImVec2(0, 220))) {
 		ImGui::TableSetupScrollFreeze(0, 1);
+		ImGui::TableSetupColumn("On", ImGuiTableColumnFlags_WidthFixed, 30);
 		ImGui::TableSetupColumn("Location");
 		ImGui::TableSetupColumn("Type", ImGuiTableColumnFlags_WidthFixed, 70);
 		ImGui::TableSetupColumn("Boot", ImGuiTableColumnFlags_WidthFixed, 50);
@@ -725,7 +747,7 @@ static void draw_volume_table(void)
 		for (int i = 0; i < (int)ed.volumes.size(); i++) {
 			volume_t &v = ed.volumes[i];
 			ImGui::TableNextRow();
-			ImGui::TableSetColumnIndex(0);
+			ImGui::TableSetColumnIndex(1);
 			std::string row = v.path + "##volume" + std::to_string(i);
 			// Selectable pads half the item spacing above and below, so a frame-height size fills the row beside the checkbox.
 			ImGui::PushStyleVar(ImGuiStyleVar_SelectableTextAlign, ImVec2(0.0f, 0.5f));
@@ -748,25 +770,30 @@ static void draw_volume_table(void)
 				}
 				ImGui::EndDragDropTarget();
 			}
-			ImGui::TableSetColumnIndex(1);
+			ImGui::TableSetColumnIndex(0);
+			std::string on_id = "##on" + std::to_string(i);
+			ImGui::Checkbox(on_id.c_str(), &v.on);
+			ImGui::TableSetColumnIndex(2);
 			ImGui::AlignTextToFramePadding();
 			ImGui::TextUnformatted(v.folder ? "Folder" : v.cdrom ? "CD-ROM" : v.floppy ? "Floppy" : "Disk");
 			if (!v.folder) {
-				ImGui::TableSetColumnIndex(2);
+				ImGui::BeginDisabled(!v.on);
+				ImGui::TableSetColumnIndex(3);
 				std::string boot_id = "##boot" + std::to_string(i);
 				if (ImGui::Checkbox(boot_id.c_str(), &v.boot) && v.boot)
 					for (auto &other : ed.volumes)
 						other.boot = &other == &v;
-				ImGui::TableSetColumnIndex(3);
+				ImGui::TableSetColumnIndex(4);
 				std::string cd_id = "##cdrom" + std::to_string(i);
 				if (ImGui::Checkbox(cd_id.c_str(), &v.cdrom) && v.cdrom)
 					v.floppy = false;	// a volume goes in one kind of drive
-				ImGui::TableSetColumnIndex(4);
+				ImGui::TableSetColumnIndex(5);
 				std::string fd_id = "##floppy" + std::to_string(i);
 				if (ImGui::Checkbox(fd_id.c_str(), &v.floppy) && v.floppy)
 					v.cdrom = false;
+				ImGui::EndDisabled();
 			}
-			ImGui::TableSetColumnIndex(5);
+			ImGui::TableSetColumnIndex(6);
 			ImGui::AlignTextToFramePadding();
 			ImGui::TextUnformatted(v.size.c_str());
 		}

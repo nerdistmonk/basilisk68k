@@ -58,7 +58,7 @@ static int16 BootDriverRefNum(void)
 	for (const auto &kind : kinds) {
 		const char *str;
 		for (int i = 0; (str = PrefsFindString(kind.item, i)) != NULL; i++)
-			if (PrefsIsBootVolume(str))
+			if (PrefsIsBootVolume(str) && !PrefsIsVolumeOff(str))
 				return kind.refnum;
 	}
 	return PrefsFindInt32("bootdriver");

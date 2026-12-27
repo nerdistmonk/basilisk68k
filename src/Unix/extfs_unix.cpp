@@ -52,7 +52,7 @@ void extfs_init(void)
 	const char *def = extfs_default_root();
 	const char *path;
 	for (int i = 0; def != NULL && (path = PrefsFindString("extfs", i)) != NULL; i++) {
-		if (strcmp(path, def) == 0 && mkdir(path, 0755) < 0 && errno != EEXIST)
+		if (strcmp(path, def) == 0 && !PrefsIsVolumeOff(path) && mkdir(path, 0755) < 0 && errno != EEXIST)
 			fprintf(stderr, "WARNING: Unable to create shared folder %s (%s)\n", path, strerror(errno));
 	}
 }

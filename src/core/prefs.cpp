@@ -331,6 +331,17 @@ bool PrefsIsBootVolume(const char *entry)
 	return strcmp(entry, boot) == 0;
 }
 
+bool PrefsIsVolumeOff(const char *entry)
+{
+	if (*entry == '*')
+		entry++;
+	const char *off;
+	for (int i = 0; (off = PrefsFindString("volumeoff", i)) != NULL; i++)
+		if (strcmp(entry, off) == 0)
+			return true;
+	return false;
+}
+
 const char *PrefsFindString(const char *name, int index)
 {
 	prefs_node *p = find_node(name, TYPE_STRING, index);

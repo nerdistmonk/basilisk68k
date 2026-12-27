@@ -94,6 +94,7 @@ Settings are stored in your settings file (see [Settings files](#8-settings-file
 ### Disks
 - **Add...** attaches an image or device. **Remove** detaches it.
 - **Create...** makes a new image. Name it, then give a size in MB, or pick **1.44MB**, **800KB** or **400KB** for a formatted floppy image.
+- Untick **On** to unplug a disk, floppy, CD-ROM or shared folder without removing it from the list: the Mac does not see it until you tick it again (pref `volumeoff`). An unplugged volume cannot be the startup disk.
 - Tick **Boot** next to the disk, floppy or CD-ROM the Mac should start up from; only one can be ticked, and it wins over everything else. With none ticked, the Mac starts from the topmost hard disk, and never by itself from a floppy or CD-ROM: to install Mac OS from floppies or a CD, tick its Boot box, or a Mac with a blank hard disk shows a flashing question mark.
 - Tick **Floppy** to present a volume as a floppy disk, or **CD-ROM** for a CD image. See the readme sections on [floppy disks](../readme.md#floppy-disks) and [CD-ROM](../readme.md#cd-rom).
 - A new `.hdv` image can also be used by IIGS-Emu when formatted as HFS.

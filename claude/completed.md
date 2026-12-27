@@ -1195,6 +1195,13 @@ The final release binary is byte-identical to the one built from `4804f787` and 
 
 ## Verification log (completed work)
 
+### On column in the volumes list
+
+User, 2026-12-27: "a column named \"ON/OFF\", if the disk in unchecked, it's like it's totally unplugged"; shared folders too.
+
+- Unticked rows keep their `disk`/`cdrom`/`floppy`/`extfs` line, so list order does not change, and are named by a `volumeoff` line, which the drivers and ExtFS skip. An off row keeps its other ticks, greyed. Adding it again switches it back on.
+- Tested: disks, floppy, CD and folders off, an off `bootvolume`, and save and reopen in the settings window.
+
 ### Boot column in the volumes list
 
 User, 2026-12-27: "get rid of the damn list, have a new checkbox row that says Boot"; "boot tick overrides all, only one tick is permitted"; "carefully remove" the floppy tick's ability to boot.
