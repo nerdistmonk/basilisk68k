@@ -16,7 +16,6 @@ None.
 
 ## Open decisions/Planned Work
 
-- The review of code that had never been run (2026-12-08) is finished: serial (`f33c6a9b`), CD drives (`25aaa298`), floppy drives (`4a4e3478`, then `56105dd4` and `dc1bf5cc`) and SCSI (removed, `f948a358`); the startup chime (`6393983f`) one-bin-per-track cue sheets (`67658e58`) and the Quadra 650's own model ID (`522e6456`) came after it. All are in `completed.md`.
 - Left from serial: parity on a real wire is unverified (see `completed.md`, Serial port rework).
 - Add vendored HFS Utils to allow for repair/clean of images from the config gui?
 - Vendor AppleBridge and wire it into the emulator for enhanced debug work?
@@ -28,6 +27,7 @@ None.
 
 ## Repo notes
 
+- Most of the toolchain can be found in 'nerdistmonk/MonkDevKit', reference materials and other copyrighted items must be acquired from the User.
 - fs-uae is the only reference for CPU and FPU behaviour. Don't use other emulators' code or manuals over it.
 - `origin` is `nerdistmonk/basilisk68k`. The `upstream` remote is `kanjitalk755/macemu`. basilisk68k is a separate project, and nothing is synced from upstream.
 - Use `git log --all` without a path filter. Path-filtered logs miss the history from before the flatten (`f53a9e6a`).
