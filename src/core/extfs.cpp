@@ -45,6 +45,8 @@
 
 #include <unistd.h>
 #include <dirent.h>
+#include <algorithm>
+#include <utility>
 
 #include "cpu_emulation.h"
 #include "emul_op.h"
@@ -100,6 +102,9 @@ static char FS_NAME[32], VOLUME_NAME[32];
 static char RootPath[MAX_PATH_LENGTH];
 static bool ready = false;
 static struct stat root_stat;
+static uint32 mounted_vcb;		// Mac address of our VCB, 0 while not mounted
+static time_t vol_mtime;		// Volume modification date, see ExtFSInterrupt()
+static time_t root_changed;		// When ExtFSInterrupt() last saw the root folder change
 
 // File system ID/media type
 const int16 MY_FSID = EMULATOR_ID_2;
@@ -151,8 +156,10 @@ struct FSItem {
 	FSItem *parent;			// Pointer to parent
 	char *name;				// Object name (C string) - Host OS
 	char guest_name[32];	// Object name (C string) - Guest OS
-	time_t mtime;			// Modification time for get_cat_info caching
+	time_t mtime = 0;		// Modification time for get_cat_info caching
 	int cache_dircount;		// Cached number of files in directory
+	bool watched = false;	// Folder the Mac has seen, see ExtFSInterrupt()
+	struct timespec seen = {};	// Its modification time when last looked at
 };
 
 static FSItem *first_fs_item, *last_fs_item;
@@ -418,6 +425,8 @@ static void swap_identities(FSItem *a, FSItem *b)
 	uint32 t = a->id;
 	a->id = b->id;
 	b->id = t;
+	std::swap(a->watched, b->watched);
+	std::swap(a->seen, b->seen);
 }
 
 
@@ -552,7 +561,52 @@ void ExtFSInit(void)
 		if (!S_ISDIR(root_stat.st_mode))
 			return;
 		ready = true;
+		vol_mtime = root_stat.st_mtime;
+		p->watched = true;
+		p->seen = root_stat.st_mtim;
 	}
+}
+
+
+/*
+ *  Called once a second. Host programs can change the shared folder at any
+ *  time, and the Finder only looks for changes on a volume whose modification
+ *  date has moved, so move it when a folder the Mac has seen changes. Any
+ *  change of a folder's date counts, as host programs can also set old or
+ *  future dates.
+ */
+
+void ExtFSInterrupt(void)
+{
+	if (mounted_vcb == 0)
+		return;
+
+	// This may run while a File Manager call is calling into the Mac
+	const int saved_errno = errno;
+	char saved_path[MAX_PATH_LENGTH];
+	memcpy(saved_path, full_path, sizeof(full_path));
+
+	bool changed = false, root_has_changed = false;
+	for (FSItem *p = first_fs_item; p != NULL; p = p->next) {
+		struct stat st;
+		if (p->watched && get_path_for_fsitem(p) && stat(full_path, &st) == 0
+		 && (st.st_mtim.tv_sec != p->seen.tv_sec || st.st_mtim.tv_nsec != p->seen.tv_nsec)) {
+			p->seen = st.st_mtim;
+			p->mtime = 0;	// count its entries again
+			changed = true;
+			if (p->id == ROOT_ID)
+				root_has_changed = true;
+		}
+	}
+	if (changed) {
+		vol_mtime = std::max(time(NULL), vol_mtime + 1);
+		if (root_has_changed)
+			root_changed = vol_mtime;
+		WriteMacInt32(mounted_vcb + vcbLsMod, TimeToMacTime(vol_mtime));
+	}
+
+	memcpy(full_path, saved_path, sizeof(full_path));
+	errno = saved_errno;
 }
 
 
@@ -587,6 +641,7 @@ void InstallExtFS(void)
 	M68kRegisters r;
 
 	D(bug("InstallExtFS\n"));
+	mounted_vcb = 0;	// a restarted Mac has no VCB of ours yet
 	if (!ready)
 		return;
 
@@ -1175,7 +1230,7 @@ static int16 fs_volume_mount(uint32 pb)
 	// Init VCB
 	WriteMacInt16(vcb + vcbSigWord, 0x4244);
 	WriteMacInt32(vcb + vcbCrDate, 0);
-	WriteMacInt32(vcb + vcbLsMod, TimeToMacTime(root_stat.st_mtime));
+	WriteMacInt32(vcb + vcbLsMod, TimeToMacTime(vol_mtime));
 	WriteMacInt32(vcb + vcbVolBkUp, 0);
 	WriteMacInt16(vcb + vcbNmFls, 1);			//!!
 	WriteMacInt16(vcb + vcbNmRtDirs, 1);		//!!
@@ -1199,6 +1254,7 @@ static int16 fs_volume_mount(uint32 pb)
 	D(bug("  UTAddNewVCB() returned %d, vRefNum %d\n", r.d[0], vRefNum));
 	if (r.d[0] & 0xffff)
 		return (int16)r.d[0];
+	mounted_vcb = vcb;
 
 	// Post diskInsertEvent
 	D(bug("  posting diskInsertEvent\n"));
@@ -1219,6 +1275,7 @@ static int16 fs_unmount_vol(uint32 vcb)
 
 	// Remove and free VCB
 	D(bug("  freeing VCB\n"));
+	mounted_vcb = 0;
 	r.a[0] = vcb;
 	Execute68k(fs_data + fsDisposeVCB, &r);
 	D(bug("  UTDisposeVCB() returned %d\n", r.d[0]));
@@ -1236,7 +1293,7 @@ static int16 fs_get_vol_info(uint32 pb, bool hfs, uint32 vcb)
 	if (ReadMacInt32(pb + ioNamePtr))
 		pstrcpy((char *)Mac2HostAddr(ReadMacInt32(pb + ioNamePtr)), VOLUME_NAME);
 	WriteMacInt32(pb + ioVCrDate, 0);
-	WriteMacInt32(pb + ioVLsMod, TimeToMacTime(root_stat.st_mtime));
+	WriteMacInt32(pb + ioVLsMod, TimeToMacTime(vol_mtime));
 	WriteMacInt16(pb + ioVAtrb, 0);
 	WriteMacInt16(pb + ioVNmFls, 1);			//!!
 	WriteMacInt16(pb + ioVBitMap, 0);
@@ -1546,6 +1603,13 @@ static int16 fs_get_cat_info(uint32 pb)
 		struct stat fst;
 		if (make_root_path(finder_dir, NULL, EXTFS_MACOS_DIR) && stat(finder_dir, &fst) == 0 && fst.st_mtime > mtime)
 			mtime = fst.st_mtime;
+		// The newer of two dates can stay the same when a host program backdates
+		// the root folder, and the Finder would then not list it again
+		mtime = std::max(mtime, root_changed);
+	}
+	if (S_ISDIR(st.st_mode) && !fs_item->watched) {
+		fs_item->watched = true;
+		fs_item->seen = st.st_mtim;
 	}
 	bool cached = true;
 	if (mtime > fs_item->mtime) {

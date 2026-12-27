@@ -1195,6 +1195,16 @@ The final release binary is byte-identical to the one built from `4804f787` and 
 
 ## Verification log (completed work)
 
+### Shared folder: open Finder windows follow changes made on the host
+
+User, 2026-12-27: "why is it I gotta close/reopen the finder window for the shared folder to see files linux added to it?"
+
+- Cause: the volume's modification date was read once at startup, and the Finder only looks for changes on a volume whose date has moved.
+- Fix, in the emulator only (no Mac extension): once a second `ExtFSInterrupt` (`extfs.cpp`) compares the dates of the folders the Mac has seen and, on any change, moves the volume date forward. The root folder also reports that time, so a backdated root is still listed again.
+- Verified (IIci, GCC 16.2.0): with the window open, additions and removals show within about 7 s, including in a subfolder, after a Mac-side delete, after a restart and with backdated or future-dated folders (ASan/UBSan: only the known monitor leak). With 1000 folders: 3.9 s, about 7 ms of checking per second.
+- Not covered: a file edited in place keeps its old size and date in an open window until something is added or removed.
+- One startup froze during the 1000-folder test on the new build; it did not recur in 3 startups, 3 more with clicks during startup, or 3 on the previous build. Cause unknown.
+
 "Runtime" means run under Xvfb as `macemutest`. "Build" means compile-only.
 
 ### User report (user's machine, not the sandbox)

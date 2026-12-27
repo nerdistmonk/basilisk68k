@@ -25,6 +25,7 @@ extern void ExtFSInit(void);
 extern void ExtFSExit(void);
 
 extern void InstallExtFS(void);
+extern void ExtFSInterrupt(void);
 
 extern int16 ExtFSComm(uint16 message, uint32 paramBlock, uint32 globalsPtr);
 extern int16 ExtFSHFS(uint32 vcb, uint16 selectCode, uint32 paramBlock, uint32 globalsPtr, int16 fsid);
