@@ -78,7 +78,7 @@ The window has six tabs and **Start** and **Quit** buttons.
 
 | Tab | What it holds |
 |---|---|
-| **Volumes** | Hard disk, floppy and CD-ROM images and drives, and the shared folder. |
+| **Volumes** | Hard disk, floppy and CD-ROM images and drives, and shared folders. |
 | **Audio/Video** | Screen size and colour depth, renderer (OpenGL, Software or Vulkan), scaling, number of monitors, sound and startup chime. |
 | **Input** | Keyboard, mouse wheel and gamepad settings, including **Remap Controller...**. |
 | **Ports** | Serial ports, Ethernet, scanner, printing and the gdb server port. |
@@ -97,8 +97,8 @@ Settings are stored in your settings file (see [Settings files](#8-settings-file
 - Tick **Floppy** to present a volume as a floppy disk, or **CD-ROM** for a CD image. See the readme sections on [floppy disks](../readme.md#floppy-disks) and [CD-ROM](../readme.md#cd-rom).
 - A new `.hdv` image can also be used by IIGS-Emu when formatted as HFS.
 
-### Shared folder
-The shared folder (default `~/MacOS Shared`) appears on the Mac as a disk named "Unix". Finder information is kept in a hidden `.macos` folder inside it. Move or rename files from the Mac, not from Linux, or they lose their Finder info and resource forks. See the readme's [Shared Folder](../readme.md#shared-folder) section.
+### Shared folders
+**Add Folder...** shares a Linux folder with the Mac, where it appears as a disk named after the folder. Up to 8 can be shared (default `~/MacOS Shared`); the **Type** column shows which volumes are folders. Finder information is kept in a hidden `.macos` folder inside each one. Move or rename files from the Mac, not from Linux, or they lose their Finder info and resource forks. See the readme's [Shared Folders](../readme.md#shared-folders) section.
 
 ### CPU speed limit
 Off by default, the emulated Mac runs as fast as your PC allows. Turn on the limit on the System tab to lock it to the speed of a real IIci or Quadra 650, which fixes software that misbehaves when too fast. Ctrl+F12 toggles it while the Mac runs (configurable with `speedhotkey`).

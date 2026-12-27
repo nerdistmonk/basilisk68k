@@ -32,7 +32,7 @@ prefs_desc common_prefs_items[] = {
 	{"disk", TYPE_STRING, true,       "device/file name of Mac volume"},
 	{"floppy", TYPE_STRING, true,     "device/file name of Mac floppy drive"},
 	{"cdrom", TYPE_STRING, true,      "device/file names of Mac CD-ROM drive"},
-	{"extfs", TYPE_STRING, false,     "root path of ExtFS"},
+	{"extfs", TYPE_STRING, true,      "shared folder (may be given more than once)"},
 	{"screen", TYPE_STRING, false,    "video mode"},
 	{"seriala", TYPE_STRING, false,   "device name of Mac serial port A"},
 	{"serialb", TYPE_STRING, false,   "device name of Mac serial port B"},

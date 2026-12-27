@@ -72,6 +72,7 @@ enum {
 	notOpenErr		= -28,
 	dskFulErr		= -34,
 	nsvErr			= -35,
+	volOnLinErr		= -55,
 	ioErr			= -36,
 	bdNamErr		= -37,
 	fnOpnErr		= -38,

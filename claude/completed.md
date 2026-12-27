@@ -1195,6 +1195,16 @@ The final release binary is byte-identical to the one built from `4804f787` and 
 
 ## Verification log (completed work)
 
+### Several shared folders, listed with the other volumes
+
+User, 2026-12-27: "how hard would it be to have multiple shared folders? (and we alter the volumes window so shared folders are just part of the volumes list now...)".
+
+- `extfs` may be given up to 8 times (`EXTFS_MAX_FOLDERS`). Each folder is its own drive and volume (`SharedVolume` in `extfs.cpp`) with its own file list, named after the folder (27 characters, numbered if two match). The name stays locked (`kNoVNEdit`).
+- A call picks its volume from the VCB, and `get_current_dir` refuses a path that resolves to another volume. CNIDs stay unique over all volumes.
+- Settings: the file's `extfs` lines replace the default; an empty `extfs ` line means none; `--extfs` replaces the file's. The Volumes tab lists folders with a Type column.
+- Verified (IIci, GCC 16.2.0): a guest File Manager test gave the same results on 1, 3 and 8 folders as the old build did on its one, and renames or moves naming another volume failed (-37). Finder copy between two folders (subfolder, 3MB file, resource forks, type/creator), replace and Empty Trash checked byte for byte; eject, restart and live refresh (2-3 s) work. ASan/UBSan: only the known monitor leak and libslirp alignment reports.
+- Not covered: aliases made to the old "Unix" disk may need remaking.
+
 ### Shared folder: open Finder windows follow changes made on the host
 
 User, 2026-12-27: "why is it I gotta close/reopen the finder window for the shared folder to see files linux added to it?"

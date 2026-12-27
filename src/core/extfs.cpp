@@ -38,6 +38,7 @@
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <string.h>
+#include <strings.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <fcntl.h>
@@ -95,16 +96,8 @@ enum {
 static uint32 fs_data = 0;		// Mac address of global data
 
 
-// File system and volume name
-static char FS_NAME[32], VOLUME_NAME[32];
-
-// This directory is our root (read from prefs)
-static char RootPath[MAX_PATH_LENGTH];
-static bool ready = false;
-static struct stat root_stat;
-static uint32 mounted_vcb;		// Mac address of our VCB, 0 while not mounted
-static time_t vol_mtime;		// Volume modification date, see ExtFSInterrupt()
-static time_t root_changed;		// When ExtFSInterrupt() last saw the root folder change
+// File system name
+static char FS_NAME[32];
 
 // File system ID/media type
 const int16 MY_FSID = EMULATOR_ID_2;
@@ -122,8 +115,10 @@ const int STACK_SIZE = 0x10000;
 const int AL_BLK_SIZE = 0x4000;
 const int CLUMP_SIZE = 0x4000;
 
-// Drive number of our pseudo-drive
-static int drive_number;
+// Longest name MacOS allows for a volume
+const size_t MAX_VOLUME_NAME = 27;
+
+const int SIZEOF_DrvStatus = fsFSD - fsDrvStatus;
 
 
 // Disk/drive icon
@@ -162,9 +157,46 @@ struct FSItem {
 	struct timespec seen = {};	// Its modification time when last looked at
 };
 
-static FSItem *first_fs_item, *last_fs_item;
+// A shared folder (read from prefs), seen by the Mac as a disk of its own
+struct SharedVolume {
+	char root[MAX_PATH_LENGTH];		// Host path
+	char guest_name[32];			// Volume name (C string)
+	char name[32];					// Volume name (Pascal string)
+	uint32 date;					// Volume creation date, tells the volumes apart
+	int drive_number;				// Drive number of its pseudo-drive
+	uint32 drv_status;				// Mac address of its Drive Status record
+	uint32 vcb;						// Mac address of its VCB, 0 while not mounted
+	time_t mod_time;				// Volume modification date, see ExtFSInterrupt()
+	time_t root_changed;			// When ExtFSInterrupt() last saw the root folder change
+	FSItem *first_item, *last_item;
+};
 
-static uint32 next_cnid = fsUsrCNID;	// Next available CNID
+static SharedVolume volumes[EXTFS_MAX_FOLDERS];
+static int num_volumes = 0;
+static SharedVolume *vol = volumes;		// The volume the current call is about
+
+static uint32 next_cnid = fsUsrCNID;	// Next available CNID (unique over all volumes)
+
+
+/*
+ *  Find a volume, NULL if there is none
+ */
+
+static SharedVolume *find_volume_by_vcb(uint32 vcb)
+{
+	for (int i = 0; i < num_volumes; i++)
+		if (vcb != 0 && volumes[i].vcb == vcb)
+			return &volumes[i];
+	return NULL;
+}
+
+static SharedVolume *find_volume_by_drive(int drive)
+{
+	for (int i = 0; i < num_volumes; i++)
+		if (volumes[i].drive_number == drive)
+			return &volumes[i];
+	return NULL;
+}
 
 
 /*
@@ -173,7 +205,7 @@ static uint32 next_cnid = fsUsrCNID;	// Next available CNID
 
 static FSItem *find_fsitem_by_id(uint32 cnid)
 {
-	FSItem *p = first_fs_item;
+	FSItem *p = vol->first_item;
 	while (p) {
 		if (p->id == cnid)
 			return p;
@@ -189,9 +221,9 @@ static FSItem *find_fsitem_by_id(uint32 cnid)
 static FSItem *create_fsitem(const char *name, const char *guest_name, FSItem *parent)
 {
 	FSItem *p = new FSItem;
-	last_fs_item->next = p;
+	vol->last_item->next = p;
 	p->next = NULL;
-	last_fs_item = p;
+	vol->last_item = p;
 	p->id = next_cnid++;
 	p->parent_id = parent->id;
 	p->parent = parent;
@@ -209,7 +241,7 @@ static FSItem *create_fsitem(const char *name, const char *guest_name, FSItem *p
 
 static FSItem *find_fsitem(const char *name, FSItem *parent)
 {
-	FSItem *p = first_fs_item;
+	FSItem *p = vol->first_item;
 	while (p) {
 		if (p->parent == parent && !strcmp(p->name, name))
 			return p;
@@ -226,7 +258,7 @@ static FSItem *find_fsitem(const char *name, FSItem *parent)
 
 static FSItem *find_fsitem_guest(const char *guest_name, FSItem *parent)
 {
-	FSItem *p = first_fs_item;
+	FSItem *p = vol->first_item;
 	while (p) {
 		if (p->parent == parent && !strcmp(p->guest_name, guest_name))
 			return p;
@@ -242,21 +274,21 @@ static void retire_fsitem(FSItem *p)
 	if (p == NULL || p->id <= ROOT_ID)
 		return;
 	int saved_errno = errno;
-	for (FSItem *c = first_fs_item; c != NULL; ) {
+	for (FSItem *c = vol->first_item; c != NULL; ) {
 		if (c->parent == p) {
 			retire_fsitem(c);
-			c = first_fs_item;
+			c = vol->first_item;
 		} else {
 			c = c->next;
 		}
 	}
 	if (p->parent)
 		p->parent->mtime = 0;
-	for (FSItem *prev = first_fs_item; prev->next != NULL; prev = prev->next) {
+	for (FSItem *prev = vol->first_item; prev->next != NULL; prev = prev->next) {
 		if (prev->next == p) {
 			prev->next = p->next;
-			if (last_fs_item == p)
-				last_fs_item = prev;
+			if (vol->last_item == p)
+				vol->last_item = prev;
 			delete[] p->name;
 			delete p;
 			break;
@@ -273,7 +305,7 @@ static char full_path[MAX_PATH_LENGTH];
 
 const char *extfs_root_path(void)
 {
-	return RootPath;
+	return vol->root;
 }
 
 static bool add_path_comp(const char *s)
@@ -306,11 +338,11 @@ static bool is_finder_name(const char *name)
 // Builds <root>/<sub>/<name> (sub may be NULL) in dest
 static bool make_root_path(char *dest, const char *sub, const char *name)
 {
-	if (strlen(RootPath) >= (size_t)MAX_PATH_LENGTH) {
+	if (strlen(vol->root) >= (size_t)MAX_PATH_LENGTH) {
 		errno = ENAMETOOLONG;
 		return false;
 	}
-	strcpy(dest, RootPath);
+	strcpy(dest, vol->root);
 	if (sub && !add_path_component(dest, sub))
 		return false;
 	return add_path_component(dest, name);
@@ -323,11 +355,11 @@ static bool get_path_for_fsitem(FSItem *p)
 		full_path[0] = 0;
 		return true;
 	} else if (p->id == ROOT_ID) {
-		if (strlen(RootPath) >= (size_t)MAX_PATH_LENGTH) {
+		if (strlen(vol->root) >= (size_t)MAX_PATH_LENGTH) {
 			errno = ENAMETOOLONG;
 			return false;
 		}
-		strcpy(full_path, RootPath);
+		strcpy(full_path, vol->root);
 		return true;
 	} else if (p->parent->id == ROOT_ID && is_finder_name(p->name)) {
 		struct stat st;
@@ -416,7 +448,7 @@ static int16 find_nth_mac_entry(const char *dir_path, bool is_root, int n, char 
 
 static void swap_identities(FSItem *a, FSItem *b)
 {
-	for (FSItem *p = first_fs_item; p != NULL; p = p->next) {
+	for (FSItem *p = vol->first_item; p != NULL; p = p->next) {
 		if (p->parent == a)
 			p->parent = b;
 		else if (p->parent == b)
@@ -433,6 +465,12 @@ static void swap_identities(FSItem *a, FSItem *b)
 /*
  *  String handling functions
  */
+
+// "." and ".." are legal Mac names, but on the host they are this directory and its parent
+static bool is_host_dot_name(const char *name)
+{
+	return !strcmp(name, ".") || !strcmp(name, "..");
+}
 
 // Copy pascal string
 static void pstrcpy(char *dst, const char *src)
@@ -516,18 +554,85 @@ static int16 errno2oserr(void)
  *  Initialization
  */
 
-void ExtFSInit(void)
+// Names a volume after its folder. MacOS names are at most 27 characters, and a
+// leading '.' marks a driver; volumes of the same name get a number appended.
+static void set_volume_name(SharedVolume &v)
 {
-	// System specific initialization
-	extfs_init();
+	char path[MAX_PATH_LENGTH];
+	strcpy(path, v.root);
+	size_t len = strlen(path);
+	while (len > 1 && path[len - 1] == '/')
+		path[--len] = 0;
+	const char *base = strrchr(path, '/');
+	base = base ? base + 1 : path;
 
-	// Get file system and volume name
-	cstr2pstr(FS_NAME, GetString(STR_EXTFS_NAME));
-	cstr2pstr(VOLUME_NAME, GetString(STR_EXTFS_VOLUME_NAME));
+	char resolved[MAX_PATH_LENGTH];
+	if (is_host_dot_name(base) && realpath(path, resolved) != NULL)
+		base = strrchr(resolved, '/') + 1;
+	while (*base == '.')
+		base++;
+	if (*base == 0)
+		base = GetString(STR_EXTFS_VOLUME_NAME);
+	const char *mac = host_encoding_to_macroman(base);
+
+	for (int n = 1; ; n++) {
+		char number[16] = "";
+		if (n > 1)
+			snprintf(number, sizeof(number), " %d", n);
+
+		// Shorten without cutting a UTF-8 character in two
+		size_t keep = strlen(mac), max = MAX_VOLUME_NAME - strlen(number);
+		if (keep > max) {
+			keep = max;
+			while (keep > 0 && ((uint8)mac[keep] & 0xc0) == 0x80)
+				keep--;
+		}
+		snprintf(v.guest_name, sizeof(v.guest_name), "%.*s%s", (int)keep, mac, number);
+
+		bool taken = false;
+		for (int i = 0; i < num_volumes; i++)
+			if (&volumes[i] != &v && strcasecmp(volumes[i].guest_name, v.guest_name) == 0)
+				taken = true;
+		if (!taken)
+			break;
+	}
+	cstr2pstr(v.name, v.guest_name);
+}
+
+// Adds a volume for a host folder
+static void add_shared_folder(const char *path)
+{
+	struct stat st;
+	if (strlen(path) >= (size_t)MAX_PATH_LENGTH || stat(path, &st) != 0 || !S_ISDIR(st.st_mode)) {
+		fprintf(stderr, "WARNING: Cannot share %s, not a folder\n", path);
+		return;
+	}
+	for (int i = 0; i < num_volumes; i++) {
+		struct stat other;
+		if (stat(volumes[i].root, &other) == 0 && other.st_dev == st.st_dev && other.st_ino == st.st_ino) {
+			fprintf(stderr, "WARNING: %s is already shared\n", path);
+			return;
+		}
+	}
+	if (num_volumes == EXTFS_MAX_FOLDERS) {
+		fprintf(stderr, "WARNING: Cannot share %s, only %d folders can be shared\n", path, EXTFS_MAX_FOLDERS);
+		return;
+	}
+
+	SharedVolume &v = volumes[num_volumes];
+	v = SharedVolume();
+	strcpy(v.root, path);
+	set_volume_name(v);
+	v.mod_time = st.st_mtime;
+
+	uint32 hash = 2166136261u;		// FNV-1a
+	for (const char *s = path; *s; s++)
+		hash = (hash ^ (uint8)*s) * 16777619u;
+	v.date = 0x80000000u + (hash & 0x0fffffffu);
 
 	// Create root's parent FSItem
 	FSItem *p = new FSItem;
-	first_fs_item = last_fs_item = p;
+	v.first_item = v.last_item = p;
 	p->next = NULL;
 	p->id = ROOT_PARENT_ID;
 	p->parent_id = 0;
@@ -538,56 +643,50 @@ void ExtFSInit(void)
 
 	// Create root FSItem
 	p = new FSItem;
-	last_fs_item->next = p;
+	v.last_item->next = p;
 	p->next = NULL;
-	last_fs_item = p;
+	v.last_item = p;
 	p->id = ROOT_ID;
 	p->parent_id = ROOT_PARENT_ID;
-	p->parent = first_fs_item;
-	const char *volume_name = GetString(STR_EXTFS_VOLUME_NAME);
-	p->name = new char[strlen(volume_name) + 1];
-	strcpy(p->name, volume_name);
-	strncpy(p->guest_name, host_encoding_to_macroman(p->name), 31);
-	p->guest_name[31] = 0;
+	p->parent = v.first_item;
+	p->name = new char[strlen(v.guest_name) + 1];
+	strcpy(p->name, v.guest_name);
+	strcpy(p->guest_name, v.guest_name);
+	p->watched = true;
+	p->seen = st.st_mtim;
 
-	// Find path for root
-	*RootPath = 0;
-	const char *path = PrefsFindString("extfs");
-	if (path != NULL) {
-		strncpy(RootPath, path, MAX_PATH_LENGTH - 1);
-		RootPath[MAX_PATH_LENGTH - 1] = 0;
-		if (stat(RootPath, &root_stat))
-			return;
-		if (!S_ISDIR(root_stat.st_mode))
-			return;
-		ready = true;
-		vol_mtime = root_stat.st_mtime;
-		p->watched = true;
-		p->seen = root_stat.st_mtim;
-	}
+	num_volumes++;
+}
+
+void ExtFSInit(void)
+{
+	// System specific initialization
+	extfs_init();
+
+	// Get file system name
+	cstr2pstr(FS_NAME, GetString(STR_EXTFS_NAME));
+
+	num_volumes = 0;
+	vol = volumes;
+	const char *path;
+	for (int i = 0; (path = PrefsFindString("extfs", i)) != NULL; i++)
+		if (*path)
+			add_shared_folder(path);
 }
 
 
 /*
- *  Called once a second. Host programs can change the shared folder at any
+ *  Called once a second. Host programs can change a shared folder at any
  *  time, and the Finder only looks for changes on a volume whose modification
  *  date has moved, so move it when a folder the Mac has seen changes. Any
  *  change of a folder's date counts, as host programs can also set old or
  *  future dates.
  */
 
-void ExtFSInterrupt(void)
+static void check_for_changes(void)
 {
-	if (mounted_vcb == 0)
-		return;
-
-	// This may run while a File Manager call is calling into the Mac
-	const int saved_errno = errno;
-	char saved_path[MAX_PATH_LENGTH];
-	memcpy(saved_path, full_path, sizeof(full_path));
-
 	bool changed = false, root_has_changed = false;
-	for (FSItem *p = first_fs_item; p != NULL; p = p->next) {
+	for (FSItem *p = vol->first_item; p != NULL; p = p->next) {
 		struct stat st;
 		if (p->watched && get_path_for_fsitem(p) && stat(full_path, &st) == 0
 		 && (st.st_mtim.tv_sec != p->seen.tv_sec || st.st_mtim.tv_nsec != p->seen.tv_nsec)) {
@@ -599,12 +698,29 @@ void ExtFSInterrupt(void)
 		}
 	}
 	if (changed) {
-		vol_mtime = std::max(time(NULL), vol_mtime + 1);
+		vol->mod_time = std::max(time(NULL), vol->mod_time + 1);
 		if (root_has_changed)
-			root_changed = vol_mtime;
-		WriteMacInt32(mounted_vcb + vcbLsMod, TimeToMacTime(vol_mtime));
+			vol->root_changed = vol->mod_time;
+		WriteMacInt32(vol->vcb + vcbLsMod, TimeToMacTime(vol->mod_time));
+	}
+}
+
+void ExtFSInterrupt(void)
+{
+	// This may run while a File Manager call is calling into the Mac
+	SharedVolume *const saved_vol = vol;
+	const int saved_errno = errno;
+	char saved_path[MAX_PATH_LENGTH];
+	memcpy(saved_path, full_path, sizeof(full_path));
+
+	for (int i = 0; i < num_volumes; i++) {
+		if (volumes[i].vcb == 0)
+			continue;
+		vol = &volumes[i];
+		check_for_changes();
 	}
 
+	vol = saved_vol;
 	memcpy(full_path, saved_path, sizeof(full_path));
 	errno = saved_errno;
 }
@@ -617,14 +733,17 @@ void ExtFSInterrupt(void)
 void ExtFSExit(void)
 {
 	// Delete all FSItems
-	FSItem *p = first_fs_item, *next;
-	while (p) {
-		next = p->next;
-		delete[] p->name;
-		delete p;
-		p = next;
+	for (int i = 0; i < num_volumes; i++) {
+		FSItem *p = volumes[i].first_item, *next;
+		while (p) {
+			next = p->next;
+			delete[] p->name;
+			delete p;
+			p = next;
+		}
+		volumes[i].first_item = volumes[i].last_item = NULL;
 	}
-	first_fs_item = last_fs_item = NULL;
+	num_volumes = 0;
 
 	// System specific deinitialization
 	extfs_exit();
@@ -641,8 +760,9 @@ void InstallExtFS(void)
 	M68kRegisters r;
 
 	D(bug("InstallExtFS\n"));
-	mounted_vcb = 0;	// a restarted Mac has no VCB of ours yet
-	if (!ready)
+	for (int i = 0; i < num_volumes; i++)
+		volumes[i].vcb = 0;		// a restarted Mac has no VCB of ours yet
+	if (num_volumes == 0)
 		return;
 
 	// FSM present?
@@ -845,20 +965,30 @@ void InstallExtFS(void)
 	if (p - fs_data != SIZEOF_fsdat)
 		goto fsdat_error;
 
-	// Set up drive status
-	WriteMacInt8(fs_data + fsDrvStatus + dsDiskInPlace, 8);	// Fixed disk
-	WriteMacInt8(fs_data + fsDrvStatus + dsInstalled, 1);
-	WriteMacInt16(fs_data + fsDrvStatus + dsQType, hard20);
-	WriteMacInt16(fs_data + fsDrvStatus + dsDriveSize, num_blocks & 0xffff);
-	WriteMacInt16(fs_data + fsDrvStatus + dsDriveS1, num_blocks >> 16);
-	WriteMacInt16(fs_data + fsDrvStatus + dsQFSID, MY_FSID);
+	// Set up a drive status and add a drive to the drive queue for each volume
+	for (int i = 0; i < num_volumes; i++) {
+		SharedVolume &v = volumes[i];
+		v.drv_status = fs_data + fsDrvStatus;
+		if (i > 0) {
+			r.d[0] = SIZEOF_DrvStatus;
+			Execute68kTrap(0xa71e, &r);		// NewPtrSysClear()
+			if (r.a[0] == 0)
+				return;
+			v.drv_status = r.a[0];
+		}
+		WriteMacInt8(v.drv_status + dsDiskInPlace, 8);	// Fixed disk
+		WriteMacInt8(v.drv_status + dsInstalled, 1);
+		WriteMacInt16(v.drv_status + dsQType, hard20);
+		WriteMacInt16(v.drv_status + dsDriveSize, num_blocks & 0xffff);
+		WriteMacInt16(v.drv_status + dsDriveS1, num_blocks >> 16);
+		WriteMacInt16(v.drv_status + dsQFSID, MY_FSID);
 
-	// Add drive to drive queue
-	drive_number = FindFreeDriveNumber(1);
-	D(bug(" adding drive %d\n", drive_number));
-	r.d[0] = (drive_number << 16) | (DiskRefNum & 0xffff);
-	r.a[0] = fs_data + fsDrvStatus + dsQLink;
-	Execute68kTrap(0xa04e, &r);	// AddDrive()
+		v.drive_number = FindFreeDriveNumber(1);
+		D(bug(" adding drive %d\n", v.drive_number));
+		r.d[0] = (v.drive_number << 16) | (DiskRefNum & 0xffff);
+		r.a[0] = v.drv_status + dsQLink;
+		Execute68kTrap(0xa04e, &r);	// AddDrive()
+	}
 
 	// Init FSDRec and install file system
 	D(bug(" installing file system\n"));
@@ -886,15 +1016,18 @@ void InstallExtFS(void)
 	Execute68kTrap(0xa0ac, &r);	// FSMDispatch()
 	D(bug(" SetFSInfo() returned %d\n", r.d[0]));
 
-	// Mount volume
-	D(bug(" mounting volume\n"));
-	WriteMacInt32(fs_data + fsPB + ioBuffer, fs_data + fsVMI);
-	WriteMacInt16(fs_data + fsVMI + vmiLength, SIZEOF_VolumeMountInfoHeader);
-	WriteMacInt32(fs_data + fsVMI + vmiMedia, MY_MEDIA_TYPE);
-	r.a[0] = fs_data + fsPB;
-	r.d[0] = 0x41;				// PBVolumeMount
-	Execute68kTrap(0xa260, &r);	// HFSDispatch()
-	D(bug(" PBVolumeMount() returned %d\n", r.d[0]));
+	// Mount the volumes; the mount info says which one
+	for (int i = 0; i < num_volumes; i++) {
+		D(bug(" mounting volume %d\n", i));
+		WriteMacInt32(fs_data + fsPB + ioBuffer, fs_data + fsVMI);
+		WriteMacInt16(fs_data + fsVMI + vmiLength, SIZEOF_VolumeMountInfoHeader + 2);
+		WriteMacInt32(fs_data + fsVMI + vmiMedia, MY_MEDIA_TYPE);
+		WriteMacInt16(fs_data + fsVMI + SIZEOF_VolumeMountInfoHeader, i);
+		r.a[0] = fs_data + fsPB;
+		r.d[0] = 0x41;				// PBVolumeMount
+		Execute68kTrap(0xa260, &r);	// HFSDispatch()
+		D(bug(" PBVolumeMount() returned %d\n", r.d[0]));
+	}
 	return;
 
 fsdat_error:
@@ -927,7 +1060,7 @@ int16 ExtFSComm(uint16 message, uint32 paramBlock, [[maybe_unused]] uint32 globa
 		}
 
 		case ffsIDDiskMessage: {		// Check if volume is handled by our FS
-			if ((int16)ReadMacInt16(paramBlock + ioVRefNum) == drive_number)
+			if (find_volume_by_drive((int16)ReadMacInt16(paramBlock + ioVRefNum)) != NULL)
 				return noErr;
 			else
 				return extFSErr;
@@ -973,6 +1106,10 @@ static int16 get_current_dir(uint32 pb, uint32 dirID, uint32 &current_dir, bool 
 	int16 status = ReadMacInt16(fs_data + fsReturn);
 	D(bug("  UTDetermineVol() returned %d, status %d\n", r.d[0], status));
 	result = (int16)(r.d[0] & 0xffff);
+
+	// A call for one volume must never work on a path that names another
+	if (result == noErr && ReadMacInt32(fs_data + fsReturn + 6) != vol->vcb)
+		return extFSErr;
 
 	if (result == noErr) {
 		switch (status) {
@@ -1046,12 +1183,6 @@ static int16 get_path_component_name(uint32 rec)
 /*
  *  Get FSItem and full path (->full_path) for file/dir specified in ParamBlock
  */
-
-// "." and ".." are legal Mac names, but on the host they are this directory and its parent
-static bool is_host_dot_name(const char *name)
-{
-	return !strcmp(name, ".") || !strcmp(name, "..");
-}
 
 static int16 get_item_and_path(uint32 pb, uint32 dirID, FSItem *&item, bool no_vol_name = false)
 {
@@ -1202,7 +1333,7 @@ static uint32 find_fcb(int16 refNum)
 static int16 fs_mount_vol(uint32 pb)
 {
 	D(bug(" fs_mount_vol(%08x), vRefNum %d\n", pb, ReadMacInt16(pb + ioVRefNum)));
-	if ((int16)ReadMacInt16(pb + ioVRefNum) == drive_number)
+	if (find_volume_by_drive((int16)ReadMacInt16(pb + ioVRefNum)) != NULL)
 		return noErr;
 	else
 		return extFSErr;
@@ -1213,6 +1344,15 @@ static int16 fs_volume_mount(uint32 pb)
 {
 	D(bug(" fs_volume_mount(%08x)\n", pb));
 	M68kRegisters r;
+
+	// Which volume? InstallExtFS() puts its number after the mount info header
+	uint32 vmi = ReadMacInt32(pb + ioBuffer);
+	int index = ReadMacInt16(vmi + vmiLength) >= SIZEOF_VolumeMountInfoHeader + 2 ? ReadMacInt16(vmi + SIZEOF_VolumeMountInfoHeader) : 0;
+	if (index >= num_volumes)
+		return nsvErr;
+	vol = &volumes[index];
+	if (vol->vcb != 0)
+		return volOnLinErr;
 
 	// Create new VCB
 	D(bug("  creating VCB\n"));
@@ -1229,8 +1369,8 @@ static int16 fs_volume_mount(uint32 pb)
 
 	// Init VCB
 	WriteMacInt16(vcb + vcbSigWord, 0x4244);
-	WriteMacInt32(vcb + vcbCrDate, 0);
-	WriteMacInt32(vcb + vcbLsMod, TimeToMacTime(vol_mtime));
+	WriteMacInt32(vcb + vcbCrDate, vol->date);
+	WriteMacInt32(vcb + vcbLsMod, TimeToMacTime(vol->mod_time));
 	WriteMacInt32(vcb + vcbVolBkUp, 0);
 	WriteMacInt16(vcb + vcbNmFls, 1);			//!!
 	WriteMacInt16(vcb + vcbNmRtDirs, 1);		//!!
@@ -1239,14 +1379,14 @@ static int16 fs_volume_mount(uint32 pb)
 	WriteMacInt32(vcb + vcbClpSiz, CLUMP_SIZE);
 	WriteMacInt32(vcb + vcbNxtCNID, next_cnid);
 	WriteMacInt16(vcb + vcbFreeBks, 0xffff);	//!!
-	Host2Mac_memcpy(vcb + vcbVN, VOLUME_NAME, 28);
+	Host2Mac_memcpy(vcb + vcbVN, vol->name, 28);
 	WriteMacInt16(vcb + vcbFSID, MY_FSID);
 	WriteMacInt32(vcb + vcbFilCnt, 1);			//!!
 	WriteMacInt32(vcb + vcbDirCnt, 1);			//!!
 
 	// Add VCB to VCB queue
 	D(bug("  adding VCB to queue\n"));
-	r.d[0] = drive_number;
+	r.d[0] = vol->drive_number;
 	r.a[0] = fs_data + fsReturn;
 	r.a[1] = vcb;
 	Execute68k(fs_data + fsAddNewVCB, &r);
@@ -1254,11 +1394,11 @@ static int16 fs_volume_mount(uint32 pb)
 	D(bug("  UTAddNewVCB() returned %d, vRefNum %d\n", r.d[0], vRefNum));
 	if (r.d[0] & 0xffff)
 		return (int16)r.d[0];
-	mounted_vcb = vcb;
+	vol->vcb = vcb;
 
 	// Post diskInsertEvent
 	D(bug("  posting diskInsertEvent\n"));
-	r.d[0] = drive_number;
+	r.d[0] = vol->drive_number;
 	r.a[0] = 7;	// diskEvent
 	Execute68kTrap(0xa02f, &r);		// PostEvent()
 
@@ -1275,7 +1415,7 @@ static int16 fs_unmount_vol(uint32 vcb)
 
 	// Remove and free VCB
 	D(bug("  freeing VCB\n"));
-	mounted_vcb = 0;
+	vol->vcb = 0;
 	r.a[0] = vcb;
 	Execute68k(fs_data + fsDisposeVCB, &r);
 	D(bug("  UTDisposeVCB() returned %d\n", r.d[0]));
@@ -1291,9 +1431,9 @@ static int16 fs_get_vol_info(uint32 pb, bool hfs, uint32 vcb)
 
 	// Fill in struct
 	if (ReadMacInt32(pb + ioNamePtr))
-		pstrcpy((char *)Mac2HostAddr(ReadMacInt32(pb + ioNamePtr)), VOLUME_NAME);
-	WriteMacInt32(pb + ioVCrDate, 0);
-	WriteMacInt32(pb + ioVLsMod, TimeToMacTime(vol_mtime));
+		pstrcpy((char *)Mac2HostAddr(ReadMacInt32(pb + ioNamePtr)), vol->name);
+	WriteMacInt32(pb + ioVCrDate, vol->date);
+	WriteMacInt32(pb + ioVLsMod, TimeToMacTime(vol->mod_time));
 	WriteMacInt16(pb + ioVAtrb, 0);
 	WriteMacInt16(pb + ioVNmFls, 1);			//!!
 	WriteMacInt16(pb + ioVBitMap, 0);
@@ -1306,8 +1446,8 @@ static int16 fs_get_vol_info(uint32 pb, bool hfs, uint32 vcb)
 	WriteMacInt16(pb + ioVFrBlk, 0xffff);		//!!
 	if (hfs) {
 		WriteMacInt16(pb + ioVSigWord, 0x4244);
-		WriteMacInt16(pb + ioVDrvInfo, drive_number);
-		WriteMacInt16(pb + ioVDRefNum, ReadMacInt16(fs_data + fsDrvStatus + dsQRefNum));
+		WriteMacInt16(pb + ioVDrvInfo, vol->drive_number);
+		WriteMacInt16(pb + ioVDRefNum, ReadMacInt16(vol->drv_status + dsQRefNum));
 		WriteMacInt16(pb + ioVFSID, MY_FSID);
 		WriteMacInt32(pb + ioVBkUp, 0);
 		WriteMacInt16(pb + ioVSeqNum, 0);
@@ -1605,7 +1745,7 @@ static int16 fs_get_cat_info(uint32 pb)
 			mtime = fst.st_mtime;
 		// The newer of two dates can stay the same when a host program backdates
 		// the root folder, and the Finder would then not list it again
-		mtime = std::max(mtime, root_changed);
+		mtime = std::max(mtime, vol->root_changed);
 	}
 	if (S_ISDIR(st.st_mode) && !fs_item->watched) {
 		fs_item->watched = true;
@@ -1836,6 +1976,9 @@ static int16 fs_close(uint32 pb)
 
 	// Close file
 	if (ReadMacInt8(fcb + fcbFlags) & fcbResourceMask) {
+		SharedVolume *v = find_volume_by_vcb(ReadMacInt32(fcb + fcbVPtr));
+		if (v)
+			vol = v;
 		FSItem *item = find_fsitem_by_id(ReadMacInt32(fcb + fcbFlNm));
 		if (item && get_path_for_fsitem(item))
 			close_rfork(full_path, fd);
@@ -2373,11 +2516,34 @@ static int16 fs_get_wd_info(uint32 pb, uint32 vcb)
 	return noErr;
 }
 
+// Calls that look up files or describe a volume, and so need to know which one
+static bool needs_volume(uint16 trapWord)
+{
+	switch (trapWord) {
+		case kFSMOpen: case kFSMOpenDF: case kFSMOpenRF: case kFSMCreate: case kFSMDelete:
+		case kFSMRename: case kFSMGetFileInfo: case kFSMSetFileInfo: case kFSMGetCatInfo:
+		case kFSMSetCatInfo: case kFSMCatMove: case kFSMDirCreate: case kFSMMakeFSSpec:
+		case kFSMGetVolInfo: case kFSMSetVol: case kFSMUnmountVol: case kFSMGetWDInfo:
+			return true;
+		default:
+			return false;
+	}
+}
+
 // Main dispatch routine
 int16 ExtFSHFS(uint32 vcb, uint16 selectCode, uint32 paramBlock, [[maybe_unused]] uint32 globalsPtr, [[maybe_unused]] int16 fsid)
 {
 	uint16 trapWord = selectCode & 0xf0ff;
 	bool hfs = (selectCode & kHFSMask) != 0;
+
+	SharedVolume *v = find_volume_by_vcb(vcb);
+	if (v == NULL && num_volumes == 1)
+		v = volumes;
+	if (v != NULL)
+		vol = v;
+	else if (needs_volume(trapWord))
+		return extFSErr;
+
 	switch (trapWord) {
 		case kFSMOpen:
 			return fs_open(paramBlock, hfs ? ReadMacInt32(paramBlock + ioDirID) : 0, vcb, false);

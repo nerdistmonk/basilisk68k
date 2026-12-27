@@ -41,6 +41,7 @@ static prefs_node *the_prefs = NULL;
 
 // Prototypes
 static const prefs_desc *find_prefs_desc(const char *name);
+static void remove_all(const char *name);
 
 
 /*
@@ -57,6 +58,7 @@ void PrefsInit(const char *vmdir, int &argc, char **&argv)
 	LoadPrefs(vmdir);
 
 	// Override prefs with command line options
+	bool extfs_given = false;
 	for (int i=1; i<argc; i++) {
 
 		// Options are of the form '--keyword'
@@ -83,6 +85,11 @@ void PrefsInit(const char *vmdir, int &argc, char **&argv)
 		// Add/replace prefs item
 		switch (d->type) {
 			case TYPE_STRING:
+				// Shared folders given here replace those of the settings file
+				if (strcmp(keyword, "extfs") == 0 && !extfs_given) {
+					remove_all(keyword);
+					extfs_given = true;
+				}
 				if (d->multiple)
 					PrefsAddString(keyword, value);
 				else
@@ -351,6 +358,12 @@ int32 PrefsFindInt32(const char *name)
  *  Remove prefs items
  */
 
+static void remove_all(const char *name)
+{
+	while (find_node(name, TYPE_ANY) != NULL)
+		PrefsRemoveItem(name);
+}
+
 void PrefsRemoveItem(const char *name, int index)
 {
 	prefs_node *p = find_node(name, TYPE_ANY, index);
@@ -384,6 +397,7 @@ void LoadPrefsFromStream(FILE *f)
 	// Read whole lines of any length; a fixed buffer would split long values
 	char *line = NULL;
 	size_t line_size = 0;
+	bool extfs_read_one = false;
 	while (getline(&line, &line_size, f) != -1) {
 		// Remove newline, if present
 		int len = strlen(line);
@@ -420,6 +434,11 @@ void LoadPrefsFromStream(FILE *f)
 		// Add item to prefs
 		switch (desc->type) {
 			case TYPE_STRING:
+				// The file's shared folders replace the default one; an empty line means none
+				if (strcmp(keyword, "extfs") == 0 && !extfs_read_one) {
+					remove_all(keyword);
+					extfs_read_one = true;
+				}
 				if (desc->multiple)
 					PrefsAddString(keyword, value);
 				else

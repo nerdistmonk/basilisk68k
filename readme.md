@@ -85,9 +85,11 @@ If you run Docker and a bridged Mac gets no network: Docker's firewall blocks tr
 - The disk must be in place when the Mac starts; one inserted later is not noticed. PC floppy drives, USB ones included, read only 1.4 MB disks, not the Mac's 400K and 800K disks.
 - 400K disk images (anything smaller than 800K) go in only after the Mac has started up, whether ticked Floppy or not, so the Mac never tries to start up from one: their boot blocks are too old for the emulated Macs. Their files can still be used from the desktop.
 
-## Shared Folder
-- **Shared folder** (Volumes tab, pref `extfs`) is a Linux folder the Mac sees as a disk named "Unix". New setups use `~/MacOS Shared`.
-- The Finder's own files (`Desktop`, `Desktop Folder`, `Trash`, `DesktopPrinters DB` and so on) are kept in a hidden `.macos` folder inside it, so the folder itself only holds your files. Finder info (type, creator, icon position) and resource forks are kept there too, under `.macos/meta`.
+## Shared Folders
+- **Shared folders** (Volumes tab, **Add Folder...**, pref `extfs`) are Linux folders the Mac sees as disks, each named after its folder. New setups share `~/MacOS Shared`. Up to 8 can be shared; give one `extfs` line for each.
+- MacOS names are at most 27 characters, so longer folder names are cut short, and a number is added when two would be the same. The name can't be changed from the Mac: rename the folder in Linux.
+- Dragging from one shared disk to another copies, as between any two Mac disks.
+- The Finder's own files (`Desktop`, `Desktop Folder`, `Trash`, `DesktopPrinters DB` and so on) are kept in a hidden `.macos` folder inside each shared folder, so the folder itself only holds your files. Finder info (type, creator, icon position) and resource forks are kept there too, under `.macos/meta`.
 - Moving or renaming a file on the Linux side loses its Finder info and resource fork. Move Mac files from the Mac.
 - Finder info and resource forks saved by versions before 3.0 (in `.finf` and `.rsrc` folders) are not read. Copy files that need them to the Mac again.
 

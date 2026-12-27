@@ -37,6 +37,7 @@
 #include "tap_mac.h"
 #include "extra_screens_sdl3.h"
 #include "filewriter.h"
+#include "extfs.h"
 #include "scanner_host.h"
 
 #ifdef STANDALONE_GUI
@@ -96,6 +97,7 @@ namespace {
 struct volume_t {
 	std::string path;
 	std::string size;
+	bool folder;	// a shared folder (prefs "extfs") rather than an image or device
 	bool cdrom;
 	bool floppy;	// in the Mac's floppy drive (prefs "floppy"): ejectable, like a real floppy
 };
@@ -107,7 +109,7 @@ struct editor_t {
 	std::string screen_res;
 	std::string extra_res[2];		// Screens 2 and 3
 	std::string mag_rate;
-	std::string rom, extfs, keycodefile, gamecontrollerdb, redir_lan_addr;
+	std::string rom, keycodefile, gamecontrollerdb, redir_lan_addr;
 	std::string seriala, serialb, filewriterdir, cupsprinter, ether, tapmac;
 	std::string ramsize, jitcachesize;
 	std::vector<preset_t> serial_presets, cups_presets, ether_presets, scanner_presets;
@@ -311,12 +313,53 @@ static void add_volume(const std::string &path, bool cdrom, bool floppy = false)
 	volume_t v;
 	v.path = path;
 	v.size = file_size_text(path);
+	v.folder = false;
 	v.cdrom = cdrom;
 	v.floppy = floppy;
 	ed.volumes.push_back(v);
 }
 
-// Saves the volume list to the disk, cdrom and floppy prefs
+static bool is_folder(const std::string &path)
+{
+	struct stat st;
+	return stat(path.c_str(), &st) == 0 && S_ISDIR(st.st_mode);
+}
+
+static void add_folder(const std::string &path)
+{
+	volume_t v;
+	v.path = path;
+	// The default folder is made when the Mac starts, so it is not missing before that
+	const char *def = extfs_default_root();
+	v.size = is_folder(path) || (def != NULL && path == def) ? "" : "Not Found";
+	v.folder = true;
+	v.cdrom = false;
+	v.floppy = false;
+	ed.volumes.push_back(v);
+}
+
+static int count_folders(void)
+{
+	return (int)std::count_if(ed.volumes.begin(), ed.volumes.end(), [](const volume_t &v) { return v.folder; });
+}
+
+// Shares a folder the user picked, or selects it if it is in the list already
+static void share_folder(const std::string &path)
+{
+	struct stat st, other;
+	bool found = stat(path.c_str(), &st) == 0;
+	for (size_t i = 0; i < ed.volumes.size(); i++) {
+		if (ed.volumes[i].folder && found && stat(ed.volumes[i].path.c_str(), &other) == 0
+		 && other.st_dev == st.st_dev && other.st_ino == st.st_ino) {
+			ed.selected_volume = (int)i;
+			return;
+		}
+	}
+	if (count_folders() < EXTFS_MAX_FOLDERS)
+		add_folder(path);
+}
+
+// Saves the volume list to the disk, cdrom, floppy and extfs prefs
 static void save_volumes(void)
 {
 	while (PrefsFindString("disk"))
@@ -325,17 +368,24 @@ static void save_volumes(void)
 		PrefsRemoveItem("cdrom");
 	while (PrefsFindString("floppy"))
 		PrefsRemoveItem("floppy");
+	while (PrefsFindString("extfs"))
+		PrefsRemoveItem("extfs");
 	for (size_t i = 0; i < ed.volumes.size(); i++) {
-		if (ed.volumes[i].cdrom)
+		if (ed.volumes[i].folder)
+			PrefsAddString("extfs", ed.volumes[i].path.c_str());
+		else if (ed.volumes[i].cdrom)
 			PrefsAddString("cdrom", ed.volumes[i].path.c_str());
 		else if (ed.volumes[i].floppy)
 			PrefsAddString("floppy", ed.volumes[i].path.c_str());
 		else
 			PrefsAddString("disk", ed.volumes[i].path.c_str());
 	}
+	// An empty entry keeps the default folder from coming back
+	if (count_folders() == 0)
+		PrefsAddString("extfs", "");
 }
 
-// Loads the disk, cdrom and floppy prefs. A '*' prefix marks a disk as a CD-ROM
+// Loads the disk, cdrom, floppy and extfs prefs. A '*' prefix marks a disk as a CD-ROM
 // (for a floppy it means read-only, and is kept as part of the path).
 static void load_volumes(void)
 {
@@ -351,6 +401,10 @@ static void load_volumes(void)
 	index = 0;
 	while ((str = PrefsFindString("floppy", index++)) != NULL)
 		add_volume(str, false, true);
+	index = 0;
+	while ((str = PrefsFindString("extfs", index++)) != NULL)
+		if (*str)
+			add_folder(str);
 }
 
 static bool create_volume_file(const std::string &path, int size_mb)
@@ -637,10 +691,11 @@ static void move_volume(int from, int to)
 static void draw_volume_table(void)
 {
 	int move_from = -1, move_to = -1;
-	if (ImGui::BeginTable("volumes", 4, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY,
+	if (ImGui::BeginTable("volumes", 5, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY,
 	                      ImVec2(0, 220))) {
 		ImGui::TableSetupScrollFreeze(0, 1);
 		ImGui::TableSetupColumn("Location");
+		ImGui::TableSetupColumn("Type", ImGuiTableColumnFlags_WidthFixed, 70);
 		ImGui::TableSetupColumn("CD-ROM", ImGuiTableColumnFlags_WidthFixed, 70);
 		ImGui::TableSetupColumn("Floppy", ImGuiTableColumnFlags_WidthFixed, 70);
 		ImGui::TableSetupColumn("Size", ImGuiTableColumnFlags_WidthFixed, 130);
@@ -672,14 +727,20 @@ static void draw_volume_table(void)
 				ImGui::EndDragDropTarget();
 			}
 			ImGui::TableSetColumnIndex(1);
-			std::string cd_id = "##cdrom" + std::to_string(i);
-			if (ImGui::Checkbox(cd_id.c_str(), &v.cdrom) && v.cdrom)
-				v.floppy = false;	// a volume goes in one kind of drive
-			ImGui::TableSetColumnIndex(2);
-			std::string fd_id = "##floppy" + std::to_string(i);
-			if (ImGui::Checkbox(fd_id.c_str(), &v.floppy) && v.floppy)
-				v.cdrom = false;
-			ImGui::TableSetColumnIndex(3);
+			ImGui::AlignTextToFramePadding();
+			ImGui::TextUnformatted(v.folder ? "Folder" : v.cdrom ? "CD-ROM" : v.floppy ? "Floppy" : "Disk");
+			if (!v.folder) {
+				ImGui::TableSetColumnIndex(2);
+				std::string cd_id = "##cdrom" + std::to_string(i);
+				if (ImGui::Checkbox(cd_id.c_str(), &v.cdrom) && v.cdrom)
+					v.floppy = false;	// a volume goes in one kind of drive
+				ImGui::TableSetColumnIndex(3);
+				std::string fd_id = "##floppy" + std::to_string(i);
+				if (ImGui::Checkbox(fd_id.c_str(), &v.floppy) && v.floppy)
+					v.cdrom = false;
+			}
+			ImGui::TableSetColumnIndex(4);
+			ImGui::AlignTextToFramePadding();
 			ImGui::TextUnformatted(v.size.c_str());
 		}
 		ImGui::EndTable();
@@ -689,16 +750,6 @@ static void draw_volume_table(void)
 
 static void draw_volumes_pane(void)
 {
-	label("Shared folder:");
-	if (edit_text("##extfs", ed.extfs, 380)) set_string_pref("extfs", ed.extfs);
-	ImGui::SameLine();
-	if (ImGui::Button("Browse...##extfs"))
-		imgui_browse_open(IMGUI_BROWSE_SELECT_FOLDER, GetString(STR_BROWSE_FOLDER_TITLE), ed.extfs.c_str(),
-		                  GetString(STR_SELECT_BUTTON), [](const std::string &p) {
-			ed.extfs = p;
-			set_string_pref("extfs", p);
-		});
-
 	label("Boot from:");
 	combo_int_pref("##bootdriver", "bootdriver", bootdriver_items, 2);
 	check_pref("Use CD-ROM driver", "nocdrom", true);
@@ -713,6 +764,15 @@ static void draw_volumes_pane(void)
 			add_volume(p, guess_if_cdrom(p));
 		}, true);
 	}
+	ImGui::SameLine();
+	ImGui::BeginDisabled(count_folders() >= EXTFS_MAX_FOLDERS);
+	if (ImGui::Button("Add Folder...", ImVec2(120, 0))) {
+		imgui_browse_open(IMGUI_BROWSE_SELECT_FOLDER, GetString(STR_BROWSE_FOLDER_TITLE), NULL,
+		                  GetString(STR_SELECT_BUTTON), [](const std::string &p) {
+			share_folder(p);
+		});
+	}
+	ImGui::EndDisabled();
 	ImGui::SameLine();
 	if (ImGui::Button("Add CD Drive...", ImVec2(120, 0)))
 		ask_add_cd_drive();
@@ -1830,8 +1890,12 @@ static void draw_window(void)
 
 static bool prefs_frame(void *)
 {
-	for (const std::string &path : imgui_app_take_drops())
-		add_volume(path, has_ext(path, ".iso"));
+	for (const std::string &path : imgui_app_take_drops()) {
+		if (is_folder(path))
+			share_folder(path);
+		else
+			add_volume(path, has_ext(path, ".iso"));
+	}
 #if ENABLE_TUNTAP
 	tap_job_poll();
 #endif
@@ -2117,7 +2181,6 @@ static void load_editor_state(void)
 
 	auto str = [](const char *name) { const char *s = PrefsFindString(name); return std::string(s ? s : ""); };
 	ed.rom = str("rom");
-	ed.extfs = str("extfs");
 	ed.keycodefile = str("keycodefile");
 	ed.gamecontrollerdb = str("gamecontrollerdb");
 	ed.redir_lan_addr = str("redir_lan_addr");

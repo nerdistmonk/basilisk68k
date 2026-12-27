@@ -33,7 +33,7 @@ extern int16 ExtFSHFS(uint32 vcb, uint16 selectCode, uint32 paramBlock, uint32 g
 // System specific and internal functions/data
 extern void extfs_init(void);
 extern void extfs_exit(void);
-extern const char *extfs_root_path(void);	// Host path of the shared folder
+extern const char *extfs_root_path(void);	// Host path of the shared folder being accessed
 extern const char *extfs_default_root(void);	// Default shared folder, "MacOS Shared" in the home folder; NULL if there is no home folder
 extern bool add_path_component(char *path, const char *component);	// false (path unchanged, errno ENAMETOOLONG) if the result does not fit MAX_PATH_LENGTH
 extern void get_finfo(const char *path, uint32 finfo, uint32 fxinfo, bool is_dir);
@@ -53,5 +53,8 @@ static const char EXTFS_MACOS_DIR[] = ".macos";
 
 // Maximum length of full path name
 const int MAX_PATH_LENGTH = 1024;
+
+// Most shared folders at once (prefs "extfs" may be given this many times)
+const int EXTFS_MAX_FOLDERS = 8;
 
 #endif
