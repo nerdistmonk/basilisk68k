@@ -1,7 +1,8 @@
 # Warning audit (2026-12-27)
 
 A survey of the whole tree, vendored code included, against the warning standard in
-`CLAUDE.md`. **No source was changed and no finding has been checked yet.**
+`CLAUDE.md`. **No source was changed. Only the four `extfs.cpp` compile-time findings have
+been checked.**
 
 - Code audited: `586a4b4f`.
 - Compiler: GCC 16.2.0, built from `nerdistmonk/MonkDevKit` (`formula.md`), installed at
@@ -51,6 +52,37 @@ running emulator.
 | `uae_cpu/compiler/gencomp.c:131,132,133` | possibly-NULL dereference | as in `gencpu.c` |
 | `uae_cpu/compiler/gencomp.c:134` | uninitialized value | `count` |
 | `uae_cpu/readcpu.cpp:798` | possibly-NULL dereference | `table68k` |
+
+## Checked: `core/extfs.cpp` (4), all false alarms
+
+A scratch harness including the real `extfs.cpp`, under ASan, UBSan and LeakSanitizer with
+GCC 16.2.0, reported nothing (2026-12-27).
+
+- Lines 239, 240: `retire_fsitem` restarts from the list head after each recursive call,
+  and `parent` is only set when an item is created, so there is no cycle. Run: 14,962 random
+  creates and 14,938 retirements, checking the list after each step, and a 2000-deep chain.
+- Lines 354, 372: `for_each_mac_entry` closes the directory on every path. Run: 1000
+  rounds of full, early-stop and missing-directory listings; open descriptors unchanged.
+
+## Fixed bug: `core/extfs.cpp`, folder move or rename
+
+Not a compiler warning; found while reading the code. Confirmed and fixed on 2026-12-27.
+Dates from upstream commit 92be3b67 (1999-12-22).
+
+Before the fix, after a folder in the Shared folder is moved or renamed from the Mac, its subfolders can no
+longer be found by their directory ID: `PBGetCatInfo` returns -120 (`dirNFErr`), for the
+subfolder and for a file addressed through it. Looked up again by name, the subfolder has a
+new ID. A guest test ran the same calls on the HFS boot volume, where all succeed and the ID
+is unchanged.
+
+Cause: `fs_cat_move` and `fs_rename` swapped `id` and the children's `parent_id`, but the
+children's `parent` pointers stayed on the old item, so their host paths were built from the
+old location. Fix: `swap_identities()` swaps `id` and the `parent` pointers and leaves
+`parent_id` alone.
+
+The guest test (move, move back, rename) now gives the same results on the Shared folder as
+on the HFS boot volume, in the release and ASan/UBSan builds, IIci ROM. Both builds have no
+warnings, and `-fanalyzer` reports only the four findings above for this file.
 
 ## `-fanalyzer`: libslirp (9)
 
@@ -112,11 +144,27 @@ killed (8 GB machine, no swap). It was redone alone with
 | `src/vmstate.c` | unused-parameter | 48, 49, 58, 59, 78, 79, 86, 87, 102, 103, 110, 111, 126, 127, 134, 135, 150, 151, 158, 159, 174, 175, 182, 183, 241, 247 |
 | `src/vmstate.c` | shadow (`ret`) | 390 |
 
+## Runtime findings (ASan/UBSan)
+
+Seen in one run on 2026-12-27: Debug build, `ENABLE_JIT_COMPILER=OFF`,
+`-fsanitize=address,undefined`, IIci ROM, `modelid 5`, `ether slirp`, headless sway.
+AppleBridge connected over the network, then shut the Mac down. No ASan memory errors
+were reported. Neither finding is fixed.
+
+| Where | Finding | Detail |
+|---|---|---|
+| `libslirp/src/tcp_input.c:263` | UBSan misaligned access (vendored) | `tcpiphdr2qlink(ti)` gave an address that is not 8-byte aligned, as `struct qlink` requires (3 reports on the one line). No malfunction seen on x86-64. The same macro is used at lines 129-153 and 290 and in `tcp_subr.c:310`, which were not reported in this run. |
+| `SDL/video_sdl3.cpp:1170` | LeakSanitizer leak (project) | The monitor description and its mode list (856 + 288 = 1144 bytes) are never freed; `VideoExit()` does not delete `VideoMonitors`. Allocated once per run. |
+
+LeakSanitizer's total was 7240 bytes in 12 allocations. The other traces show no project
+frame and have not been traced.
+
 ## Not done
 
-- ASan/UBSan builds, runtime checks and fuzzing.
-- Confirming any finding at runtime. Analyzer reports are often false alarms; `CLAUDE.md`
-  requires each bug to be reproduced before code is changed.
+- ASan/UBSan runs beyond the one above (JIT on, `banks`, other machines and features), and
+  fuzzing.
+- Confirming the other compile-time findings at runtime. Analyzer reports are often false
+  alarms; `CLAUDE.md` requires each bug to be reproduced before code is changed.
 - The extra, case-by-case flags (`-Wformat=2` and the rest).
 
 ## To decide

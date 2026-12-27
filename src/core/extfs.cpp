@@ -401,19 +401,23 @@ static int16 find_nth_mac_entry(const char *dir_path, bool is_root, int n, char 
 
 
 /*
- *  Exchange parent CNIDs in all FSItems
+ *  After a rename or move, the item at the new path takes over the CNID and
+ *  the children of the item at the old path (and vice versa). The children's
+ *  parent_id stays the same, but their parent pointer has to follow the CNID,
+ *  as their host path is built from it.
  */
 
-static void swap_parent_ids(uint32 parent1, uint32 parent2)
+static void swap_identities(FSItem *a, FSItem *b)
 {
-	FSItem *p = first_fs_item;
-	while (p) {
-		if (p->parent_id == parent1)
-			p->parent_id = parent2;
-		else if (p->parent_id == parent2)
-			p->parent_id = parent1;
-		p = p->next;
+	for (FSItem *p = first_fs_item; p != NULL; p = p->next) {
+		if (p->parent == a)
+			p->parent = b;
+		else if (p->parent == b)
+			p->parent = a;
 	}
+	uint32 t = a->id;
+	a->id = b->id;
+	b->id = t;
 }
 
 
@@ -2191,11 +2195,8 @@ static int16 fs_rename(uint32 pb, uint32 dirID)
 	if (!extfs_rename(old_path, full_path))
 		return errno2oserr();
 	else {
-		// The ID of the old file/dir has to stay the same, so we swap the IDs of the FSItems
-		swap_parent_ids(fs_item->id, new_item->id);
-		uint32 t = fs_item->id;
-		fs_item->id = new_item->id;
-		new_item->id = t;
+		// The ID of the old file/dir has to stay the same
+		swap_identities(fs_item, new_item);
 		return noErr;
 	}
 }
@@ -2237,11 +2238,8 @@ static int16 fs_cat_move(uint32 pb)
 	if (!extfs_rename(old_path, full_path))
 		return errno2oserr();
 	else {
-		// The ID of the old file/dir has to stay the same, so we swap the IDs of the FSItems
-		swap_parent_ids(fs_item->id, new_item->id);
-		uint32 t = fs_item->id;
-		fs_item->id = new_item->id;
-		new_item->id = t;
+		// The ID of the old file/dir has to stay the same
+		swap_identities(fs_item, new_item);
 		return noErr;
 	}
 }
