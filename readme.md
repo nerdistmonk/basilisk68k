@@ -95,6 +95,7 @@ If you run Docker and a bridged Mac gets no network: Docker's firewall blocks tr
 - Dragging from one shared disk to another copies, as between any two Mac disks.
 - The Finder's own files (`Desktop`, `Desktop Folder`, `Trash`, `DesktopPrinters DB` and so on) are kept in a hidden `.macos` folder inside each shared folder, so the folder itself only holds your files. Finder info (type, creator, icon position) and resource forks are kept there too, under `.macos/meta`.
 - Moving or renaming a file on the Linux side loses its Finder info and resource fork. Move Mac files from the Mac.
+- MacOS can't handle files of 2 GiB or more. They show as just under 2 GiB and can't be opened or copied from the Mac.
 - Finder info and resource forks saved by versions before 3.0 (in `.finf` and `.rsrc` folders) are not read. Copy files that need them to the Mac again.
 
 ## Mouse

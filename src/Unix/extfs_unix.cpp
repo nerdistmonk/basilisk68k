@@ -28,6 +28,7 @@
 #include <utime.h>
 #include <fcntl.h>
 #include <ftw.h>
+#include <stdint.h>
 
 #include "sysdeps.h"
 #include "prefs.h"
@@ -363,7 +364,7 @@ uint32 get_rfork_size(const char *path)
 	
 	// Close file and return size
 	close(fd);
-	return size < 0 ? 0 : size;
+	return size < 0 ? 0 : size > (off_t)UINT32_MAX ? UINT32_MAX : (uint32)size;
 }
 
 int open_rfork(const char *path, int flag)

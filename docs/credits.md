@@ -64,6 +64,7 @@ Contributions by:
 * lukateras
 * Masaq-
 * phcoder
+* Photosounder
 * pulkomandy
 * rakslice
 * rickyzhang82

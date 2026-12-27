@@ -115,6 +115,15 @@ const int STACK_SIZE = 0x10000;
 const int AL_BLK_SIZE = 0x4000;
 const int CLUMP_SIZE = 0x4000;
 
+// Mac file sizes are signed 32-bit numbers, also when rounded up to allocation blocks.
+// Bigger host files are shown at this size and cannot be opened.
+const uint32 MAX_FILE_SIZE = 0x7fffffff - AL_BLK_SIZE;
+
+static uint32 mac_file_size(uint64_t size)
+{
+	return size > MAX_FILE_SIZE ? MAX_FILE_SIZE : (uint32)size;
+}
+
 // Longest name MacOS allows for a volume
 const size_t MAX_VOLUME_NAME = 27;
 
@@ -1631,11 +1640,11 @@ static int16 fs_get_file_info(uint32 pb, uint32 dirID)
 	get_finfo(full_path, pb + ioFlFndrInfo, 0, false);
 
 	WriteMacInt16(pb + ioFlStBlk, 0);
-	uint32 file_size = (uint32) st.st_size;
+	uint32 file_size = mac_file_size(st.st_size);
 	WriteMacInt32(pb + ioFlLgLen, file_size);
 	WriteMacInt32(pb + ioFlPyLen, (file_size | (AL_BLK_SIZE - 1)) + 1);
 	WriteMacInt16(pb + ioFlRStBlk, 0);
-	uint32 rf_size = get_rfork_size(full_path);
+	uint32 rf_size = mac_file_size(get_rfork_size(full_path));
 	WriteMacInt32(pb + ioFlRLgLen, rf_size);
 	WriteMacInt32(pb + ioFlRPyLen, (rf_size | (AL_BLK_SIZE - 1)) + 1);
 	return noErr;
@@ -1775,11 +1784,11 @@ static int16 fs_get_cat_info(uint32 pb)
 		WriteMacInt16(pb + ioDrNmFls, count);
 	} else {
 		WriteMacInt16(pb + ioFlStBlk, 0);
-		uint32 file_size = (uint32) st.st_size;
+		uint32 file_size = mac_file_size(st.st_size);
 		WriteMacInt32(pb + ioFlLgLen, file_size);
 		WriteMacInt32(pb + ioFlPyLen, (file_size | (AL_BLK_SIZE - 1)) + 1);
 		WriteMacInt16(pb + ioFlRStBlk, 0);
-		uint32 rf_size = get_rfork_size(full_path);
+		uint32 rf_size = mac_file_size(get_rfork_size(full_path));
 		WriteMacInt32(pb + ioFlRLgLen, rf_size);
 		WriteMacInt32(pb + ioFlRPyLen, (rf_size | (AL_BLK_SIZE - 1)) + 1);
 		WriteMacInt32(pb + ioFlClpSiz, 0);
@@ -1929,6 +1938,12 @@ static int16 fs_open(uint32 pb, uint32 dirID, uint32 vcb, bool resource_fork)
 		}
 	}
 
+	// Opening a file that is too big would quietly give the Mac only part of it
+	if (st.st_size > (off_t)MAX_FILE_SIZE) {
+		close(fd);
+		return permErr;
+	}
+
 	// File open, allocate FCB
 	D(bug("  allocating FCB\n"));
 	r.a[0] = pb + ioRefNum;
@@ -2069,7 +2084,7 @@ static int16 fs_get_eof(uint32 pb)
 		return errno2oserr();
 
 	// Adjust FCBs
-	uint32 file_size = (uint32) st.st_size;
+	uint32 file_size = mac_file_size(st.st_size);
 	WriteMacInt32(fcb + fcbEOF, file_size);
 	WriteMacInt32(fcb + fcbPLen, (file_size | (AL_BLK_SIZE - 1)) + 1);
 	WriteMacInt32(pb + ioMisc, file_size);

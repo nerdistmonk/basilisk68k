@@ -1195,6 +1195,10 @@ The final release binary is byte-identical to the one built from `4804f787` and 
 
 ## Verification log (completed work)
 
+### Huge files in shared folders
+
+Sizes were cut to 32 bits: a 4 GiB + 10 byte file showed and opened as 10 bytes, and a 3 GiB file had a size Mac programs read as negative. Files over `MAX_FILE_SIZE` (just under 2 GiB) are now shown at that size and refuse to open (`permErr`). Clamping is from upstream `6ee81015`; refusing to open is ours. Reproduced and verified with `claude/cputest/bigfile.sh`.
+
 ### Renderer that cannot start
 
 An `sdlrender` (or the default `opengl`) that could not start made the emulator quit. It now warns and lets SDL pick another. The idea is from upstream `052ed9c0`, whose other four fixes were already here. Verified with `sdlrender bogus` and `opengl`.
