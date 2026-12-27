@@ -1195,6 +1195,10 @@ The final release binary is byte-identical to the one built from `4804f787` and 
 
 ## Verification log (completed work)
 
+### Picking several volumes at once
+
+**Add...** and **Add Folder...** take Ctrl+click and Shift+click; other browsers stay single-pick. CD images are recognised whatever the case of the extension, and a `.cue` or `.toast` dropped on the settings window is added as a CD-ROM (only `.iso` was). Tested with xdotool clicks and an XDND drop under ASan.
+
 ### Dropping a CD image with a CD already listed
 
 A dropped image went into the last listed CD drive, over its disc: nothing appeared, and that drive held both files. There is now always a spare empty drive, and drops go only into an empty one. Tested with an XDND drag: drop, refused second drop, eject, drop again, with and without a listed CD.

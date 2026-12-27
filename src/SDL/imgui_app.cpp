@@ -7,6 +7,7 @@
 #include <dirent.h>
 #include <limits.h>
 #include <memory>
+#include <set>
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -227,6 +228,9 @@ struct browse_t {
 	imgui_browse_mode mode;
 	std::string dir;
 	std::string selected;		// full path of the highlighted entry
+	bool multiple;				// Ctrl+click and Shift+click pick several entries
+	std::set<std::string> picked;	// their full paths, when multiple
+	size_t anchor;				// entry a Shift+click range starts from
 	std::string name;			// file name typed for save mode
 	std::string accept_label;
 	std::function<void(const std::string &)> on_accept;
@@ -257,6 +261,8 @@ std::string parent_path(const std::string &dir)
 void read_directory(browse_t *b)
 {
 	b->entries.clear();
+	b->picked.clear();
+	b->anchor = 0;
 	b->dirty = false;
 	DIR *d = opendir(b->dir.c_str());
 	if (!d)
@@ -306,6 +312,32 @@ std::string imgui_format_size(uint64_t bytes)
 
 namespace {
 
+// Whether an entry can be one of several picks: files when opening, folders when selecting folders
+static bool pickable(const browse_t *b, const entry_t &e)
+{
+	return e.is_dir == (b->mode == IMGUI_BROWSE_SELECT_FOLDER);
+}
+
+// Updates the picks for a click on entry i
+static void pick_entry(browse_t *b, size_t i)
+{
+	bool ctrl = ImGui::GetIO().KeyCtrl, shift = ImGui::GetIO().KeyShift;
+	if (!ctrl)
+		b->picked.clear();
+	if (shift) {
+		for (size_t j = std::min(i, b->anchor); j <= std::max(i, b->anchor); j++)
+			if (pickable(b, b->entries[j]))
+				b->picked.insert(join_path(b->dir, b->entries[j].name));
+		return;
+	}
+	b->anchor = i;
+	if (!pickable(b, b->entries[i]))
+		return;
+	std::string full = join_path(b->dir, b->entries[i].name);
+	if (!b->picked.erase(full))
+		b->picked.insert(full);
+}
+
 // Draws the browser contents. Returns true when the dialog closes.
 bool draw_browser(browse_t *b)
 {
@@ -353,9 +385,12 @@ bool draw_browser(browse_t *b)
 			else if (!e.is_dir)
 				label += "    " + imgui_format_size(e.size);
 			label += "###" + full;
-			bool is_selected = (b->selected == full);
+			bool is_selected = b->multiple ? b->picked.count(full) != 0 : b->selected == full;
 			if (ImGui::Selectable(label.c_str(), is_selected, ImGuiSelectableFlags_AllowDoubleClick)) {
-				bool double_clicked = ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
+				bool modified = b->multiple && (ImGui::GetIO().KeyCtrl || ImGui::GetIO().KeyShift);
+				bool double_clicked = !modified && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
+				if (b->multiple)
+					pick_entry(b, i);
 				if (e.is_dir && double_clicked) {
 					b->dir = full;
 					strncpy(b->path_buf, full.c_str(), sizeof b->path_buf - 1);
@@ -386,7 +421,7 @@ bool draw_browser(browse_t *b)
 	std::string result;
 	switch (b->mode) {
 	case IMGUI_BROWSE_OPEN_FILE:
-		can_accept = !b->selected.empty() && !b->name.empty();
+		can_accept = b->multiple ? !b->picked.empty() : !b->selected.empty() && !b->name.empty();
 		result = b->selected;
 		break;
 	case IMGUI_BROWSE_SELECT_FOLDER:
@@ -406,7 +441,15 @@ bool draw_browser(browse_t *b)
 	bool cancelled = ImGui::Button("Cancel", ImVec2(120, 0));
 
 	if (accepted && can_accept) {
-		b->on_accept(result);
+		// Several picks go one at a time, in the order listed. No folder picked means this one.
+		if (b->multiple && !b->picked.empty()) {
+			for (const entry_t &e : b->entries) {
+				std::string full = join_path(b->dir, e.name);
+				if (b->picked.count(full))
+					b->on_accept(full);
+			}
+		} else
+			b->on_accept(b->multiple ? b->dir : result);
 		return true;
 	}
 	return cancelled;
@@ -416,10 +459,12 @@ bool draw_browser(browse_t *b)
 
 void imgui_browse_open(imgui_browse_mode mode, const char *title, const char *start_path,
                        const char *accept_label, std::function<void(const std::string &)> on_accept,
-                       bool device_option)
+                       bool device_option, bool multiple)
 {
 	std::shared_ptr<browse_t> b = std::make_shared<browse_t>();
 	b->mode = mode;
+	b->multiple = multiple;
+	b->anchor = 0;
 	b->accept_label = accept_label;
 	b->on_accept = on_accept;
 	b->dirty = true;

@@ -295,7 +295,7 @@ static void label(const char *text)
 static bool has_ext(const std::string &path, const char *ext)
 {
 	size_t n = strlen(ext);
-	return path.size() >= n && path.compare(path.size() - n, n, ext) == 0;
+	return path.size() >= n && strcasecmp(path.c_str() + path.size() - n, ext) == 0;
 }
 
 static bool guess_if_cdrom(const std::string &path)
@@ -814,7 +814,7 @@ static void draw_volumes_pane(void)
 		imgui_browse_open(IMGUI_BROWSE_OPEN_FILE, GetString(STR_ADD_VOLUME_TITLE), NULL,
 		                  GetString(STR_SELECT_BUTTON), [](const std::string &p) {
 			add_volume(p, guess_if_cdrom(p));
-		}, true);
+		}, true, true);
 	}
 	ImGui::SameLine();
 	ImGui::BeginDisabled(count_folders() >= EXTFS_MAX_FOLDERS);
@@ -822,7 +822,7 @@ static void draw_volumes_pane(void)
 		imgui_browse_open(IMGUI_BROWSE_SELECT_FOLDER, GetString(STR_BROWSE_FOLDER_TITLE), NULL,
 		                  GetString(STR_SELECT_BUTTON), [](const std::string &p) {
 			share_folder(p);
-		});
+		}, false, true);
 	}
 	ImGui::EndDisabled();
 	ImGui::SameLine();
@@ -1946,7 +1946,7 @@ static bool prefs_frame(void *)
 		if (is_folder(path))
 			share_folder(path);
 		else
-			add_volume(path, has_ext(path, ".iso"));
+			add_volume(path, guess_if_cdrom(path));
 	}
 #if ENABLE_TUNTAP
 	tap_job_poll();

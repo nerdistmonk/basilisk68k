@@ -48,8 +48,10 @@ enum imgui_browse_mode {
 };
 // device_option: offer a "Show device files" checkbox that also lists block devices
 // (disks, floppy and CD drives), for picking a drive rather than an image file.
+// multiple: Ctrl+click and Shift+click pick several files (or folders), and on_accept
+// is called once for each.
 void imgui_browse_open(imgui_browse_mode mode, const char *title, const char *start_path,
                        const char *accept_label, std::function<void(const std::string &)> on_accept,
-                       bool device_option = false);
+                       bool device_option = false, bool multiple = false);
 
 #endif
