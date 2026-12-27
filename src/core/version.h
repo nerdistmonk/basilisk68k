@@ -22,8 +22,8 @@
 #define VERSION_H
 
 const int VERSION_MAJOR = 3;
-const int VERSION_MINOR = 0;
+const int VERSION_MINOR = 2;
 
-#define VERSION_STRING "Basilisk68k V3.0 SDL3"
+#define VERSION_STRING "Basilisk68k V3.2 SDL3"
 
 #endif

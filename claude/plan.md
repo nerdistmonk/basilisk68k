@@ -5,9 +5,9 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 
 ## Status
 
-- Version 3.0 is released: tag `v3.0` at `82c2a236`, the Latest GitHub release (2026-12-11). Earlier releases: `v2.8` (`e2dc595c`, 2026-12-08), `v2.6` (`d88a38f5`, 2026-12-08), `v2.4` (`efd71093`, 2026-12-05), `v2.2` (`5f30c44e`, 2026-12-04) and `v2.0` (`7fcf9488`, 2026-12-03).
-- Since the tag: `CLKNOMEM` leaves D0 alone, so multi-byte XPRAM reads and writes (`ReadLocation`'s time zone) work on the IIci ROM (`completed.md`). Tag `v3.05` (`736223a6`) has that fix, but its IIci boots wait about 22 s on a grey screen; the follow-up fix ("`CLKNOMEM` reads keep D2's upper bytes") is after it.
-- The last code change is `0e7c2485`.
+- Version 3.05 is released: tag `v3.05` at `736223a6`, the Latest GitHub release (2026-12-20). Earlier releases: `v3.0` (`82c2a236`, 2026-12-11), `v2.8` (`e2dc595c`, 2026-12-08), `v2.6` (`d88a38f5`, 2026-12-08), `v2.4` (`efd71093`, 2026-12-05), `v2.2` (`5f30c44e`, 2026-12-04) and `v2.0` (`7fcf9488`, 2026-12-03).
+- Since the tag, not yet released: the fix for `v3.05`'s 22 s grey-screen wait on IIci boots (`0e7c2485`), slirp port forwards on the Ports tab, shared folder fixes, live refresh and up to eight folders, the Boot and On columns, multi-select in Add..., CD drag-and-drop onto a running Mac, the "Native" resolution label, and the upstream MOVES, serial KillIO, renderer fallback and huge-file fixes. The source is now version 3.2 (`src/core/version.h`, `src/Unix/CMakeLists.txt`), not yet tagged or released. See `completed.md`.
+- The last code change is the 3.2 version bump.
 - Supported machines: the IIci ROM as `modelid 5` (68030 with FPU) and the Quadra 650 ROM as `modelid 30` (68040; Gestalt machine type 36, a Quadra 650). The settings window calls them "Mac IICI (System 7.0+)" and "Quadra 650 (System 7.5+)". Settings with `modelid 14` (the Quadra 900's ID, used for the Quadra 650 until 2026-12-08) are read as 30.
 
 ## Resume
