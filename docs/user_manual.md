@@ -118,7 +118,7 @@ Use **Special > Shut Down** in the Finder before closing the emulator. System 7 
 Set **Monitors** to 2 or 3 on the Audio/Video tab. Each extra screen opens in its own window. Arrange them to match in the Mac's Monitors control panel. Not available in `banks` builds. Details are in the readme's [Multiple Monitors](../readme.md#multiple-monitors) section.
 
 ### Networking
-The **Ethernet interface** setting on the Ports tab `slirp` is built-in networking with internet access and no privileges needed. Use a `tapN` device for bridging to your LAN. See the readme's [Ethernet](../readme.md#ethernet) section and [bridging.md](bridging.md).
+On the Ports tab, set **Ethernet interface** to `slirp` for built-in networking with internet access and no privileges needed. Use a `tapN` device for bridging to your LAN. See the readme's [Ethernet](../readme.md#ethernet) section and [bridging.md](bridging.md).
 
 ### Other hardware
 - Serial ports and a virtual modem: [serial.md](serial.md), [virtual_modem.md](virtual_modem.md).
@@ -182,6 +182,8 @@ The Mac's parameter RAM is stored beside it as `xpram`. Settings from older Basi
 | CMake cannot find SDL3 | Install SDL3 development files, or set `PKG_CONFIG_PATH` to where `sdl3.pc` lives. |
 | The emulator asks for a ROM | Name your ROM `ROM` and place it beside the executable, or browse to it on the System tab. |
 | Quadra 650 will not boot | It needs System 7.5 or newer. |
+| The chosen renderer does not work | The emulator prints a warning and uses another one. |
+| A file in a shared folder shows as 2 GiB and will not open | MacOS cannot handle files that big. |
 | Disk image damaged after a crash | The Mac was not shut down from the menu. Always use **Special > Shut Down**. |
 | Serial port or CD drive will not open | Add yourself to the `dialout` or `cdrom` group, as the emulator tells you. |
 | Bridged Mac has no network under Docker | Docker's firewall blocks bridges. See the readme's [Ethernet](../readme.md#ethernet) section for the fix. |

@@ -112,7 +112,7 @@ ZTerm and most Mac terminal programs can send and receive files with XMODEM, YMO
 
 Use `ssh -e none` (above) so ssh's escape character can't interfere. Over socat or telnet, 8-bit transfers depend on the far end; the `telnet -8 -E` form is the safer choice.
 
-A Mac file has a resource fork, which ZMODEM doesn't carry. Send applications and other files with resource forks as MacBinary (most Mac terminal programs, ZTerm included, can send and receive it) or in a StuffIt archive. For moving files between the Mac and the host, the shared folder (Unix volume) is usually simpler.
+A Mac file has a resource fork, which ZMODEM doesn't carry. Send applications and other files with resource forks as MacBinary (most Mac terminal programs, ZTerm included, can send and receive it) or in a StuffIt archive. For moving files between the Mac and the host, a shared folder is usually simpler.
 
 ## Modem init strings
 

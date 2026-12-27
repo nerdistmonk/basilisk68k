@@ -1,6 +1,8 @@
 # CD-ROM drives and images
 
-The Mac gets a CD-ROM drive for each entry in the Volumes list that has **CD-ROM** ticked (prefs `cdrom`). With none, it gets one empty drive, ready for an image dropped onto the window. **Use CD-ROM driver** (prefs `nocdrom`) turns all of them off.
+The Mac gets a CD-ROM drive for each entry in the Volumes list that has **CD-ROM** and **On** ticked (prefs `cdrom`; `volumeoff` switches one off), plus one spare empty drive. **Use CD-ROM driver** (prefs `nocdrom`) turns all of them off.
+
+A CD starts up the Mac only if its **Boot** box is ticked. To insert an image while the Mac is running, drag it onto the Mac's window: it goes into the spare drive, so listed CDs stay in. Eject it before dropping another.
 
 ## Images
 
