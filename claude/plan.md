@@ -27,8 +27,8 @@ None.
 
 ## Repo notes
 
-- Most of the toolchain can be found in 'nerdistmonk/MonkDevKit', reference materials and other copyrighted items must be acquired from the User.
-- fs-uae is the only reference for CPU and FPU behaviour. Don't use other emulators' code or manuals over it.
+- The toolchain consisting of GCC 16/AppleBridge can be found in 'nerdistmonk/MonkDevKit', reference materials and other copyrighted items must be acquired from the User.
+- fs-uae's source code from MonkDevKit is the only reference for CPU and FPU behaviour. Don't use other emulators' code or manuals over it.
 - `origin` is `nerdistmonk/basilisk68k`. The `upstream` remote is `kanjitalk755/macemu`. basilisk68k is a separate project, and nothing is synced from upstream.
 - Use `git log --all` without a path filter. Path-filtered logs miss the history from before the flatten (`f53a9e6a`).
 - `src/imgui/` is vendored Dear ImGui v1.93.1, unmodified apart from the added `imconfig.h` and `LICENSE`. Do not edit it. Replace it by re-vendoring a release.
