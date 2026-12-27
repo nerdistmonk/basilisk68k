@@ -199,6 +199,20 @@ sheet with a 100-minute index is not taken as a cue sheet; it is opened as a pla
 instead and appears as an empty "Audio CD 1". No new leaks. The libslirp misalignment below
 was also reported at `misc.c:15-27` and `tcp_input.c:155`.
 
+## Fuzzing: disk image layout
+
+2026-12-27, `affef641`, ASan/UBSan, 100000 random partition maps and file sizes each through
+`find_hfs_partition` in `disk.cpp` and in `cdrom.cpp`, and through `FileDiskLayout`. No
+memory errors; `FileDiskLayout` gave no bad layouts.
+
+**Fixed bug:** `disk.cpp` and `cdrom.cpp` built the partition's start block in a signed `int`,
+so a value of `0x80000000` or more became a negative start. It is now unsigned; smaller
+values give the same result as before. Only a damaged or crafted partition map reaches it.
+After the fix the batches gave no reports. In the emulator (release, IIci ROM), System 7 boots
+from a partitioned disk, a folder written to it is still there after shutdown, and a file on
+a partitioned CD reads back intact. A disk claiming start `0xFFFFFFFF` gets the "unreadable"
+dialog at startup and is left unchanged after Cancel.
+
 ## Not done
 
 - ASan/UBSan runs beyond the one above (JIT on, `banks`, other machines and features), and
