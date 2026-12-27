@@ -1195,6 +1195,10 @@ The final release binary is byte-identical to the one built from `4804f787` and 
 
 ## Verification log (completed work)
 
+### "Native" resolution
+
+The boxes and list show `Native` for `0 x 0` ("Maximum" before), and the label is `Resolution:` (replaces the earlier "0x0 = Desktop Res" wording, user 2026-12-27). The saved value is unchanged: picking Native from the list writes `screen win/0/0`.
+
 ### Picking several volumes at once
 
 **Add...** and **Add Folder...** take Ctrl+click and Shift+click; other browsers stay single-pick. CD images are recognised whatever the case of the extension, and a `.cue` or `.toast` dropped on the settings window is added as a CD-ROM (only `.iso` was). Tested with xdotool clicks and an XDND drop under ASan.

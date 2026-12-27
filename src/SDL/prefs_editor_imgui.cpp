@@ -90,7 +90,7 @@ static const str_item_t sdlrender_items[] = {
 
 static const char *screen_res_values[] = {
 	"512 x 384", "640 x 480", "800 x 600", "1024 x 768", "1280 x 800",
-	"1440 x 900", "1600 x 1200", "1920 x 1080", "0 x 0", NULL };
+	"1440 x 900", "1600 x 1200", "1920 x 1080", "Native", NULL };
 
 // Interactive state for the whole editor
 namespace {
@@ -903,12 +903,12 @@ static void draw_video_pane(void)
 	}
 	ImGui::EndGroup();
 
-	label("Resolution (0x0 = Desktop Res):");
+	label("Resolution:");
 	std::vector<preset_t> res_presets;
 	for (int i = 0; screen_res_values[i]; i++) {
 		preset_t p;
 		p.value = screen_res_values[i];
-		p.label = (p.value == "0 x 0") ? "Maximum" : p.value;
+		p.label = p.value;
 		res_presets.push_back(p);
 	}
 	if (edit_combo("##screen-res", ed.screen_res, res_presets, 200))
@@ -2198,9 +2198,11 @@ static void load_screen_settings(void)
 	if (dis_height == screen_height)
 		dis_height = 0;
 	ed.display_full = display_full;
-	char res[32];
-	snprintf(res, sizeof res, "%d x %d", dis_width, dis_height);
-	ed.screen_res = res;
+	// 0 x 0 (the host screen's own size) is shown as "Native"; it reads back as 0 x 0
+	auto res_text = [](int w, int h) {
+		return w == 0 && h == 0 ? std::string("Native") : std::to_string(w) + " x " + std::to_string(h);
+	};
+	ed.screen_res = res_text(dis_width, dis_height);
 
 	const char *mag = PrefsFindString("mag_rate");
 	ed.mag_rate = mag ? mag : "1.0";
@@ -2210,8 +2212,7 @@ static void load_screen_settings(void)
 		const char *size = PrefsFindString(i ? "screen3" : "screen2");
 		if (size && sscanf(size, "%d/%d", &w, &h) != 2)
 			w = h = 0;
-		snprintf(res, sizeof res, "%d x %d", w, h);
-		ed.extra_res[i] = res;
+		ed.extra_res[i] = res_text(w, h);
 	}
 #if EXTRA_SCREENS_SUPPORTED
 	// A prefs file edited by hand may ask for several screens with "Never grab" off
