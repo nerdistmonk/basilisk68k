@@ -74,7 +74,7 @@ if os.environ.get('NOBRIDGE'):  # a floppy system has no AppleBridge: look, and 
                    env=dict(os.environ, DISPLAY=X), check=True)
     sys.exit(0)
 for i in range(200):
-    if connected() > before:
+    if connected() > before or emu.poll() is not None:
         break
     if i >= 25 and i % 5 == 0:   # a CD start stops at an "ATM damaged" alert: click OK
         subprocess.run('xdotool mousemove 676 366 sleep 0.5 mousedown 1 sleep 0.5 mouseup 1',
@@ -85,11 +85,14 @@ time.sleep(8)
 subprocess.run(['import', '-window', 'root', '-crop', '640x480+192+144', f'/tmp/boot-{name}.png'],
                env=dict(os.environ, DISPLAY=X), check=True)
 print(name, 'connected' if up else 'NOT connected')
-print(''.join(l for l in open(R + '/emu.log', errors='replace') if 'BOOTDBG' in l or 'rror' in l), end='')
+print(''.join(l for l in open(R + '/emu.log', errors='replace') if 'BOOTDBG' in l or 'rror' in l or 'ARNING' in l or 'renderer' in l.lower()), end='')
 if up:
     subprocess.run(['timeout', '60', 'python3', 'send_command.py', 'SHUTDOWN'],
                    cwd='/root/ref/AppleBridge-main/host', stdout=subprocess.DEVNULL)
     emu.wait(timeout=120)
+elif emu.poll() is not None:
+    print('emulator quit, status', emu.returncode)
+    sys.exit(1)
 else:
     print('left running, pid', emu.pid)
     sys.exit(1)

@@ -1195,6 +1195,10 @@ The final release binary is byte-identical to the one built from `4804f787` and 
 
 ## Verification log (completed work)
 
+### Renderer that cannot start
+
+An `sdlrender` (or the default `opengl`) that could not start made the emulator quit. It now warns and lets SDL pick another. The idea is from upstream `052ed9c0`, whose other four fixes were already here. Verified with `sdlrender bogus` and `opengl`.
+
 ### Serial KillIO just after a transfer finished
 
 `KillIO` waited for `read_pending`/`write_pending` to clear, but a finished transfer is only cleared by the serial interrupt, which cannot run while the CPU thread is inside `KillIO`: the emulator froze. It now cancels such a transfer itself (idea from upstream `0d5cd715`, whose other fixes were already here since `03b9ae8e`). Reproduced under gdb and verified with `claude/cputest/killiotest.sh`, reading and writing (the freeze itself was only reproduced on a read).

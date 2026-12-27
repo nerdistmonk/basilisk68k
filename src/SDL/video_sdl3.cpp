@@ -588,8 +588,15 @@ static SDL_Surface *init_sdl_video(int width, int height, int depth, Uint32 flag
 		}
 
 		sdl_renderer = SDL_CreateRenderer(sdl_window, NULL);
+		if (!sdl_renderer) {
+			fprintf(stderr, "WARNING: Cannot start the %s renderer (%s), trying the others\n",
+			        render_driver ? render_driver : "opengl", SDL_GetError());
+			SDL_ResetHint(SDL_HINT_RENDER_DRIVER);
+			sdl_renderer = SDL_CreateRenderer(sdl_window, NULL);
+		}
 
 		if (!sdl_renderer) {
+			fprintf(stderr, "ERROR: Cannot start any renderer (%s)\n", SDL_GetError());
 			shutdown_sdl_video();
 			return NULL;
 		}
