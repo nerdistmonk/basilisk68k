@@ -179,6 +179,17 @@ were reported. Neither finding is fixed.
 LeakSanitizer's total was 7240 bytes in 12 allocations. The other traces show no project
 frame and have not been traced.
 
+## Fuzzing: cue sheet reader
+
+2026-12-27, `cae01fca`, `core/bincue.cpp`, ASan/UBSan, coverage-guided mutation of cue
+sheets (32000 inputs, then reading and TOC calls on the accepted ones). No memory errors.
+Only about 5% of inputs were accepted, so the code past the parser got much less testing.
+
+**Fixed bug:** `parse_msf` in `bincue.cpp` overflowed a signed `int` when the minutes field
+was huge, e.g. `INDEX 01 2147483647:00:00`. Times are now limited to 99:59:74, and each field
+to four digits, so an oversized number cannot wrap to a small one. After the fix the same
+batches (30000 inputs) gave no reports.
+
 ## Not done
 
 - ASan/UBSan runs beyond the one above (JIT on, `banks`, other machines and features), and

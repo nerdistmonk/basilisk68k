@@ -239,7 +239,7 @@ static bool parse_msf(const char *s, int *frames)
 {
 	int m, sec, f;
 	char extra;
-	if (!s || sscanf(s, "%d:%d:%d%c", &m, &sec, &f, &extra) != 3 || m < 0 || sec < 0 || sec > 59 || f < 0 || f >= CD_FRAMES)
+	if (!s || sscanf(s, "%4d:%4d:%4d%c", &m, &sec, &f, &extra) != 3 || m < 0 || m > 99 || sec < 0 || sec > 59 || f < 0 || f >= CD_FRAMES)
 		return false;
 	*frames = (m * 60 + sec) * CD_FRAMES + f;
 	return true;
