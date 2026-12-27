@@ -1,8 +1,8 @@
 # Warning audit (2026-12-27)
 
 A survey of the whole tree, vendored code included, against the warning standard in
-`CLAUDE.md`. **No source was changed. Only the four `extfs.cpp` compile-time findings have
-been checked.**
+`CLAUDE.md`. **The audit itself changed no source. The 20 emulator `-fanalyzer` findings
+have since been checked; see also the folder move bug below.**
 
 - Code audited: `586a4b4f`.
 - Compiler: GCC 16.2.0, built from `nerdistmonk/MonkDevKit` (`formula.md`), installed at
@@ -83,6 +83,26 @@ old location. Fix: `swap_identities()` swaps `id` and the `parent` pointers and 
 The guest test (move, move back, rename) now gives the same results on the Shared folder as
 on the HFS boot volume, in the release and ASan/UBSan builds, IIci ROM. Both builds have no
 warnings, and `-fanalyzer` reports only the four findings above for this file.
+
+## Checked: the other 16 emulator findings, no bug to fix
+
+Checked on 2026-12-27 at `7932adfd`. No code changed.
+
+- **10, only on an exception path:** `cdrom.cpp:200`, `disk.cpp:126`, `timer.cpp:207`,
+  `ether.cpp:102`, `xpram_unix.cpp:46` and the five in `rpc_unix.cpp`. The analyzer assumes
+  calls such as `close` and `recv` can throw. With `-fno-exceptions` added, all ten are gone.
+  The buffers and descriptors are released on the normal paths.
+- **`bincue.cpp:263`, false (from reading):** `text` is the data of a `std::vector` with at
+  least one element.
+- **`extra_screens_sdl3.cpp:696,704,709`, false (from reading):** `dst` comes from a
+  successful `SDL_LockTexture` or from a vector sized for the screen.
+- **`cpu_emulation.h:72`, false (from reading):** the path is `GetScrap` to `host_to_mac` in
+  `clip_sdl3.cpp`, and the string it returns is default-constructed, so it is initialised.
+- **`sys_unix.cpp:652`, real path, harmless:** if reopening a floppy device fails, `read`
+  gets -1, fails, and the drive reports no disk. The next call tries to open it again.
+
+A second GCC 16.2.0 build with the audit's flags at `7932adfd` (ImGui and libslirp left out)
+gave the same 31 project findings and no others.
 
 ## `-fanalyzer`: libslirp (9)
 
