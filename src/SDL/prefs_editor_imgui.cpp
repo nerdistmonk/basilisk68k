@@ -1370,6 +1370,62 @@ static void draw_tap_mac(void)
 
 static std::vector<preset_t> scanner_names(bool search);
 
+// "redir" lines, which slirp reads when the emulator starts
+static void draw_port_forwards(void)
+{
+	static const char *const protocols[] = { "tcp", "udp" };
+	static int protocol = 0, host_port = 5555, guest_port = 5555;
+	bool slirp = ed.ether == "slirp";
+
+	ImGui::BeginDisabled(!slirp);
+	label("Port forwards:");
+	ImGui::SetNextItemWidth(70);
+	ImGui::Combo("##redir_protocol", &protocol, protocols, 2);
+	ImGui::SameLine();
+	ImGui::TextUnformatted("Linux");
+	ImGui::SameLine();
+	ImGui::SetNextItemWidth(80);
+	ImGui::InputInt("##redir_host", &host_port, 0, 0);
+	ImGui::SameLine();
+	ImGui::TextUnformatted("to Mac");
+	ImGui::SameLine();
+	ImGui::SetNextItemWidth(80);
+	ImGui::InputInt("##redir_guest", &guest_port, 0, 0);
+	ImGui::SameLine();
+	bool valid = host_port >= 1 && host_port <= 65535 && guest_port >= 1 && guest_port <= 65535;
+	ImGui::BeginDisabled(!valid);
+	if (ImGui::Button("Add")) {
+		char line[32];
+		snprintf(line, sizeof line, "%s:%d::%d", protocols[protocol], host_port, guest_port);
+		const char *old;
+		int i = 0;
+		while ((old = PrefsFindString("redir", i)) != NULL && strcmp(old, line) != 0)
+			i++;
+		if (old == NULL)
+			PrefsAddString("redir", line);
+	}
+	ImGui::EndDisabled();
+
+	int remove = -1;
+	const char *line;
+	for (int i = 0; (line = PrefsFindString("redir", i)) != NULL; i++) {
+		ImGui::PushID(i);
+		label("");
+		if (ImGui::SmallButton("Remove"))
+			remove = i;
+		ImGui::SameLine();
+		ImGui::TextUnformatted(line);
+		ImGui::PopID();
+	}
+	if (remove >= 0)
+		PrefsRemoveItem("redir", remove);
+	ImGui::EndDisabled();
+	if (!slirp) {
+		label("");
+		ImGui::TextDisabled("Needs the Ethernet interface set to slirp");
+	}
+}
+
 static void draw_ports_pane(void)
 {
 	label("Modem port:");
@@ -1416,6 +1472,7 @@ static void draw_ports_pane(void)
 	check_pref("Tunnel AppleTalk only (use Ethernet for Internet)", "udpappletalkonly", false, tunnel);
 
 	ImGui::Spacing();
+	draw_port_forwards();
 	bool redir = PrefsFindBool("redir_lan");
 	check_pref("Allow port forwards from other computers", "redir_lan");
 	label("SLIRP Forward Address:");
