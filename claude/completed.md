@@ -35,6 +35,10 @@ Checked: the user saw no more crashes with their workload, and moved graphics to
 
 Not checked: whether files copied to a share before this change get their icons back without rebuilding the desktop; comments and Option-Command rebuild on a shared volume.
 
+## Shared volumes report 1.8 GiB (2026-12-28)
+
+The user could not copy more than 1023.9 MB at once: ExtFS reported 65,535 blocks of 16 KiB. It now reports 58,983 blocks of 32 KiB (`NUM_AL_BLKS`, `AL_BLK_SIZE` in `src/core/extfs.cpp`), all free. Checked: a 1.5 GiB file with StuffIt copied share to share and a 1,915-file graphics folder copied disk to share matched the originals in both forks; a 1.9 GiB copy was refused with "not enough room".
+
 ## Commit index (cleanup, newest first)
 
 - `b51228dd`: RPC: the emulator waits the full 5 s for the standalone settings window (slept 10 µs, not 10 ms); failure-path leaks and wrong fd close fixed.
@@ -1814,6 +1818,10 @@ User, 2026-12-11: "(check them)" on `sony.cpp` and `cdrom.cpp` passing guest buf
 - The banner, the About dialog and the slot ROM board revision ("V3.0", the same length as before) take the version from `VERSION_MAJOR` and `VERSION_MINOR`.
 - plan.md's status now names `v2.8` as the latest release and lists the changes since it.
 - Verified: `./build_release` and warning builds wb-1 to wb-4 give 0 warnings; `--help` prints "Basilisk68k V3.0" in all five, and CMake reports project version 3.0.
+
+### Version 3.2.5
+
+- The version is now 3.2.5 by the user's request (2026-12-28): `src/core/version.h` (new `VERSION_PATCH`), `project()` in `src/Unix/CMakeLists.txt`, and the three places that print the number. Not tagged or released.
 
 ### Version 3.2
 
