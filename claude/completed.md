@@ -25,6 +25,16 @@ Kept from step 2, in `909e4c44`:
 
 Earlier notes report ThreadSanitizer runs with no races on these, and a 68040 config with sound on (PipeWire). Those runs were not repeated.
 
+## Shared folder desktop database (2026-12-28, `0e951a80`)
+
+Copying many files into a shared folder crashed the Mac (bombs, illegal instructions, freezes), reported against 3.2 and present in 2.6. Cause: without the Desktop Manager the Finder keeps icons in the volume's `Desktop` resource file. A captured crash showed its resource map at 32,774 bytes with 2,698 resources; past 32 KB the Resource Manager's 16-bit offsets break, and a huge BlockMove shifted the system heap.
+
+Fix: ExtFS reports `bHasDesktopMgr` and answers the `PBDT*` calls (`src/core/extfs.cpp`, `extfs_desktop.cpp`). The database is `<share>/.macos/DesktopDB`; files are kept by host path, as CNIDs change between runs. The FSM routes calls by `ioDTRefNum` through an FCB, as for a file.
+
+Checked: the user saw no more crashes with their workload, and moved graphics to a share and back; 32 forks copied by the Mac matched the originals; icons came back after a restart; `DesktopDB` load and save passed an ASan/UBSan run with 20,000 damaged files (throwaway test).
+
+Not checked: whether files copied to a share before this change get their icons back without rebuilding the desktop; comments and Option-Command rebuild on a shared volume.
+
 ## Commit index (cleanup, newest first)
 
 - `b51228dd`: RPC: the emulator waits the full 5 s for the standalone settings window (slept 10 µs, not 10 ms); failure-path leaks and wrong fd close fixed.

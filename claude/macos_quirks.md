@@ -4,4 +4,4 @@
 - MacOS typically boots very quickly, under 30 seconds, of course being in a debug mode can slow this down dramatically.
 - MacOS usually expects you to hold the mouse button down until you select an item in a menu, then release.
 - An easy way to tell if a window lost focus is the app menu on the far right top corner of the screen, the icon will change depending on what program is focused.
-- Extremely large numbers of files in the shared folder can corrupt the DESKTOP database MacOS uses, causing erratic/slow behavior. (More 50,000+ files is a guess)
+- A volume without the Desktop Manager keeps its icons in a "Desktop" resource file, which breaks past about 2700 resources (16-bit resource map offsets) and corrupts memory. Shared folders had this problem until they got a desktop database (2026-12-28, `completed.md`).

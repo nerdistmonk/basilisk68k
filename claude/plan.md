@@ -6,7 +6,7 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 ## Status
 
 - Version 3.2 is released: tag `v3.2` at `582b0f79`, the Latest GitHub release (2026-12-27). Earlier releases: `v3.05` (`736223a6`, 2026-12-20), `v3.0` (`82c2a236`, 2026-12-11), `v2.8` (`e2dc595c`, 2026-12-08), `v2.6` (`d88a38f5`, 2026-12-08), `v2.4` (`efd71093`, 2026-12-05), `v2.2` (`5f30c44e`, 2026-12-04) and `v2.0` (`7fcf9488`, 2026-12-03).
-- The last code change is `582b0f79` (the 3.2 version bump).
+- The last code change is `0e951a80` (desktop database for shared folders), not yet released.
 - Supported machines: the IIci ROM as `modelid 5` (68030 with FPU) and the Quadra 650 ROM as `modelid 30` (68040; Gestalt machine type 36, a Quadra 650). The settings window calls them "Mac IICI (System 7.0+)" and "Quadra 650 (System 7.5+)". Settings with `modelid 14` (the Quadra 900's ID, used for the Quadra 650 until 2026-12-08) are read as 30.
 
 ## Resume
