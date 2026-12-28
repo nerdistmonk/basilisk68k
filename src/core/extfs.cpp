@@ -120,8 +120,13 @@ const int STACK_SIZE = 0x10000;
 
 // Allocation block and clump size as reported to MacOS (these are of course
 // not the real values and have no meaning on the host OS)
-const int AL_BLK_SIZE = 0x4000;
-const int CLUMP_SIZE = 0x4000;
+const int AL_BLK_SIZE = 0x8000;		// must be a power of two
+const int CLUMP_SIZE = 0x8000;
+
+// Size and free space of a shared volume as reported to MacOS: 1.8 GiB. The
+// Finder refuses to copy more than that at once. A Mac volume has at most
+// 65535 allocation blocks, and sizes must stay below 2 GiB for old programs.
+const uint16 NUM_AL_BLKS = 58983;
 
 // Mac file sizes are signed 32-bit numbers, also when rounded up to allocation blocks.
 // Bigger host files are shown at this size and cannot be opened.
@@ -1715,11 +1720,11 @@ static int16 fs_volume_mount(uint32 pb)
 	WriteMacInt32(vcb + vcbVolBkUp, 0);
 	WriteMacInt16(vcb + vcbNmFls, 1);			//!!
 	WriteMacInt16(vcb + vcbNmRtDirs, 1);		//!!
-	WriteMacInt16(vcb + vcbNmAlBlks, 0xffff);	//!!
+	WriteMacInt16(vcb + vcbNmAlBlks, NUM_AL_BLKS);
 	WriteMacInt32(vcb + vcbAlBlkSiz, AL_BLK_SIZE);
 	WriteMacInt32(vcb + vcbClpSiz, CLUMP_SIZE);
 	WriteMacInt32(vcb + vcbNxtCNID, next_cnid);
-	WriteMacInt16(vcb + vcbFreeBks, 0xffff);	//!!
+	WriteMacInt16(vcb + vcbFreeBks, NUM_AL_BLKS);	//!!
 	Host2Mac_memcpy(vcb + vcbVN, vol->name, 28);
 	WriteMacInt16(vcb + vcbFSID, MY_FSID);
 	WriteMacInt32(vcb + vcbFilCnt, 1);			//!!
@@ -1782,12 +1787,12 @@ static int16 fs_get_vol_info(uint32 pb, bool hfs, uint32 vcb)
 	WriteMacInt16(pb + ioVNmFls, 1);			//!!
 	WriteMacInt16(pb + ioVBitMap, 0);
 	WriteMacInt16(pb + ioAllocPtr, 0);
-	WriteMacInt16(pb + ioVNmAlBlks, 0xffff);	//!!
+	WriteMacInt16(pb + ioVNmAlBlks, NUM_AL_BLKS);
 	WriteMacInt32(pb + ioVAlBlkSiz, AL_BLK_SIZE);
 	WriteMacInt32(pb + ioVClpSiz, CLUMP_SIZE);
 	WriteMacInt16(pb + ioAlBlSt, 0);
 	WriteMacInt32(pb + ioVNxtCNID, next_cnid);
-	WriteMacInt16(pb + ioVFrBlk, 0xffff);		//!!
+	WriteMacInt16(pb + ioVFrBlk, NUM_AL_BLKS);	//!!
 	if (hfs) {
 		WriteMacInt16(pb + ioVSigWord, 0x4244);
 		WriteMacInt16(pb + ioVDrvInfo, vol->drive_number);
