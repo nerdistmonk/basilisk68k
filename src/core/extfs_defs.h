@@ -302,6 +302,21 @@ enum {	// GetVolParmsInfoBuffer struct
 	SIZEOF_GetVolParmsInfoBuffer = 20
 };
 
+enum {	// DTPBRec struct (Desktop Manager)
+	ioDTRefNum = 24,
+	ioDTIndex = 26,
+	ioTagInfo = 28,
+	ioDTBuffer = 32,
+	ioDTReqCount = 36,
+	ioDTActCount = 40,
+	ioIconType = 45,
+	ioFileCreator = 52,
+	ioFileType = 56,
+	ioDTLgLen = 64,
+	ioDTPyLen = 68,
+	ioAPPLParID = 100
+};
+
 // Finder Flags
 enum {
 	kIsOnDesk					= 0x0001,

@@ -58,6 +58,7 @@
 #include "extfs.h"
 #include "macos_util.h"
 #include "extfs_defs.h"
+#include "extfs_desktop.h"
 
 #define DEBUG 0
 #include "debug.h"
@@ -106,6 +107,13 @@ const uint32 MY_MEDIA_TYPE = EMULATOR_ID_4;
 // CNID of root and root's parent
 const uint32 ROOT_ID = 2;
 const uint32 ROOT_PARENT_ID = 1;
+
+// CNID in the FCB of the open desktop database, no file ever gets it
+const uint32 DESKTOP_ID = 0xfffffffe;
+
+// Desktop Manager result codes
+const int16 afpItemNotFound = -5012;
+const int16 afpIconTypeError = -5030;
 
 // File system stack size
 const int STACK_SIZE = 0x10000;
@@ -178,6 +186,9 @@ struct SharedVolume {
 	time_t mod_time;				// Volume modification date, see ExtFSInterrupt()
 	time_t root_changed;			// When ExtFSInterrupt() last saw the root folder change
 	FSItem *first_item, *last_item;
+	DesktopDB desktop;				// See open_desktop()
+	bool desktop_loaded;
+	int16 desktop_refnum;			// File reference number the Mac was given for it, 0 if none
 };
 
 static SharedVolume volumes[EXTFS_MAX_FOLDERS];
@@ -739,10 +750,15 @@ void ExtFSInterrupt(void)
  *  Deinitialization
  */
 
+static void save_desktop(SharedVolume &v);
+
 void ExtFSExit(void)
 {
 	// Delete all FSItems
 	for (int i = 0; i < num_volumes; i++) {
+		save_desktop(volumes[i]);
+		volumes[i].desktop_loaded = false;
+		volumes[i].desktop_refnum = 0;
 		FSItem *p = volumes[i].first_item, *next;
 		while (p) {
 			next = p->next;
@@ -769,8 +785,11 @@ void InstallExtFS(void)
 	M68kRegisters r;
 
 	D(bug("InstallExtFS\n"));
-	for (int i = 0; i < num_volumes; i++)
+	for (int i = 0; i < num_volumes; i++) {
+		save_desktop(volumes[i]);
+		volumes[i].desktop_refnum = 0;
 		volumes[i].vcb = 0;		// a restarted Mac has no VCB of ours yet
+	}
 	if (num_volumes == 0)
 		return;
 
@@ -1335,6 +1354,319 @@ static uint32 find_fcb(int16 refNum)
 
 
 /*
+ *  Desktop database
+ */
+
+static void open_desktop(void)
+{
+	if (vol->desktop_loaded)
+		return;
+	char path[MAX_PATH_LENGTH];
+	if (!make_root_path(path, NULL, EXTFS_MACOS_DIR))
+		return;
+	mkdir(path, 0777);
+	if (!add_path_component(path, "DesktopDB"))
+		return;
+	vol->desktop.load(path);
+	vol->desktop_loaded = true;
+}
+
+static void save_desktop(SharedVolume &v)
+{
+	if (v.desktop_loaded && !v.desktop.save())
+		fprintf(stderr, "WARNING: Cannot save the desktop database of %s\n", v.root);
+}
+
+// The part of a host path below the shared folder
+static const char *relative_path(const char *path)
+{
+	path += strlen(vol->root);
+	while (*path == '/')
+		path++;
+	return path;
+}
+
+// FSItem of an existing file or folder given by relative_path(), NULL if it is gone
+static FSItem *find_fsitem_by_path(const std::string &path)
+{
+	char host[MAX_PATH_LENGTH];
+	struct stat st;
+	if (!make_root_path(host, NULL, path.c_str()) || lstat(host, &st) != 0)
+		return NULL;
+
+	FSItem *p = find_fsitem_by_id(ROOT_ID);
+	size_t start = 0;
+	const std::string hidden = std::string(EXTFS_MACOS_DIR) + "/";
+	if (path.compare(0, hidden.size(), hidden) == 0)
+		start = hidden.size();	// the Mac sees these at the top of the volume
+	while (start < path.size()) {
+		size_t end = path.find('/', start);
+		if (end == std::string::npos)
+			end = path.size();
+		p = find_fsitem(path.substr(start, end - start).c_str(), p);
+		start = end + 1;
+	}
+	return p;
+}
+
+// Makes vol the volume of the desktop database a call names
+static bool select_desktop(uint32 pb)
+{
+	uint32 fcb = find_fcb(ReadMacInt16(pb + ioDTRefNum));
+	if (fcb == 0 || ReadMacInt32(fcb + fcbFlNm) != DESKTOP_ID)
+		return false;
+	SharedVolume *v = find_volume_by_vcb(ReadMacInt32(fcb + fcbVPtr));
+	if (v == NULL)
+		return false;
+	vol = v;
+	open_desktop();
+	return vol->desktop_loaded;
+}
+
+static void release_desktop(void)
+{
+	if (vol->desktop_refnum == 0)
+		return;
+	uint32 fcb = find_fcb(vol->desktop_refnum);
+	if (fcb != 0 && ReadMacInt32(fcb + fcbFlNm) == DESKTOP_ID && ReadMacInt32(fcb + fcbVPtr) == vol->vcb) {
+		M68kRegisters r;
+		r.d[0] = (uint16)vol->desktop_refnum;
+		Execute68k(fs_data + fsReleaseFCB, &r);
+	}
+	vol->desktop_refnum = 0;
+}
+
+// PBDTGetPath and PBDTOpenInform
+static int16 fs_dt_open(uint32 pb, bool inform)
+{
+	open_desktop();
+	if (!vol->desktop_loaded)
+		return ioErr;
+	if (inform)
+		WriteMacInt32(pb + ioTagInfo, vol->desktop.existed() ? 1 : 0);
+
+	if (vol->desktop_refnum != 0) {
+		uint32 fcb = find_fcb(vol->desktop_refnum);
+		if (fcb != 0 && ReadMacInt32(fcb + fcbFlNm) == DESKTOP_ID && ReadMacInt32(fcb + fcbVPtr) == vol->vcb) {
+			WriteMacInt16(pb + ioDTRefNum, vol->desktop_refnum);
+			return noErr;
+		}
+		vol->desktop_refnum = 0;
+	}
+
+	// The FSM finds our volume again through the FCB of this reference number
+	M68kRegisters r;
+	r.a[0] = pb + ioDTRefNum;
+	r.a[1] = fs_data + fsReturn;
+	Execute68k(fs_data + fsAllocateFCB, &r);
+	if (r.d[0] & 0xffff) {
+		WriteMacInt16(pb + ioDTRefNum, 0);
+		return (int16)r.d[0];
+	}
+	uint32 fcb = ReadMacInt32(fs_data + fsReturn);
+	WriteMacInt32(fcb + fcbFlNm, DESKTOP_ID);
+	WriteMacInt8(fcb + fcbFlags, 0);
+	WriteMacInt32(fcb + fcbEOF, 0);
+	WriteMacInt32(fcb + fcbPLen, 0);
+	WriteMacInt32(fcb + fcbCrPs, 0);
+	WriteMacInt32(fcb + fcbVPtr, vol->vcb);
+	WriteMacInt32(fcb + fcbClmpSize, CLUMP_SIZE);
+	WriteMacInt32(fcb + fcbFType, 0);
+	WriteMacInt32(fcb + fcbCatPos, (uint32)-1);
+	WriteMacInt32(fcb + fcbDirID, ROOT_ID);
+	cstr2pstr((char *)Mac2HostAddr(fcb + fcbCName), "Desktop DB");
+	vol->desktop_refnum = ReadMacInt16(pb + ioDTRefNum);
+	return noErr;
+}
+
+static int16 fs_dt_add_icon(uint32 pb)
+{
+	uint32 size = ReadMacInt32(pb + ioDTReqCount);
+	uint32 buffer = ReadMacInt32(pb + ioDTBuffer);
+	if (buffer == 0 || size == 0 || size > DesktopDB::MAX_ICON_SIZE)
+		return paramErr;
+	uint8 data[DesktopDB::MAX_ICON_SIZE];
+	Mac2Host_memcpy(data, buffer, size);
+	const DesktopDB::IconKey key = {ReadMacInt32(pb + ioFileCreator), ReadMacInt32(pb + ioFileType), (uint8)ReadMacInt8(pb + ioIconType)};
+	return vol->desktop.add_icon(key, data, size) ? (int16)noErr : afpIconTypeError;
+}
+
+static int16 fs_dt_get_icon(uint32 pb)
+{
+	const DesktopDB::IconKey key = {ReadMacInt32(pb + ioFileCreator), ReadMacInt32(pb + ioFileType), (uint8)ReadMacInt8(pb + ioIconType)};
+	const std::vector<uint8_t> *data = vol->desktop.find_icon(key);
+	if (data == NULL) {
+		WriteMacInt32(pb + ioDTActCount, 0);
+		return afpItemNotFound;
+	}
+	WriteMacInt32(pb + ioDTActCount, data->size());
+	uint32 buffer = ReadMacInt32(pb + ioDTBuffer);
+	int32 wanted = ReadMacInt32(pb + ioDTReqCount);
+	if (buffer != 0 && wanted > 0)
+		Host2Mac_memcpy(buffer, data->data(), std::min((size_t)wanted, data->size()));
+	return noErr;
+}
+
+static int16 fs_dt_get_icon_info(uint32 pb)
+{
+	DesktopDB::IconKey key;
+	size_t size;
+	if (!vol->desktop.nth_icon(ReadMacInt32(pb + ioFileCreator), (int16)ReadMacInt16(pb + ioDTIndex), key, size))
+		return afpItemNotFound;
+	WriteMacInt32(pb + ioDTActCount, size);
+	WriteMacInt8(pb + ioIconType, key.icon_type);
+	WriteMacInt32(pb + ioFileType, key.type);
+	return noErr;
+}
+
+/*
+ *  Path of the file or folder named by ioNamePtr and ioDirID of a desktop call.
+ *  Its ioVRefNum is not an input, so ask with a parameter block of our own.
+ */
+
+static int16 get_desktop_item(uint32 pb)
+{
+	Mac_memset(fs_data + fsPB, 0, SIZEOF_IOParam);
+	WriteMacInt32(fs_data + fsPB + ioNamePtr, ReadMacInt32(pb + ioNamePtr));
+	WriteMacInt16(fs_data + fsPB + ioVRefNum, ReadMacInt16(vol->vcb + vcbVRefNum));
+	FSItem *item;
+	return get_item_and_path(fs_data + fsPB, ReadMacInt32(pb + ioDirID), item);
+}
+
+static int16 fs_dt_add_appl(uint32 pb)
+{
+	int16 result = get_desktop_item(pb);
+	if (result != noErr)
+		return result;
+	if (access(full_path, F_OK) != 0)
+		return fnfErr;
+	vol->desktop.add_appl(ReadMacInt32(pb + ioFileCreator), relative_path(full_path));
+	return noErr;
+}
+
+static int16 fs_dt_remove_appl(uint32 pb)
+{
+	int16 result = get_desktop_item(pb);
+	if (result != noErr)
+		return result;
+	return vol->desktop.remove_appl(ReadMacInt32(pb + ioFileCreator), relative_path(full_path)) ? (int16)noErr : afpItemNotFound;
+}
+
+// Index 0 asks for the newest application, 1 and up for all of them
+static int16 fs_dt_get_appl(uint32 pb)
+{
+	if (ReadMacInt32(pb + ioNamePtr) == 0)
+		return paramErr;
+	const int index = (int16)ReadMacInt16(pb + ioDTIndex);
+	FSItem *found = NULL;
+	time_t found_date = 0;
+	int n = 0;
+	for (const std::string &path : vol->desktop.appls(ReadMacInt32(pb + ioFileCreator))) {
+		FSItem *item = find_fsitem_by_path(path);	// NULL if deleted on the host
+		struct stat st;
+		if (item == NULL || !get_path_for_fsitem(item) || stat(full_path, &st) != 0)
+			continue;
+		if (index == 0 ? (found == NULL || st.st_mtime > found_date) : ++n == index) {
+			found = item;
+			found_date = st.st_mtime;
+			if (index != 0)
+				break;
+		}
+	}
+	if (found == NULL)
+		return afpItemNotFound;
+	cstr2pstr((char *)Mac2HostAddr(ReadMacInt32(pb + ioNamePtr)), found->guest_name);
+	WriteMacInt32(pb + ioAPPLParID, found->parent_id);
+	WriteMacInt32(pb + ioTagInfo, TimeToMacTime(found_date));
+	return noErr;
+}
+
+static int16 fs_dt_comment(uint32 pb, uint16 trapWord)
+{
+	int16 result = get_desktop_item(pb);
+	if (result != noErr)
+		return result;
+	if (access(full_path, F_OK) != 0)
+		return fnfErr;
+	const char *path = relative_path(full_path);
+	uint32 buffer = ReadMacInt32(pb + ioDTBuffer);
+
+	if (trapWord == kFSMDTSetComment) {
+		uint32 size = std::min(ReadMacInt32(pb + ioDTReqCount), (uint32)DesktopDB::MAX_COMMENT_SIZE);
+		if (buffer == 0 && size > 0)
+			return paramErr;
+		if (size == 0)
+			vol->desktop.remove_comment(path);
+		else
+			vol->desktop.set_comment(path, std::string((const char *)Mac2HostAddr(buffer), size));
+		return noErr;
+	}
+
+	if (trapWord == kFSMDTRemoveComment)
+		return vol->desktop.remove_comment(path) ? (int16)noErr : afpItemNotFound;
+
+	const std::string *comment = vol->desktop.find_comment(path);
+	if (comment == NULL || buffer == 0) {
+		WriteMacInt32(pb + ioDTActCount, 0);
+		return comment == NULL ? afpItemNotFound : (int16)paramErr;
+	}
+	Host2Mac_memcpy(buffer, comment->data(), comment->size());
+	WriteMacInt32(pb + ioDTActCount, comment->size());
+	return noErr;
+}
+
+static int16 fs_dt_get_info(uint32 pb)
+{
+	uint32 size = vol->desktop.file_size();
+	WriteMacInt16(pb + ioVRefNum, ReadMacInt16(vol->vcb + vcbVRefNum));
+	WriteMacInt16(pb + ioDTIndex, 1);		// one file
+	WriteMacInt32(pb + ioDirID, ROOT_ID);
+	WriteMacInt32(pb + ioDTLgLen, size);
+	WriteMacInt32(pb + ioDTPyLen, (size + AL_BLK_SIZE - 1) / AL_BLK_SIZE * AL_BLK_SIZE);
+	return noErr;
+}
+
+// All Desktop Manager calls but PBDTGetPath, PBDTOpenInform and PBDTDelete
+static int16 fs_dt_call(uint32 pb, uint16 trapWord)
+{
+	if (!select_desktop(pb))
+		return rfNumErr;
+
+	switch (trapWord) {
+		case kFSMDTCloseDown:
+			save_desktop(*vol);
+			release_desktop();
+			return noErr;
+		case kFSMDTAddIcon:
+			return fs_dt_add_icon(pb);
+		case kFSMDTGetIcon:
+			return fs_dt_get_icon(pb);
+		case kFSMDTGetIconInfo:
+			return fs_dt_get_icon_info(pb);
+		case kFSMDTAddAPPL:
+			return fs_dt_add_appl(pb);
+		case kFSMDTRemoveAPPL:
+			return fs_dt_remove_appl(pb);
+		case kFSMDTGetAPPL:
+			return fs_dt_get_appl(pb);
+		case kFSMDTSetComment:
+		case kFSMDTRemoveComment:
+		case kFSMDTGetComment:
+			return fs_dt_comment(pb, trapWord);
+		case kFSMDTReset:
+			vol->desktop.clear();
+			return vol->desktop.save() ? (int16)noErr : (int16)ioErr;
+		case kFSMDTFlush:
+			return vol->desktop.save() ? (int16)noErr : (int16)ioErr;
+		case kFSMDTGetInfo:
+			return fs_dt_get_info(pb);
+		default:
+			return paramErr;
+	}
+}
+
+
+/*
  *  HFS interface functions
  */
 
@@ -1424,6 +1756,9 @@ static int16 fs_unmount_vol(uint32 vcb)
 
 	// Remove and free VCB
 	D(bug("  freeing VCB\n"));
+	open_desktop();
+	save_desktop(*vol);
+	release_desktop();
 	vol->vcb = 0;
 	r.a[0] = vcb;
 	Execute68k(fs_data + fsDisposeVCB, &r);
@@ -1491,7 +1826,7 @@ static int16 fs_get_vol_parms(uint32 pb)
 	if (p == 0 && actual > 0)
 		return paramErr;
 	if (actual >= 2) WriteMacInt16(p + vMVersion, 2);
-	if (actual >= 6) WriteMacInt32(p + vMAttrib, kNoMiniFndr | kNoVNEdit | kNoLclSync | kTrshOffLine | kNoSwitchTo | kNoBootBlks | kNoSysDir | kHasExtFSVol);
+	if (actual >= 6) WriteMacInt32(p + vMAttrib, kNoMiniFndr | kNoVNEdit | kNoLclSync | kTrshOffLine | kNoSwitchTo | kNoBootBlks | kNoSysDir | kHasExtFSVol | kHasDesktopMgr);
 	if (actual >= 10) WriteMacInt32(p + vMLocalHand, 0);
 	if (actual >= 14) WriteMacInt32(p + vMServerAdr, 0);
 	if (actual >= 18) WriteMacInt32(p + vMVolumeGrade, 0);
@@ -2381,6 +2716,8 @@ static int16 fs_delete(uint32 pb, uint32 dirID)
 	// Delete file
 	if (!extfs_remove(full_path))
 		return errno2oserr();
+	open_desktop();
+	vol->desktop.path_removed(relative_path(full_path));
 	retire_fsitem(fs_item);
 	return noErr;
 }
@@ -2417,6 +2754,8 @@ static int16 fs_rename(uint32 pb, uint32 dirID)
 	if (!extfs_rename(old_path, full_path))
 		return errno2oserr();
 	else {
+		open_desktop();
+		vol->desktop.path_renamed(relative_path(old_path), relative_path(full_path));
 		// The ID of the old file/dir has to stay the same
 		swap_identities(fs_item, new_item);
 		return noErr;
@@ -2460,6 +2799,8 @@ static int16 fs_cat_move(uint32 pb)
 	if (!extfs_rename(old_path, full_path))
 		return errno2oserr();
 	else {
+		open_desktop();
+		vol->desktop.path_renamed(relative_path(old_path), relative_path(full_path));
 		// The ID of the old file/dir has to stay the same
 		swap_identities(fs_item, new_item);
 		return noErr;
@@ -2539,6 +2880,7 @@ static bool needs_volume(uint16 trapWord)
 		case kFSMRename: case kFSMGetFileInfo: case kFSMSetFileInfo: case kFSMGetCatInfo:
 		case kFSMSetCatInfo: case kFSMCatMove: case kFSMDirCreate: case kFSMMakeFSSpec:
 		case kFSMGetVolInfo: case kFSMSetVol: case kFSMUnmountVol: case kFSMGetWDInfo:
+		case kFSMDTGetPath: case kFSMDTOpenInform: case kFSMDTDelete:
 			return true;
 		default:
 			return false;
@@ -2675,6 +3017,22 @@ int16 ExtFSHFS(uint32 vcb, uint16 selectCode, uint32 paramBlock, [[maybe_unused]
 
 		case kFSMGetVolParms:
 			return fs_get_vol_parms(paramBlock);
+
+		case kFSMDTGetPath:
+			return fs_dt_open(paramBlock, false);
+
+		case kFSMDTOpenInform:
+			return fs_dt_open(paramBlock, true);
+
+		case kFSMDTDelete:
+			open_desktop();
+			return vol->desktop.remove_file() ? (int16)noErr : (int16)ioErr;
+
+		case kFSMDTCloseDown: case kFSMDTAddIcon: case kFSMDTGetIcon: case kFSMDTGetIconInfo:
+		case kFSMDTAddAPPL: case kFSMDTRemoveAPPL: case kFSMDTGetAPPL: case kFSMDTSetComment:
+		case kFSMDTRemoveComment: case kFSMDTGetComment: case kFSMDTFlush: case kFSMDTReset:
+		case kFSMDTGetInfo:
+			return fs_dt_call(paramBlock, trapWord);
 
 		case kFSMVolumeMount:
 			return fs_volume_mount(paramBlock);
