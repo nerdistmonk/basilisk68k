@@ -106,6 +106,7 @@ read_counts (void)
     int nr = 0;
     memset (counts, 0, 65536 * sizeof *counts);
 
+    count = 0;
     file = fopen ("frequent.68k", "r");
     if (file)
     {
