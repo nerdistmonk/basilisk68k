@@ -1830,7 +1830,7 @@ User, 2026-12-11: "(check them)" on `sony.cpp` and `cdrom.cpp` passing guest buf
 
 ### Version 3.2.5
 
-- The version is now 3.2.5 by the user's request (2026-12-28): `src/core/version.h` (new `VERSION_PATCH`), `project()` in `src/Unix/CMakeLists.txt`, and the three places that print the number. Not tagged or released.
+- The version is now 3.2.5 by the user's request (2026-12-28): `src/core/version.h` (new `VERSION_PATCH`), `project()` in `src/Unix/CMakeLists.txt`, and the three places that print the number. Later tagged `v3.2.5` at `ec55b108` and released as the Latest GitHub release (2026-12-28).
 
 ### Version 3.2
 
