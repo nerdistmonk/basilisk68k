@@ -1402,6 +1402,15 @@ Run as `macemutest` under Xvfb unless stated.
 - **Guest-side "V2.0" board revision: checked (2026-12-03).** Release build, IIci ROM, at the desktop: the gdb stub read the whole ROM from `0x4000000` (Mac `ROMBase`). The slot ROM at its end holds "Basilisk68k Slot ROM", "Christian Bauer", "V2.0", "BasiliskII" and the build date (revision level at Mac `0x407fae8`). The vendor and part-number strings were the upstream ones; they are changed in the entry "Standalone GUI `--config` and slot ROM vendor strings". GCC 16.2.1 was built by the user (see User report).
 - **`-DENABLE_VOSF=ON` re-run (2026-12-03).** Release build with VOSF and the standalone GUI, 2 warnings, both VOSF-only: unused parameter `pitch` in `init_sdl_video` (`src/SDL/video_sdl3.cpp:522`) and unused function `vosf_set_dirty_area` (`src/CrossPlatform/video_vosf.h:325`). As `macemutest` under Xvfb, IIci ROM, 256 colours at launch, JIT on: booted to the desktop, Monitors B&W → Thousands → B&W → Thousands redrawn each time, Special > Shut Down exits. This also covers the VOSF path of the frame buffer fix (`2ce1c047`). Both warnings are fixed in `e85036a6`.
 
+### Fixed during the warning audit (2026-12-27)
+
+Moved from `audit.md`. None of these was a compiler warning.
+
+- **Shared folder, folder move or rename** (`7932adfd`; dates from upstream `92be3b67`, 1999). Subfolders of a moved folder could no longer be found by directory ID (`PBGetCatInfo` -120). `fs_cat_move` and `fs_rename` left the children's `parent` pointers on the old item; `swap_identities()` now swaps `id` and those pointers. A guest test then matched the HFS boot volume (release and ASan/UBSan, IIci ROM).
+- **Cue sheet times** (`9f95b07f`). `parse_msf` overflowed a signed `int` on a huge minutes field. Times are limited to 99:59:74 and four digits per field. Found by fuzzing (32000 inputs; only about 5% got past the parser), clean over 30000 after. In the emulator a cue/bin with data and audio tracks worked.
+- **Partition start** (`affef641`). `disk.cpp` and `cdrom.cpp` read it as a signed `int`, so `0x80000000` or more went negative. Now unsigned. 100000 random partition maps and file sizes gave no reports; partitioned disk and CD work in the emulator.
+- **CPU generators** (2026-12-29, `-fanalyzer`). `read_counts()` in `gencpu.c` and `gencomp.c` stored an uninitialized `count` when there is no `frequent.68k`. Nothing read the values. `count` now starts at 0, as in FS-UAE's `gencpu.cpp`. The generated CPU sources are byte-identical.
+
 ## Closed by decision
 
 These are accepted, and no further work is planned. The user made each decision.
