@@ -17,6 +17,7 @@ https://macintoshgarden.org/forum/basilisk68k-modernized-variant-of-basilisk-ii-
 - Fully modernized networking stack built on libslirp.
 - Modern cmake build system.
 - Modern CPU/FPU/jit core built off of fs-uae, allowing for a near perfect emulation of the 68030/68040 processors, tested in over 350 metrics, Basilisk68k scores identical to qemu in the paranoia.c floating point tests.
+- Officially supports System 7.1, 7.5.3, 7.6.1 and 8.1. All other versions are caveat emptor.
 
 ## Unique Features
 - Support for mapping gamepads to the MacOS keyboard layout or to the mouse.
