@@ -41,6 +41,7 @@ The user could not copy more than 1023.9 MB at once: ExtFS reported 65,535 block
 
 ## Commit index (cleanup, newest first)
 
+- `04a31754`: FPU trap instructions (FTRAPcc) raise the error only when their condition is true, taken from the second word as in fs-uae; they trapped every time, which bombs Mac OS ("numeric overflow"); `fputest8`.
 - `b51228dd`: RPC: the emulator waits the full 5 s for the standalone settings window (slept 10 µs, not 10 ms); failure-path leaks and wrong fd close fixed.
 - `1b61f950`: JIT FPU: compiled ops set the FPSR exception and accrued bytes, FBcc/FScc raise BSUN; `sanediff` SANE differential test kit.
 - `522e6456`: the Quadra 650 is `modelid 30` (Gestalt 36) instead of 14 (Quadra 900); saved `modelid 14` read as 30; `beeptest`.
