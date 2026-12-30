@@ -128,26 +128,26 @@ size_t sopreprbuf(struct socket *so, struct iovec *iov, int *np)
     if (sb->sb_wptr < sb->sb_rptr) {
         iov[0].iov_len = sb->sb_rptr - sb->sb_wptr;
         /* Should never succeed, but... */
-        if (iov[0].iov_len > len)
+        if (iov[0].iov_len > (size_t)len)
             iov[0].iov_len = len;
-        if (iov[0].iov_len > mss)
+        if (iov[0].iov_len > (size_t)mss)
             iov[0].iov_len -= iov[0].iov_len % mss;
         n = 1;
     } else {
         iov[0].iov_len = (sb->sb_data + sb->sb_datalen) - sb->sb_wptr;
         /* Should never succeed, but... */
-        if (iov[0].iov_len > len)
+        if (iov[0].iov_len > (size_t)len)
             iov[0].iov_len = len;
         len -= iov[0].iov_len;
         if (len) {
             iov[1].iov_base = sb->sb_data;
             iov[1].iov_len = sb->sb_rptr - sb->sb_data;
-            if (iov[1].iov_len > len)
+            if (iov[1].iov_len > (size_t)len)
                 iov[1].iov_len = len;
             total = iov[0].iov_len + iov[1].iov_len;
             if (total > mss) {
                 lss = total % mss;
-                if (iov[1].iov_len > lss) {
+                if (iov[1].iov_len > (size_t)lss) {
                     iov[1].iov_len -= lss;
                     n = 2;
                 } else {
@@ -158,7 +158,7 @@ size_t sopreprbuf(struct socket *so, struct iovec *iov, int *np)
             } else
                 n = 2;
         } else {
-            if (iov[0].iov_len > mss)
+            if (iov[0].iov_len > (size_t)mss)
                 iov[0].iov_len -= iov[0].iov_len % mss;
             n = 1;
         }
@@ -176,10 +176,10 @@ size_t sopreprbuf(struct socket *so, struct iovec *iov, int *np)
  */
 int soread(struct socket *so)
 {
-    int n, nn;
+    int n = 0, nn;
     size_t buf_len;
     struct sbuf *sb = &so->so_snd;
-    struct iovec iov[2];
+    struct iovec iov[2] = { { 0 } };
 
     DEBUG_CALL("soread");
     DEBUG_ARG("so = %p", so);
@@ -190,6 +190,7 @@ int soread(struct socket *so)
      */
     buf_len = sopreprbuf(so, iov, &n);
     assert(buf_len != 0);
+    (void)buf_len; /* only the assert reads it */
 
     nn = recv(so->s, iov[0].iov_base, iov[0].iov_len, 0);
     if (nn <= 0) {
@@ -238,7 +239,7 @@ int soread(struct socket *so)
      * a close will be detected on next iteration.
      * A return of -1 won't (shouldn't) happen, since it didn't happen above
      */
-    if (n == 2 && nn == iov[0].iov_len) {
+    if (n == 2 && (size_t)nn == iov[0].iov_len) {
         int ret;
         ret = recv(so->s, iov[1].iov_base, iov[1].iov_len, 0);
         if (ret > 0)
@@ -259,7 +260,7 @@ int soreadbuf(struct socket *so, const char *buf, int size)
 {
     int n, nn, copy = size;
     struct sbuf *sb = &so->so_snd;
-    struct iovec iov[2];
+    struct iovec iov[2] = { { 0 } };
 
     DEBUG_CALL("soreadbuf");
     DEBUG_ARG("so = %p", so);
@@ -269,10 +270,12 @@ int soreadbuf(struct socket *so, const char *buf, int size)
      * soread wouldn't have been called if there weren't
      */
     assert(size > 0);
-    if (sopreprbuf(so, iov, &n) < size)
+    if (size == 0)
+        return 0;
+    if (sopreprbuf(so, iov, &n) < (size_t)size || !iov[0].iov_base)
         goto err;
 
-    nn = MIN(iov[0].iov_len, copy);
+    nn = MIN(iov[0].iov_len, (size_t)copy);
     memcpy(iov[0].iov_base, buf, nn);
 
     copy -= nn;
@@ -365,7 +368,7 @@ int sosendoob(struct socket *so)
          * send it all
          */
         int len = (sb->sb_data + sb->sb_datalen) - sb->sb_rptr;
-        if (len > urgc) {
+        if ((uint32_t)len > urgc) {
             len = urgc;
         }
         memcpy(buff, sb->sb_rptr, len);
@@ -373,7 +376,7 @@ int sosendoob(struct socket *so)
         if (urgc) {
             /* We still have some room for the rest */
             n = sb->sb_wptr - sb->sb_data;
-            if (n > urgc) {
+            if ((uint32_t)n > urgc) {
                 n = urgc;
             }
             memcpy((buff + len), sb->sb_data, n);
@@ -423,7 +426,7 @@ int sowrite(struct socket *so)
         if (noob <= 0)
             goto err_disconnected;
 
-        if (noob < expected)
+        if ((uint32_t)noob < expected)
             /* Short write: either we have not yet received all
              * urgent data, or the socket buffers are full. Leave
              * it for later when we have data or have room.  */
@@ -445,18 +448,18 @@ int sowrite(struct socket *so)
     if (sb->sb_rptr < sb->sb_wptr) {
         iov[0].iov_len = sb->sb_wptr - sb->sb_rptr;
         /* Should never succeed, but... */
-        if (iov[0].iov_len > len)
+        if (iov[0].iov_len > (size_t)len)
             iov[0].iov_len = len;
         n = 1;
     } else {
         iov[0].iov_len = (sb->sb_data + sb->sb_datalen) - sb->sb_rptr;
-        if (iov[0].iov_len > len)
+        if (iov[0].iov_len > (size_t)len)
             iov[0].iov_len = len;
         len -= iov[0].iov_len;
         if (len) {
             iov[1].iov_base = sb->sb_data;
             iov[1].iov_len = sb->sb_wptr - sb->sb_data;
-            if (iov[1].iov_len > len)
+            if (iov[1].iov_len > (size_t)len)
                 iov[1].iov_len = len;
             n = 2;
         } else
@@ -472,7 +475,7 @@ int sowrite(struct socket *so)
         goto err_disconnected;
     }
 
-    if (n == 2 && nn == iov[0].iov_len) {
+    if (n == 2 && (size_t)nn == iov[0].iov_len) {
         int ret;
         ret = slirp_send(so, iov[1].iov_base, iov[1].iov_len, 0);
         if (ret > 0)

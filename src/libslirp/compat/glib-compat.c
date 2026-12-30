@@ -122,6 +122,9 @@ gchar *g_strdup(const gchar *str)
     }
     n = strlen(str) + 1;
     copy = g_malloc(n);
+    if (!copy) {
+        return NULL;
+    }
     memcpy(copy, str, n);
     return copy;
 }
@@ -334,7 +337,14 @@ static void string_reserve(GString *s, gsize extra)
 GString *g_string_new(const gchar *init)
 {
     GString *s = g_new0(GString, 1);
+    if (!s) {
+        return NULL;
+    }
     string_reserve(s, init ? strlen(init) : 0);
+    if (!s->str) {
+        g_free(s);
+        return NULL;
+    }
     s->str[0] = '\0';
     if (init) {
         gsize n = strlen(init);

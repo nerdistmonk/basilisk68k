@@ -83,7 +83,7 @@ void ip_input(struct mbuf *m)
     DEBUG_ARG("m = %p", m);
     DEBUG_ARG("m_len = %d", m->m_len);
 
-    if (m->m_len < sizeof(struct ip)) {
+    if ((size_t)m->m_len < sizeof(struct ip)) {
         goto bad;
     }
 
@@ -94,7 +94,7 @@ void ip_input(struct mbuf *m)
     }
 
     hlen = ip->ip_hl << 2;
-    if (hlen < sizeof(struct ip) || hlen > m->m_len) { /* min header length */
+    if ((size_t)hlen < sizeof(struct ip) || hlen > m->m_len) { /* min header length */
         goto bad; /* or packet too short */
     }
 

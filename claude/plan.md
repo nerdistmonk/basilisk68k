@@ -17,7 +17,7 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 - Stopgap: `fs_get_vol_parms` (`src/core/extfs.cpp`) omits the flag only when `CurApName` is "File Sharing Extension". The Finder and other programs still get it, which keeps the large-copy crash fix.
 - System 7.1 ignores the flag (`v3.05` fails there too), so `fs_get_vol_info` also reports no drive (`ioVDrvInfo`, `ioVDRefNum` = 0) to File Sharing, which then skips the folder. Keep both changes.
 - Limits: matched by name, so English systems only. The flag change alone was confirmed by the user on 7.5.3 and 8.1 (7.6.1 here), and large copies no longer crash. With both changes: File Sharing starts on 7.1 and 7.6.1, and a 95 MiB copy to the shared folder on 7.6.1 did not crash. 7.5.3 and 8.1 not retested.
-- `-fanalyzer` warnings seen on older, unchanged code, not investigated. GCC 16 on `extfs.cpp`: infinite recursion (line 304), `opendir` leaks (418, 436). GCC 13 also warned in `sys_unix.cpp`, `gamepad_unix.cpp`, `gamepad_sdl3.cpp`, `gdb_stub.cpp`, `scanner_sane.cpp` and `extra_screens_sdl3.cpp`.
+- Warnings fixed 2026-12-30 (not committed): GCC 16 with `CLAUDE.md`'s flags plus `-fanalyzer-assume-nothrow` (nothing throws; without it the analyzer reports false leaks) is clean outside `src/imgui`. ImGui's warnings are left alone (user), and the analyzer runs out of memory on `imgui.cpp` and `imgui_draw.cpp`. ASan/UBSan and guest TCP/IP networking were not run on these changes.
 
 ## Open decisions/Planned Work
 

@@ -649,7 +649,7 @@ bool SysIsDiskInserted(void *arg)
 		if (actual < 0) {
 			close(fh->fd);	// Close and reopen so the driver will see the media change
 			fh->fd = open(fh->name, fh->read_only ? O_RDONLY : O_RDWR);
-			actual = read(fh->fd, block, 512);
+			actual = fh->fd < 0 ? -1 : read(fh->fd, block, 512);
 		}
 		return actual == 512;
 	} else if (fh->is_cdrom) {

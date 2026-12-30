@@ -1129,7 +1129,7 @@ void slirp_pollfds_poll(Slirp *slirp, int select_error,
                     ret = send(so->s, (const void *)&ret, 0, 0);
                     if (ret < 0) {
                         /* XXXXX Must fix, zero bytes is a NOP */
-                        if (errno == EAGAIN || errno == EWOULDBLOCK ||
+                        if (errno == EAGAIN ||
                             errno == EINPROGRESS || errno == ENOTCONN) {
                             continue;
                         }
@@ -1219,7 +1219,7 @@ static void arp_input(Slirp *slirp, const uint8_t *pkt, int pkt_len)
         return;
     }
 
-    if (pkt_len < ETH_HLEN + sizeof(struct slirp_arphdr)) {
+    if ((size_t)pkt_len < ETH_HLEN + sizeof(struct slirp_arphdr)) {
         return; /* packet too short */
     }
 
@@ -1415,7 +1415,7 @@ int if_encap(Slirp *slirp, struct mbuf *ifm)
     int ret;
     char ethaddr_str[ETH_ADDRSTRLEN];
 
-    if (ifm->m_len + ETH_HLEN > sizeof(buf) - 2) {
+    if ((size_t)ifm->m_len + ETH_HLEN > sizeof(buf) - 2) {
         return 1;
     }
 
@@ -1737,7 +1737,7 @@ void slirp_send_packet_all(Slirp *slirp, const void *buf, size_t len)
 
     if (ret < 0) {
         g_critical("Failed to send packet, ret: %ld", (long)ret);
-    } else if (ret < len) {
+    } else if ((size_t)ret < len) {
         DEBUG_ERROR("send_packet() didn't send all data: %ld < %lu", (long)ret,
                     (unsigned long)len);
     }

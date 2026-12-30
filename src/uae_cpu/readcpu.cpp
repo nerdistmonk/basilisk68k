@@ -794,6 +794,8 @@ void read_table68k (void)
     int i;
 
     table68k = (struct instr *)malloc (65536 * sizeof (struct instr));
+    if (!table68k)
+	abort ();
     for (i = 0; i < 65536; i++) {
 	table68k[i].mnemo = i_ILLG;
 	table68k[i].handler = -1;

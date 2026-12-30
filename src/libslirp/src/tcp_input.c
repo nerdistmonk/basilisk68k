@@ -232,7 +232,7 @@ void tcp_input(struct mbuf *m, int iphlen, struct socket *inso,
 
     switch (af) {
     case AF_INET:
-        if (iphlen > sizeof(struct ip)) {
+        if ((size_t)iphlen > sizeof(struct ip)) {
             ip_stripoptions(m);
             iphlen = sizeof(struct ip);
         }
@@ -311,12 +311,12 @@ void tcp_input(struct mbuf *m, int iphlen, struct socket *inso,
      * pull out TCP options and adjust length.		XXX
      */
     off = ti->ti_off << 2;
-    if (off < sizeof(struct tcphdr) || off > tlen) {
+    if ((size_t)off < sizeof(struct tcphdr) || off > tlen) {
         goto drop;
     }
     tlen -= off;
     ti->ti_len = tlen;
-    if (off > sizeof(struct tcphdr)) {
+    if ((size_t)off > sizeof(struct tcphdr)) {
         optlen = off - sizeof(struct tcphdr);
         optp = mtod(m, char *) + sizeof(struct tcpiphdr);
     }
@@ -1106,9 +1106,9 @@ findso:
 
             if (cw > tp->snd_ssthresh)
                 incr = incr * incr / cw;
-            tp->snd_cwnd = MIN(cw + incr, TCP_MAXWIN << tp->snd_scale);
+            tp->snd_cwnd = MIN(cw + incr, (unsigned)(TCP_MAXWIN << tp->snd_scale));
         }
-        if (acked > so->so_snd.sb_cc) {
+        if ((uint32_t)acked > so->so_snd.sb_cc) {
             tp->snd_wnd -= so->so_snd.sb_cc;
             sodrop(so, (int)so->so_snd.sb_cc);
             ourfinisacked = 1;
@@ -1543,7 +1543,7 @@ int tcp_mss(struct tcpcb *tp, unsigned offer)
     }
 
     if (offer)
-        mss = MIN(mss, offer);
+        mss = MIN((unsigned)mss, offer);
     mss = MAX(mss, 32);
     if (mss < tp->t_maxseg || offer != 0)
         tp->t_maxseg = MIN(mss, TCP_MAXSEG_MAX);

@@ -345,6 +345,8 @@ if(CAN_SLIRP)
   add_library(bii_slirp OBJECT ${BII_SLIRP_SOURCES})
   target_compile_definitions(bii_slirp PRIVATE BUILDING_LIBSLIRP)
   target_include_directories(bii_slirp PRIVATE "${BII_SRC}/libslirp/compat")
+  # libslirp's callbacks and stubs have fixed signatures, so unused parameters are expected
+  target_compile_options(bii_slirp PRIVATE -Wno-unused-parameter)
   if(BII_HAVE_NO_STRICT_ALIASING)
     target_compile_options(bii_slirp PRIVATE -fno-strict-aliasing)
   endif()

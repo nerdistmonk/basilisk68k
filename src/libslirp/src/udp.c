@@ -42,6 +42,10 @@
 #include "slirp.h"
 #include "ip_icmp.h"
 
+/* The sockets here are stored in struct socket and closed with it; the analyzer
+ * loses track of them and reports leaks. */
+#pragma GCC diagnostic ignored "-Wanalyzer-fd-leak"
+
 static uint8_t udp_tos(struct socket *so);
 
 void udp_init(Slirp *slirp)
@@ -88,7 +92,7 @@ void udp_input(register struct mbuf *m, int iphlen)
      * but we don't yet have a way to check the checksum
      * with options still present.
      */
-    if (iphlen > sizeof(struct ip)) {
+    if ((size_t)iphlen > sizeof(struct ip)) {
         ip_stripoptions(m);
         iphlen = sizeof(struct ip);
     }

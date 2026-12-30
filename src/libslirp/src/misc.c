@@ -4,6 +4,10 @@
  */
 
 #include "slirp.h"
+
+/* The sockets here are stored in struct socket and closed with it; the analyzer
+ * loses track of them and reports leaks. */
+#pragma GCC diagnostic ignored "-Wanalyzer-fd-leak"
 #ifdef G_OS_UNIX
 #include <sys/un.h>
 #endif

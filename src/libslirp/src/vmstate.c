@@ -387,9 +387,9 @@ int slirp_vmstate_load_state(SlirpIStream *f, const VMStateDescription *vmsd,
         return -EINVAL;
     }
     if (vmsd->pre_load) {
-        int ret = vmsd->pre_load(opaque);
-        if (ret) {
-            return ret;
+        int err = vmsd->pre_load(opaque);
+        if (err) {
+            return err;
         }
     }
     while (field->name) {

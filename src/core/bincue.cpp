@@ -260,6 +260,8 @@ static bool ParseCueSheet(char *text, CueSheet *cs, const char *cuefile)
 	bool seen_file = false;
 	Track *curr = NULL;
 
+	if (text == NULL)
+		return false;
 	if ((uint8)text[0] == 0xef && (uint8)text[1] == 0xbb && (uint8)text[2] == 0xbf)
 		text += 3;	// UTF-8 byte order mark
 
@@ -490,7 +492,7 @@ static bool LoadCueSheet(const char *cuefile, CueSheet *cs)
 {
 	// Only small regular files are looked at, so disk images and devices are not read
 	struct stat st;
-	if (stat(cuefile, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size > MAX_CUE_SIZE)
+	if (stat(cuefile, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size < 0 || st.st_size > MAX_CUE_SIZE)
 		return false;
 	FILE *fh = fopen(cuefile, "rb");
 	if (!fh)

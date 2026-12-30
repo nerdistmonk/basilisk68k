@@ -276,7 +276,7 @@ struct mbuf *m_dup(Slirp *slirp, struct mbuf *m,
 
 void *mtod_check(struct mbuf *m, size_t len)
 {
-    if (m->m_len >= len) {
+    if ((size_t)m->m_len >= len) {
         return m->m_data;
     }
 

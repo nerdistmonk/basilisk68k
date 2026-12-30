@@ -787,7 +787,7 @@ void extra_screens_vbl(void)
 	if (++tick < frame_skip)
 		return;
 	tick = 0;
-	for (int i = 0; i < active; i++)
+	for (int i = 0; i < active && i < MAX_EXTRA; i++)
 		refresh_screen(i);
 }
 

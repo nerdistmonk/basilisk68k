@@ -38,7 +38,7 @@ void ip6_input(struct mbuf *m)
     DEBUG_ARG("m = %p", m);
     DEBUG_ARG("m_len = %d", m->m_len);
 
-    if (m->m_len < sizeof(struct ip6)) {
+    if ((size_t)m->m_len < sizeof(struct ip6)) {
         goto bad;
     }
 

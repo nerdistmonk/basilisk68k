@@ -27,12 +27,12 @@
 
 bool slirp_istream_read(SlirpIStream *f, void *buf, size_t size)
 {
-    return f->read_cb(buf, size, f->opaque) == size;
+    return (size_t)f->read_cb(buf, size, f->opaque) == size;
 }
 
 bool slirp_ostream_write(SlirpOStream *f, const void *buf, size_t size)
 {
-    return f->write_cb(buf, size, f->opaque) == size;
+    return (size_t)f->write_cb(buf, size, f->opaque) == size;
 }
 
 uint8_t slirp_istream_read_u8(SlirpIStream *f)

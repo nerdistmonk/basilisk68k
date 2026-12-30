@@ -3007,6 +3007,8 @@ main ([[maybe_unused]] int argc, [[maybe_unused]] char **argv)
     opcode_last_postfix = (int *) malloc (sizeof (int) * nr_cpuop_funcs);
     opcode_next_clev = (int *) malloc (sizeof (int) * nr_cpuop_funcs);
     counts = (unsigned long *) malloc (65536 * sizeof (unsigned long));
+    if (!opcode_map || !opcode_last_postfix || !opcode_next_clev || !counts)
+	abort ();
     read_counts ();
 
     /* It would be a lot nicer to put all in one file (we'd also get rid of
@@ -3040,6 +3042,8 @@ main ([[maybe_unused]] int argc, [[maybe_unused]] char **argv)
     opcode_last_postfix = (int *) malloc (sizeof (int) * nr_cpuop_funcs);
     opcode_next_clev = (int *) malloc (sizeof (int) * nr_cpuop_funcs);
     counts = (unsigned long *) malloc (65536 * sizeof (unsigned long));
+    if (!opcode_map || !opcode_last_postfix || !opcode_next_clev || !counts)
+	abort ();
     read_counts ();
     noflags=1;
     generate_func ();

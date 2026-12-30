@@ -294,19 +294,8 @@ static FSItem *find_fsitem_guest(const char *guest_name, FSItem *parent)
 	return create_fsitem(macroman_to_host_encoding(guest_name), guest_name, parent);
 }
 
-static void retire_fsitem(FSItem *p)
+static void delete_fsitem(FSItem *p)
 {
-	if (p == NULL || p->id <= ROOT_ID)
-		return;
-	int saved_errno = errno;
-	for (FSItem *c = vol->first_item; c != NULL; ) {
-		if (c->parent == p) {
-			retire_fsitem(c);
-			c = vol->first_item;
-		} else {
-			c = c->next;
-		}
-	}
 	if (p->parent)
 		p->parent->mtime = 0;
 	for (FSItem *prev = vol->first_item; prev->next != NULL; prev = prev->next) {
@@ -319,6 +308,28 @@ static void retire_fsitem(FSItem *p)
 			break;
 		}
 	}
+}
+
+// Deletes p and everything below it
+static void retire_fsitem(FSItem *p)
+{
+	if (p == NULL || p->id <= ROOT_ID)
+		return;
+	int saved_errno = errno;
+	FSItem *leaf;
+	do {
+		// Walk down from p to an item with no children
+		leaf = p;
+		for (FSItem *c = vol->first_item; c != NULL; ) {
+			if (c->parent == leaf) {
+				leaf = c;
+				c = vol->first_item;
+			} else {
+				c = c->next;
+			}
+		}
+		delete_fsitem(leaf);
+	} while (leaf != p);
 	errno = saved_errno;
 }
 

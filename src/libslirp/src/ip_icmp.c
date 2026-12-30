@@ -557,7 +557,7 @@ void icmp_forward_error(struct mbuf *msrc, uint8_t type, uint8_t code, int minsi
     else if (s_ip_len > ICMP_MAXDATALEN) /* maximum size */
         s_ip_len = ICMP_MAXDATALEN;
 
-    if (s_ip_len > msrc->m_len)
+    if (s_ip_len > (unsigned)msrc->m_len)
         s_ip_len = msrc->m_len;
 
     m->m_len = ICMP_MINLEN + s_ip_len; /* 8 bytes ICMP header */
@@ -794,7 +794,7 @@ void icmp_receive(struct socket *so)
     icp_rx = (struct icmp *)buf;
 
     if (so->so_type == IPPROTO_IP && len > 0) {
-        if (len >= sizeof(struct ip)) {
+        if ((size_t)len >= sizeof(struct ip)) {
             struct ip *inner_ip = (struct ip *)buf;
             int inner_hlen = inner_ip->ip_hl << 2;
             if (inner_hlen < (int)sizeof(struct ip) || inner_hlen > len) {
@@ -817,7 +817,7 @@ void icmp_receive(struct socket *so)
     m->m_data -= hlen;
     m->m_len += hlen;
 
-    if (len < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+    if (len < 0 && errno == EAGAIN) {
         g_free(buf);
         return;
     }
@@ -840,13 +840,13 @@ void icmp_receive(struct socket *so)
             int quoted_hlen;
             struct icmp *quoted_icmp;
 
-            if (len < ICMP_MINLEN + sizeof(struct ip)) {
+            if ((size_t)len < ICMP_MINLEN + sizeof(struct ip)) {
                 g_free(buf);
                 return;
             }
             quoted_hlen = quoted->ip_hl << 2;
             if (quoted->ip_v != IPVERSION || quoted->ip_p != IPPROTO_ICMP ||
-                quoted_hlen < sizeof(struct ip) ||
+                (size_t)quoted_hlen < sizeof(struct ip) ||
                 len < ICMP_MINLEN + quoted_hlen + ICMP_MINLEN ||
                 quoted->ip_dst.s_addr != ip->ip_dst.s_addr) {
                 g_free(buf);

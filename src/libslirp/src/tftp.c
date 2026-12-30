@@ -410,7 +410,7 @@ static void tftp_handle_rrq(Slirp *slirp, struct sockaddr_storage *srcsas,
         return;
     }
 
-    while (k < pktlen && nb_options < G_N_ELEMENTS(option_name)) {
+    while (k < pktlen && nb_options < (int)G_N_ELEMENTS(option_name)) {
         const char *key, *value;
 
         key = &tp->x.tp_buf[k];

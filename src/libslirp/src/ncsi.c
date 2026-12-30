@@ -100,7 +100,7 @@ static int ncsi_rsp_handler_oem_mlx(Slirp *slirp, const struct ncsi_pkt_hdr *nh,
     rsp = (struct ncsi_rsp_oem_pkt *)rnh;
     rsp_mlx = (struct ncsi_rsp_oem_mlx_pkt *)rsp->data;
 
-    if (pkt_len < ETH_HLEN + sizeof(struct ncsi_cmd_oem_pkt) +
+    if ((size_t)pkt_len < ETH_HLEN + sizeof(struct ncsi_cmd_oem_pkt) +
                       sizeof(struct ncsi_rsp_oem_mlx_pkt)) {
         rsp->rsp.common.length = htons(8);
         rsp->rsp.code = htons(NCSI_PKT_RSP_C_UNSUPPORTED);
@@ -144,7 +144,7 @@ static int ncsi_rsp_handler_oem(Slirp *slirp, const struct ncsi_pkt_hdr *nh,
     uint32_t mfr_id;
     int i;
 
-    if (pkt_len < ETH_HLEN + sizeof(struct ncsi_cmd_oem_pkt)) {
+    if ((size_t)pkt_len < ETH_HLEN + sizeof(struct ncsi_cmd_oem_pkt)) {
         goto error;
     }
     mfr_id = ntohl(cmd->mfr_id);
@@ -155,7 +155,7 @@ static int ncsi_rsp_handler_oem(Slirp *slirp, const struct ncsi_pkt_hdr *nh,
     }
 
     /* Check for manufacturer id and Find the handler */
-    for (i = 0; i < G_N_ELEMENTS(ncsi_rsp_oem_handlers); i++) {
+    for (i = 0; i < (int)G_N_ELEMENTS(ncsi_rsp_oem_handlers); i++) {
         if (ncsi_rsp_oem_handlers[i].mfr_id == mfr_id) {
             if (ncsi_rsp_oem_handlers[i].handler)
                 nrh = &ncsi_rsp_oem_handlers[i];
@@ -296,7 +296,7 @@ void ncsi_input(Slirp *slirp, const uint8_t *pkt, int pkt_len)
     uint32_t checksum;
     uint32_t *pchecksum;
 
-    if (pkt_len < ETH_HLEN + sizeof(struct ncsi_pkt_hdr)) {
+    if ((size_t)pkt_len < ETH_HLEN + sizeof(struct ncsi_pkt_hdr)) {
         return; /* packet too short */
     }
 
@@ -306,7 +306,7 @@ void ncsi_input(Slirp *slirp, const uint8_t *pkt, int pkt_len)
     memset(reh->h_source, 0xff, ETH_ALEN);
     reh->h_proto = htons(ETH_P_NCSI);
 
-    for (i = 0; i < G_N_ELEMENTS(ncsi_rsp_handlers); i++) {
+    for (i = 0; i < (int)G_N_ELEMENTS(ncsi_rsp_handlers); i++) {
         if (ncsi_rsp_handlers[i].type == nh->type + 0x80) {
             handler = &ncsi_rsp_handlers[i];
             break;
