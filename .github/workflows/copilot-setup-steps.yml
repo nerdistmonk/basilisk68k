@@ -19,3 +19,6 @@ jobs:
 #    steps:
 #      - name: Checkout code
 #        uses: actions/checkout@v4
+    steps:
+      - name: Initialize environment
+        run: echo "Provisioning 4-core runner"
