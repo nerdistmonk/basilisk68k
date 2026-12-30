@@ -38,7 +38,7 @@
 
 // Common string definitions
 user_string_def common_strings[] = {
-	{STR_ABOUT_TEXT1, "Basilisk68k V%d.%d.%d"},
+	{STR_ABOUT_TEXT1, "Basilisk68k V%s"},
 	{STR_ABOUT_TEXT2, "by R.Shaklfrd-Claude"},
 	{STR_READING_ROM_FILE, "Reading ROM file...\n"},
 	{STR_SHELL_ERROR_PREFIX, "ERROR: %s\n"},

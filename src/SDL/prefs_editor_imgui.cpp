@@ -1789,9 +1789,8 @@ static void draw_jit_pane(void)
 
 static void open_about(void)
 {
-	std::string version = std::to_string(VERSION_MAJOR) + "." + std::to_string(VERSION_MINOR) + "." + std::to_string(VERSION_PATCH);
-	imgui_modal_open("About Basilisk68k", [version]() {
-		ImGui::Text("Basilisk68k - Version %s", version.c_str());
+	imgui_modal_open("About Basilisk68k", []() {
+		ImGui::Text("Basilisk68k - Version %s", VERSION_NUMBER);
 		ImGui::TextUnformatted("© 2026 R.Shaklfrd and Claude Haiku");
 		ImGui::Spacing();
 		ImGui::TextUnformatted(sysinfo);

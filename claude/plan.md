@@ -6,7 +6,7 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 ## Status
 
 - Version 3.2.5 is released: tag `v3.2.5` at `ec55b108`, the Latest GitHub release (2026-12-28). It adds the desktop database for shared folders (`0e951a80`) among other changes. The one other GitHub release is `v3.05` (`736223a6`, 2026-12-20). Earlier tags: `v3.0` (`82c2a236`), `v2.8` (`e2dc595c`), `v2.6` (`d88a38f5`), `v2.4` (`efd71093`), `v2.2` (`5f30c44e`) and `v2.0` (`7fcf9488`).
-- `master` has unreleased changes since 3.2.5, including the fix for File Sharing not turning on (see `completed.md`, After 3.2.5).
+- `master` is version 3.3, not yet tagged or released. Changes since 3.2.5 include the fix for File Sharing not turning on and the sound input source setting (see `completed.md`).
 - Supported machines: the IIci ROM as `modelid 5` (68030 with FPU) and the Quadra 650 ROM as `modelid 30` (68040; Gestalt machine type 36, a Quadra 650). The settings window calls them "Mac IICI (System 7.0+)" and "Quadra 650 (System 7.5+)". Settings with `modelid 14` (the Quadra 900's ID, used for the Quadra 650 until 2026-12-08) are read as 30.
 
 ## Resume

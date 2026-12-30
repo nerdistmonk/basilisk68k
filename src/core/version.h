@@ -21,10 +21,8 @@
 #ifndef VERSION_H
 #define VERSION_H
 
-const int VERSION_MAJOR = 3;
-const int VERSION_MINOR = 2;
-const int VERSION_PATCH = 5;
+#define VERSION_NUMBER "3.3"
 
-#define VERSION_STRING "Basilisk68k V3.2.5 SDL3"
+#define VERSION_STRING "Basilisk68k V" VERSION_NUMBER " SDL3"
 
 #endif

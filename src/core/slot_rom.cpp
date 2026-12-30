@@ -255,7 +255,7 @@ bool InstallSlotROM(void)
 	vendorID = p;
 	String("R.Shaklfrd-Claude");
 	revLevel = p;
-	sprintf(str, "V%d.%d.%d", VERSION_MAJOR, VERSION_MINOR, VERSION_PATCH);
+	sprintf(str, "V%s", VERSION_NUMBER);
 	String(str);
 	partNum = p;
 	String("basilisk68k");

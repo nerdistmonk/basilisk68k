@@ -207,7 +207,7 @@ int main(int argc, char **argv)
 	tzset();
 
 	// Print some info
-	printf(GetString(STR_ABOUT_TEXT1), VERSION_MAJOR, VERSION_MINOR, VERSION_PATCH);
+	printf(GetString(STR_ABOUT_TEXT1), VERSION_NUMBER);
 	printf(" %s\n", GetString(STR_ABOUT_TEXT2));
 
 	// Parse command line arguments
