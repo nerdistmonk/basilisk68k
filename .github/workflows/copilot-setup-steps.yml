@@ -1,0 +1,21 @@
+name: "Copilot Setup Steps"
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/copilot-setup-steps.yml
+  pull_request:
+    paths:
+      - .github/workflows/copilot-setup-steps.yml
+
+jobs:
+  # The job MUST be called `copilot-setup-steps` so Copilot picks it up
+  copilot-setup-steps:
+    runs-on: ubuntu-latest-4-cores # Replace with your organization's larger runner label
+    timeout-minutes: 30
+    permissions:
+      contents: read
+#    steps:
+#      - name: Checkout code
+#        uses: actions/checkout@v4
