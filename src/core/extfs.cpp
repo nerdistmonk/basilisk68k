@@ -1782,17 +1782,6 @@ static int16 fs_unmount_vol(uint32 vcb)
 	return (int16)r.d[0];
 }
 
-// Is Mac OS File Sharing the running program (CurApName)?
-static bool called_by_file_sharing(void)
-{
-	static const char name[] = "\026File Sharing Extension";
-	for (uint32 i = 0; i < sizeof(name) - 1; i++) {
-		if (ReadMacInt8(0x910 + i) != (uint8)name[i])
-			return false;
-	}
-	return true;
-}
-
 // Get information about a volume (HVolumeParam)
 static int16 fs_get_vol_info(uint32 pb, bool hfs, uint32 vcb)
 {
@@ -1817,11 +1806,8 @@ static int16 fs_get_vol_info(uint32 pb, bool hfs, uint32 vcb)
 	WriteMacInt16(pb + ioVFrBlk, NUM_AL_BLKS);	//!!
 	if (hfs) {
 		WriteMacInt16(pb + ioVSigWord, 0x4244);
-		// File Sharing cannot share this volume and fails to start if it
-		// tries, so report no drive to it, which makes it skip the volume
-		bool skip = called_by_file_sharing();
-		WriteMacInt16(pb + ioVDrvInfo, skip ? 0 : vol->drive_number);
-		WriteMacInt16(pb + ioVDRefNum, skip ? 0 : ReadMacInt16(vol->drv_status + dsQRefNum));
+		WriteMacInt16(pb + ioVDrvInfo, vol->drive_number);
+		WriteMacInt16(pb + ioVDRefNum, ReadMacInt16(vol->drv_status + dsQRefNum));
 		WriteMacInt16(pb + ioVFSID, MY_FSID);
 		WriteMacInt32(pb + ioVBkUp, 0);
 		WriteMacInt16(pb + ioVSeqNum, 0);
@@ -1856,12 +1842,7 @@ static int16 fs_get_vol_parms(uint32 pb)
 	if (p == 0 && actual > 0)
 		return paramErr;
 	if (actual >= 2) WriteMacInt16(p + vMVersion, 2);
-	// Mac OS File Sharing tries to share any volume with a Desktop Manager, and
-	// cannot share this one, so hide the Desktop Manager from it
-	uint32 attrib = kNoMiniFndr | kNoVNEdit | kNoLclSync | kTrshOffLine | kNoSwitchTo | kNoBootBlks | kNoSysDir | kHasExtFSVol;
-	if (!called_by_file_sharing())
-		attrib |= kHasDesktopMgr;
-	if (actual >= 6) WriteMacInt32(p + vMAttrib, attrib);
+	if (actual >= 6) WriteMacInt32(p + vMAttrib, kNoMiniFndr | kNoVNEdit | kNoLclSync | kTrshOffLine | kNoSwitchTo | kNoBootBlks | kNoSysDir | kHasExtFSVol | kHasDesktopMgr);
 	if (actual >= 10) WriteMacInt32(p + vMLocalHand, 0);
 	if (actual >= 14) WriteMacInt32(p + vMServerAdr, 0);
 	if (actual >= 18) WriteMacInt32(p + vMVolumeGrade, 0);

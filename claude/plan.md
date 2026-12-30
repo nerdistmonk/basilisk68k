@@ -11,12 +11,9 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 
 ## Resume
 
-**File Sharing failed to turn on in 3.2.5: stopgap fix in the code, not released.** Confirmed 2026-12-30.
+**File Sharing failed to turn on in 3.2.5: fixed on `dev`, not released.** `master` still has the two stopgap workarounds instead.
 
-- Cause: the shared folder reports `kHasDesktopMgr` (from `0e951a80`), so Mac OS File Sharing tries to share it and fails ("File sharing could not be enabled"). Without that flag it silently leaves the folder out, as in `v3.05`.
-- Stopgap: `fs_get_vol_parms` (`src/core/extfs.cpp`) omits the flag only when `CurApName` is "File Sharing Extension". The Finder and other programs still get it, which keeps the large-copy crash fix.
-- System 7.1 ignores the flag (`v3.05` fails there too), so `fs_get_vol_info` also reports no drive (`ioVDrvInfo`, `ioVDRefNum` = 0) to File Sharing, which then skips the folder. Keep both changes.
-- Limits: matched by name, so English systems only. The flag change alone was confirmed by the user on 7.5.3 and 8.1 (7.6.1 here), and large copies no longer crash. With both changes: File Sharing starts on 7.1 and 7.6.1, and a 95 MiB copy to the shared folder on 7.6.1 did not crash. 7.5.3 and 8.1 not retested.
+- Cause and fix: see the `dev` item under Open decisions/Planned Work.
 - libslirp undefined behaviour (misaligned queue access, null pointer offset) fixed 2026-12-30: the network tests run clean under ASan/UBSan. Debug builds are warning-free outside `src/imgui` too.
 - Warnings fixed 2026-12-30 (`894d9b53`): GCC 16 with `CLAUDE.md`'s flags plus `-fanalyzer-assume-nothrow` (nothing throws; without it the analyzer reports false leaks) is clean outside `src/imgui`. ImGui's warnings are left alone (user), and the analyzer runs out of memory on `imgui.cpp` and `imgui_draw.cpp`. Networking then tested: 14 traffic types through `slirp_glue` under ASan/UBSan, old and new alike, and AppleBridge from a 7.6.1 guest.
 
@@ -25,7 +22,7 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 - On `dev`: make shared folders really shareable through File Sharing.
   - Fixed: File Sharing deleted its `AppleShare PDS` because the MacOS B-tree Manager lengthens it by writing the FCB directly and `fs_close` dropped that length. With the fix and both workarounds off, File Sharing starts on 7.6.1 and leaves a 96 KiB PDS in the shared folder.
   - Still failing: choosing Sharing on the shared folder gives "not all volumes are available for file sharing". Also fails with `ioVFSID` = 0 and `kHasExtFSVol` cleared. Unproven guess: File Sharing's access control only works on real HFS.
-  - The workarounds are still in the code. Not tested with the fix: 7.1, reboot with File Sharing on, large copies, another Mac connecting.
+  - Both workarounds (`called_by_file_sharing`) are removed; File Sharing starts on 7.1 (two shared folders) and 7.6.1 without them. Reboot and large copies confirmed by the user on `7ebc4c01`, which still had the workarounds; to repeat without them. Not tested: Sharing on a shared folder on 7.1, another Mac connecting.
 - Left from serial: parity on a real wire is unverified (see `completed.md`, Serial port rework).
 - Add vendored HFS Utils to allow for repair/clean of images from the config gui?
 - Vendor AppleBridge and wire it into the emulator for enhanced debug work?
