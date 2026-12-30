@@ -11,7 +11,7 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 
 ## Resume
 
-**File Sharing failed to turn on in 3.2.5: fixed on `dev`, not released.** `master` still has the two stopgap workarounds instead.
+**File Sharing failed to turn on in 3.2.5: fixed on `master`, not released.**
 
 - Cause and fix: see the `dev` item under Open decisions/Planned Work.
 - libslirp undefined behaviour (misaligned queue access, null pointer offset) fixed 2026-12-30: the network tests run clean under ASan/UBSan. Debug builds are warning-free outside `src/imgui` too.
@@ -19,7 +19,7 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 
 ## Open decisions/Planned Work
 
-- On `dev`: make shared folders really shareable through File Sharing.
+- Make shared folders really shareable through File Sharing.
   - Fixed: File Sharing deleted its `AppleShare PDS` because the MacOS B-tree Manager lengthens it by writing the FCB directly and `fs_close` dropped that length. With the fix and both workarounds off, File Sharing starts on 7.6.1 and leaves a 96 KiB PDS in the shared folder.
   - Still failing: choosing Sharing on the shared folder gives "not all volumes are available for file sharing". Also fails with `ioVFSID` = 0 and `kHasExtFSVol` cleared. Unproven guess: File Sharing's access control only works on real HFS.
   - Both workarounds (`called_by_file_sharing`) are removed; File Sharing starts on 7.1 (two shared folders) and 7.6.1 without them. Reboot and large copies confirmed by the user on `7ebc4c01`, which still had the workarounds; to repeat without them. Not tested: Sharing on a shared folder on 7.1, another Mac connecting.
