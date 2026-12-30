@@ -1413,7 +1413,7 @@ Moved from `audit.md`. None of these was a compiler warning.
 
 ### Version 3.3
 
-- The version is now 3.3 by the user's request (2026-12-30), not yet tagged or released. It is one string, `VERSION_NUMBER` in `src/core/version.h` (plus `project()` in `src/Unix/CMakeLists.txt`); the three separate number constants are gone.
+- Version 3.3 (by the user's request, 2026-12-30) is released: tag `v3.3` at `65590090`. It is one string, `VERSION_NUMBER` in `src/core/version.h` (plus `project()` in `src/Unix/CMakeLists.txt`); the three separate number constants are gone.
 
 ### After 3.2.5 (2026-12-30, not released)
 
