@@ -252,7 +252,7 @@ struct mbuf *m_dup(Slirp *slirp, struct mbuf *m,
 
     /* The previous mbuf was supposed to have it already, we can check it along
      * the way */
-    assert(M_ROOMBEFORE(m) >= header_size);
+    assert(M_ROOMBEFORE(m) >= (ptrdiff_t)header_size);
 
     n = m_get(slirp);
     m_inc(n, m->m_len + header_size);

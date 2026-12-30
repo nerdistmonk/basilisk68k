@@ -231,7 +231,8 @@ bad:
 static struct ip *ip_reass(Slirp *slirp, struct ip *ip, struct ipq *q)
 {
     register struct mbuf *m = dtom(slirp, ip);
-    struct ipas *first = container_of(q, struct ipas, ipq);
+    /* q is NULL for the first fragment; first is then set below */
+    struct ipas *first = q ? container_of(q, struct ipas, ipq) : NULL;
     register struct ipas *cursor;
     int hlen = ip->ip_hl << 2;
     int i, next;

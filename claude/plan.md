@@ -17,7 +17,7 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 - Stopgap: `fs_get_vol_parms` (`src/core/extfs.cpp`) omits the flag only when `CurApName` is "File Sharing Extension". The Finder and other programs still get it, which keeps the large-copy crash fix.
 - System 7.1 ignores the flag (`v3.05` fails there too), so `fs_get_vol_info` also reports no drive (`ioVDrvInfo`, `ioVDRefNum` = 0) to File Sharing, which then skips the folder. Keep both changes.
 - Limits: matched by name, so English systems only. The flag change alone was confirmed by the user on 7.5.3 and 8.1 (7.6.1 here), and large copies no longer crash. With both changes: File Sharing starts on 7.1 and 7.6.1, and a 95 MiB copy to the shared folder on 7.6.1 did not crash. 7.5.3 and 8.1 not retested.
-- libslirp undefined behaviour, present before and after the warning fixes (UBSan, 2026-12-30): misaligned `struct qlink`/`slirp_quehead` access (`tcp_input.c`, `misc.c`) and an offset on a null pointer (`ip_input.c:234`). Not fixed.
+- libslirp undefined behaviour (misaligned queue access, null pointer offset) fixed 2026-12-30: the network tests run clean under ASan/UBSan. Debug builds are warning-free outside `src/imgui` too.
 - Warnings fixed 2026-12-30 (`894d9b53`): GCC 16 with `CLAUDE.md`'s flags plus `-fanalyzer-assume-nothrow` (nothing throws; without it the analyzer reports false leaks) is clean outside `src/imgui`. ImGui's warnings are left alone (user), and the analyzer runs out of memory on `imgui.cpp` and `imgui_draw.cpp`. Networking then tested: 14 traffic types through `slirp_glue` under ASan/UBSan, old and new alike, and AppleBridge from a 7.6.1 guest.
 
 ## Open decisions/Planned Work

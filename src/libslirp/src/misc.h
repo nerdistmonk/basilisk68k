@@ -46,10 +46,12 @@ struct emu_t {
     struct emu_t *next;
 };
 
+/* Packed: may be a struct qlink, which is not pointer-aligned */
+SLIRP_PACKED_BEGIN
 struct slirp_quehead {
     struct slirp_quehead *qh_link;
     struct slirp_quehead *qh_rlink;
-};
+} SLIRP_PACKED_END;
 
 /* Insert element a into queue b */
 void slirp_insque(void *a, void *b);

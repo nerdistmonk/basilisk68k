@@ -454,7 +454,7 @@ static void tftp_handle_rrq(Slirp *slirp, struct sockaddr_storage *srcsas,
     }
 
     if (nb_options > 0) {
-        assert(nb_options <= G_N_ELEMENTS(option_name));
+        assert(nb_options <= (int)G_N_ELEMENTS(option_name));
         tftp_send_oack(spt, option_name, option_value, nb_options, tp);
         return;
     }

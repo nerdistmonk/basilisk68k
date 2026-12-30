@@ -199,9 +199,11 @@ struct mbuf_ptr {
     struct mbuf *mptr;
 } SLIRP_PACKED_END;
 #endif
+/* Packed: these sit just before packet headers, at addresses that are not pointer-aligned */
+SLIRP_PACKED_BEGIN
 struct qlink {
     void *next, *prev;
-};
+} SLIRP_PACKED_END;
 
 /*
  * Overlay for ip header used by other protocols (tcp, udp).
