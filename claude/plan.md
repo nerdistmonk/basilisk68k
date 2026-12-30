@@ -6,23 +6,21 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 ## Status
 
 - Version 3.2.5 is released: tag `v3.2.5` at `ec55b108`, the Latest GitHub release (2026-12-28). It adds the desktop database for shared folders (`0e951a80`) among other changes. The one other GitHub release is `v3.05` (`736223a6`, 2026-12-20). Earlier tags: `v3.0` (`82c2a236`), `v2.8` (`e2dc595c`), `v2.6` (`d88a38f5`), `v2.4` (`efd71093`), `v2.2` (`5f30c44e`) and `v2.0` (`7fcf9488`).
-- The last code change since the release initialises `count` in the CPU generators (`4de54d09`).
+- `master` has unreleased changes since 3.2.5, including the fix for File Sharing not turning on (see `completed.md`, After 3.2.5).
 - Supported machines: the IIci ROM as `modelid 5` (68030 with FPU) and the Quadra 650 ROM as `modelid 30` (68040; Gestalt machine type 36, a Quadra 650). The settings window calls them "Mac IICI (System 7.0+)" and "Quadra 650 (System 7.5+)". Settings with `modelid 14` (the Quadra 900's ID, used for the Quadra 650 until 2026-12-08) are read as 30.
 
 ## Resume
 
-**File Sharing failed to turn on in 3.2.5: fixed on `master`, not released.**
-
-- Cause and fix: see the `dev` item under Open decisions/Planned Work.
-- libslirp undefined behaviour (misaligned queue access, null pointer offset) fixed 2026-12-30: the network tests run clean under ASan/UBSan. Debug builds are warning-free outside `src/imgui` too.
-- Warnings fixed 2026-12-30 (`894d9b53`): GCC 16 with `CLAUDE.md`'s flags plus `-fanalyzer-assume-nothrow` (nothing throws; without it the analyzer reports false leaks) is clean outside `src/imgui`. ImGui's warnings are left alone (user), and the analyzer runs out of memory on `imgui.cpp` and `imgui_draw.cpp`. Networking then tested: 14 traffic types through `slirp_glue` under ASan/UBSan, old and new alike, and AppleBridge from a 7.6.1 guest.
+Nothing in progress.
 
 ## Open decisions/Planned Work
 
-- Make shared folders really shareable through File Sharing.
-  - Fixed: File Sharing deleted its `AppleShare PDS` because the MacOS B-tree Manager lengthens it by writing the FCB directly and `fs_close` dropped that length. With the fix and both workarounds off, File Sharing starts on 7.6.1 and leaves a 96 KiB PDS in the shared folder.
-  - Still failing: choosing Sharing on the shared folder gives "not all volumes are available for file sharing". Also fails with `ioVFSID` = 0 and `kHasExtFSVol` cleared. Unproven guess: File Sharing's access control only works on real HFS.
-  - Both workarounds (`called_by_file_sharing`) are removed; File Sharing starts on 7.1 (two shared folders) and 7.6.1 without them. Reboot and large copies confirmed by the user on `7ebc4c01`, which still had the workarounds; to repeat without them. Not tested: Sharing on a shared folder on 7.1, another Mac connecting.
+- Parked: make shared folders really shareable through File Sharing.
+  - State: File Sharing starts and keeps its `AppleShare PDS` in the shared folder. On 7.6.1, choosing Sharing on a shared folder gives "not all volumes are available for file sharing". The same with `ioVFSID` = 0 and `kHasExtFSVol` cleared for all programs.
+  - Not tried: `vcbFSID` in the VCB still held `MY_FSID` in that test. ExtFS answers `PBHGetVolParms` itself and never sets `bHasPersonalAccessPrivileges` or `bAccessCntl`, and does not implement the access calls (`PBHGetDirAccess`, `PBHSetDirAccess`).
+  - Unproven guess: File Sharing's access control only works on real HFS, which would make this a large job.
+  - References: Inside Macintosh: Files (Shared Environments) and Technical Note 301; neither says what File Sharing requires of a volume.
+  - Not tested: Sharing on a shared folder on 7.1, another Mac connecting.
 - Left from serial: parity on a real wire is unverified (see `completed.md`, Serial port rework).
 - Add vendored HFS Utils to allow for repair/clean of images from the config gui?
 - Vendor AppleBridge and wire it into the emulator for enhanced debug work?

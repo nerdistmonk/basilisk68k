@@ -1411,6 +1411,12 @@ Moved from `audit.md`. None of these was a compiler warning.
 - **Partition start** (`affef641`). `disk.cpp` and `cdrom.cpp` read it as a signed `int`, so `0x80000000` or more went negative. Now unsigned. 100000 random partition maps and file sizes gave no reports; partitioned disk and CD work in the emulator.
 - **CPU generators** (2026-12-29, `-fanalyzer`). `read_counts()` in `gencpu.c` and `gencomp.c` stored an uninitialized `count` when there is no `frequent.68k`. Nothing read the values. `count` now starts at 0, as in FS-UAE's `gencpu.cpp`. The generated CPU sources are byte-identical.
 
+### After 3.2.5 (2026-12-30, not released)
+
+- **File Sharing failed to turn on** (`7ebc4c01`, `183a8577`; "File sharing could not be enabled" in 3.2.5). The MacOS B-tree Manager lengthens `AppleShare PDS` by writing the FCB directly; `fs_close` dropped that length, so File Sharing found the file damaged and deleted it. It is now kept on close. This replaces the two stopgap workarounds matched on the program name (`a16afac7`, `1b5e6515`), which are removed. File Sharing starts on 7.1 (two shared folders) and 7.6.1 and leaves a 96 KiB PDS in each shared folder. The user confirmed reboot and large copies on `7ebc4c01`, which still had the workarounds.
+- **Warnings** (`894d9b53`). GCC 16 with `CLAUDE.md`'s flags plus `-fanalyzer-assume-nothrow` (nothing throws; without it the analyzer reports false leaks) is clean outside `src/imgui`. ImGui's warnings are left alone (user), and the analyzer runs out of memory on `imgui.cpp` and `imgui_draw.cpp`.
+- **libslirp undefined behaviour** (`6f386018`): misaligned queue access and a null pointer offset. 14 traffic types through `slirp_glue` run clean under ASan/UBSan, old and new alike; AppleBridge worked from a 7.6.1 guest. Debug builds are warning-free outside `src/imgui`.
+
 ## Closed by decision
 
 These are accepted, and no further work is planned. The user made each decision.
