@@ -16,7 +16,7 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 - Cause: the shared folder reports `kHasDesktopMgr` (from `0e951a80`), so Mac OS File Sharing tries to share it and fails ("File sharing could not be enabled"). Without that flag it silently leaves the folder out, as in `v3.05`.
 - Stopgap: `fs_get_vol_parms` (`src/core/extfs.cpp`) omits the flag only when `CurApName` is "File Sharing Extension". The Finder and other programs still get it, which keeps the large-copy crash fix.
 - System 7.1 ignores the flag (`v3.05` fails there too), so `fs_get_vol_info` also reports no drive (`ioVDrvInfo`, `ioVDRefNum` = 0) to File Sharing, which then skips the folder. Keep both changes.
-- Limits: matched by name, so English systems only. The flag change alone was confirmed by the user on 7.5.3 and 8.1 (7.6.1 here), and large copies no longer crash. With both changes: 7.1 and 7.6.1 tests in progress, 7.5.3 and 8.1 not retested.
+- Limits: matched by name, so English systems only. The flag change alone was confirmed by the user on 7.5.3 and 8.1 (7.6.1 here), and large copies no longer crash. With both changes: File Sharing starts on 7.1 and 7.6.1, and a 95 MiB copy to the shared folder on 7.6.1 did not crash. 7.5.3 and 8.1 not retested.
 - `-fanalyzer` warnings seen on older, unchanged code, not investigated. GCC 16 on `extfs.cpp`: infinite recursion (line 304), `opendir` leaks (418, 436). GCC 13 also warned in `sys_unix.cpp`, `gamepad_unix.cpp`, `gamepad_sdl3.cpp`, `gdb_stub.cpp`, `scanner_sane.cpp` and `extra_screens_sdl3.cpp`.
 
 ## Open decisions/Planned Work
