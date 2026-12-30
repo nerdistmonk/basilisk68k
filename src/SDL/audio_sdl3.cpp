@@ -609,6 +609,28 @@ static SDL_AudioStream *input_stream = NULL;
 static int input_frame_bytes;
 static bool input_warned = false;
 
+// The device named by the "soundinputdevice" pref, else the system default
+static SDL_AudioDeviceID input_device(void)
+{
+	const char *name = PrefsFindString("soundinputdevice");
+	if (name == NULL)
+		return SDL_AUDIO_DEVICE_DEFAULT_RECORDING;
+	SDL_AudioDeviceID id = SDL_AUDIO_DEVICE_DEFAULT_RECORDING;
+	int count = 0;
+	SDL_AudioDeviceID *ids = SDL_GetAudioRecordingDevices(&count);
+	for (int i = 0; i < count; i++) {
+		const char *s = SDL_GetAudioDeviceName(ids[i]);
+		if (s != NULL && strcmp(s, name) == 0) {
+			id = ids[i];
+			break;
+		}
+	}
+	SDL_free(ids);
+	if (id == SDL_AUDIO_DEVICE_DEFAULT_RECORDING)
+		fprintf(stderr, "WARNING: Sound input device \"%s\" not found, using the default\n", name);
+	return id;
+}
+
 bool audio_in_open(int rate, int channels)
 {
 	audio_in_close();
@@ -616,7 +638,7 @@ bool audio_in_open(int rate, int channels)
 	spec.format = SDL_AUDIO_S16;
 	spec.channels = channels;
 	spec.freq = rate;
-	input_stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_RECORDING, &spec, NULL, NULL);
+	input_stream = SDL_OpenAudioDeviceStream(input_device(), &spec, NULL, NULL);
 	if (input_stream == NULL) {
 		if (!input_warned)
 			fprintf(stderr, "WARNING: Cannot open sound input, recording silence: %s\n", SDL_GetError());

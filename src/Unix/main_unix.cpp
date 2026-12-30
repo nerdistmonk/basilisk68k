@@ -295,7 +295,7 @@ int main(int argc, char **argv)
 	}
 
 #ifdef USE_SDL
-	// Initialize SDL system. Audio is initialized separately because it is optional.
+	// Initialize SDL system. Audio is initialized later because it is optional.
 	int sdl_flags = 0;
 #ifdef USE_SDL_VIDEO
 	sdl_flags |= SDL_INIT_VIDEO | SDL_INIT_GAMEPAD;
@@ -308,8 +308,6 @@ int main(int argc, char **argv)
 		quit_status = 1;
 		QuitEmulator();
 	}
-	if (!SDL_InitSubSystem(SDL_INIT_AUDIO))
-		fprintf(stderr, "WARNING: Cannot initialize audio: %s\n", SDL_GetError());
 	atexit(SDL_Quit);
 #ifdef USE_SDL_VIDEO
 	gamepad_load_database();
@@ -327,6 +325,14 @@ int main(int argc, char **argv)
 
 	if (!gui_connection && use_gui && !PrefsEditor())
 		QuitEmulator();
+
+#ifdef USE_SDL
+	// After the editor, which may have just turned sound input on
+	if (PrefsFindBool("soundinput"))
+		sound_input_hints();
+	if (!SDL_InitSubSystem(SDL_INIT_AUDIO))
+		fprintf(stderr, "WARNING: Cannot initialize audio: %s\n", SDL_GetError());
+#endif
 
 	// Install the handler for SIGSEGV
 	if (!sigsegv_install_handler(sigsegv_handler)) {

@@ -21,8 +21,6 @@ Nothing in progress.
   - Unproven guess: File Sharing's access control only works on real HFS, which would make this a large job.
   - References: Inside Macintosh: Files (Shared Environments) and Technical Note 301; neither says what File Sharing requires of a volume.
   - Not tested: Sharing on a shared folder on 7.1, another Mac connecting.
-- Left from serial: parity on a real wire is unverified (see `completed.md`, Serial port rework).
-- Add vendored HFS Utils to allow for repair/clean of images from the config gui?
 - Vendor AppleBridge and wire it into the emulator for enhanced debug work?
 
 ## Observed, not investigated

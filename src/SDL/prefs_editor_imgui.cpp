@@ -216,6 +216,32 @@ static void combo_str_pref(const char *id, const char *pref, const str_item_t *i
 	ImGui::EndDisabled();
 }
 
+// Names of the host's recording devices, listed once
+static const std::vector<std::string> &sound_input_names(void)
+{
+	static std::vector<std::string> names;
+	static bool listed = false;
+	if (listed)
+		return names;
+	listed = true;
+	sound_input_hints();
+	if (SDL_InitSubSystem(SDL_INIT_AUDIO)) {
+		int count = 0;
+		SDL_AudioDeviceID *ids = SDL_GetAudioRecordingDevices(&count);
+		for (int i = 0; i < count; i++) {
+			const char *s = SDL_GetAudioDeviceName(ids[i]);
+			if (s != NULL)
+				names.push_back(s);
+		}
+		SDL_free(ids);
+		SDL_QuitSubSystem(SDL_INIT_AUDIO);
+	}
+	// The emulator chooses its audio driver again after the editor closes
+	SDL_ResetHint(SDL_HINT_AUDIO_INCLUDE_MONITORS);
+	SDL_ResetHint(SDL_HINT_AUDIO_DRIVER);
+	return names;
+}
+
 // Text entry with a drop-down of presets.
 // The edit_combo whose text box gets the keyboard focus next, and the one whose cursor then goes to the end
 static std::string focus_combo, cursor_to_end_combo;
@@ -286,6 +312,18 @@ static void label(const char *text)
 	ImGui::AlignTextToFramePadding();
 	ImGui::TextUnformatted(text);
 	ImGui::SameLine(LABEL_WIDTH);
+}
+
+static void sound_input_combo(void)
+{
+	bool enabled = PrefsFindBool("soundinput");
+	std::vector<str_item_t> items = {{"", "System default"}};
+	if (enabled) {
+		for (const std::string &name : sound_input_names())
+			items.push_back({name.c_str(), name.c_str()});
+	}
+	label("Input source:");
+	combo_str_pref("##soundinputdevice", "soundinputdevice", items.data(), (int)items.size(), "", enabled);
 }
 
 /*
@@ -958,6 +996,7 @@ static void draw_video_pane(void)
 	check_pref("Enable sound output", "nosound", true);
 	check_pref("Startup chime", "startupchime", false, !PrefsFindBool("nosound"));
 	check_pref("Enable sound input (microphone)", "soundinput");
+	sound_input_combo();
 }
 
 /*

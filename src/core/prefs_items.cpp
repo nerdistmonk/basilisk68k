@@ -63,6 +63,7 @@ prefs_desc common_prefs_items[] = {
 	{"scanner", TYPE_STRING, false,  "SANE scanner the emulated HP ScanJet scans with (auto = the first found; unset = no scanner)"},
 	{"scannerid", TYPE_INT32, false,  "SCSI ID of the emulated scanner, 0-6"},
 	{"soundinput", TYPE_BOOLEAN, false, "give the Mac a sound input device (the host's microphone)"},
+	{"soundinputdevice", TYPE_STRING, false, "name of the host device sound input records from (unset = the system default)"},
 	{"startupchime", TYPE_BOOLEAN, false, "play the Mac's startup chime at power on and restart"},
 	{"noclipconversion", TYPE_BOOLEAN, false, "don't convert clipboard contents"},
 	{"nogui", TYPE_BOOLEAN, false,    "disable GUI"},
