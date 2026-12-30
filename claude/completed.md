@@ -1415,7 +1415,7 @@ Moved from `audit.md`. None of these was a compiler warning.
 
 - Version 3.3 (by the user's request, 2026-12-30) is released: tag `v3.3` at `65590090`. It is one string, `VERSION_NUMBER` in `src/core/version.h` (plus `project()` in `src/Unix/CMakeLists.txt`); the three separate number constants are gone.
 
-### After 3.2.5 (2026-12-30, not released)
+### After 3.2.5 (2026-12-30, released in 3.3)
 
 - **Input source setting** (`f171d6d2`, pref `soundinputdevice`). The user recorded from a monitor in MacOS in 16-bit stereo and reported it sounds as good as the source.
 - **File Sharing failed to turn on** (`7ebc4c01`, `183a8577`; "File sharing could not be enabled" in 3.2.5). The MacOS B-tree Manager lengthens `AppleShare PDS` by writing the FCB directly; `fs_close` dropped that length, so File Sharing found the file damaged and deleted it. It is now kept on close. This replaces the two stopgap workarounds matched on the program name (`a16afac7`, `1b5e6515`), which are removed. File Sharing starts on 7.1 (two shared folders) and 7.6.1 and leaves a 96 KiB PDS in each shared folder. The user confirmed reboot and large copies on `7ebc4c01`, which still had the workarounds.
