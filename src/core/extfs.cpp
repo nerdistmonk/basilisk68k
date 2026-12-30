@@ -2369,8 +2369,20 @@ static int16 fs_close(uint32 pb)
 			close_rfork(full_path, fd);
 		else if (item)
 			close(fd);
-	} else
+	} else {
+		// MacOS (e.g. its B-tree Manager) can lengthen a file by writing the
+		// FCB directly, which HFS saves on close. Our own values always have
+		// PLen following from EOF, so a file the host shortened is left alone
+		uint32 eof = ReadMacInt32(fcb + fcbEOF);
+		struct stat st;
+		if ((ReadMacInt8(fcb + fcbFlags) & fcbWriteMask) && eof <= MAX_FILE_SIZE
+		 && ReadMacInt32(fcb + fcbPLen) != (eof | (AL_BLK_SIZE - 1)) + 1
+		 && fstat(fd, &st) == 0 && (off_t)eof > st.st_size
+		 && ftruncate(fd, eof) < 0) {
+			D(bug("  cannot extend file to %u bytes\n", eof));
+		}
 		close(fd);
+	}
 	WriteMacInt32(fcb + fcbCatPos, (uint32)-1);
 
 	// Release FCB

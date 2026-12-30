@@ -22,7 +22,10 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 
 ## Open decisions/Planned Work
 
-- Parked (do not start unless asked): make shared folders really shareable through File Sharing. It writes its `AppleShare PDS` B-tree file (type `BTFL`, creator `ugbt`, 512-byte nodes) in the folder, reads the header back intact, closes and deletes it. Unproven guess: the MacOS B-tree Manager needs a route to the file that ExtFS lacks. Tried without success: non-zero `vMServerAdr`; refusing to create the PDS. Next step: trace the MacOS traps while the PDS exists.
+- On `dev`: make shared folders really shareable through File Sharing.
+  - Fixed: File Sharing deleted its `AppleShare PDS` because the MacOS B-tree Manager lengthens it by writing the FCB directly and `fs_close` dropped that length. With the fix and both workarounds off, File Sharing starts on 7.6.1 and leaves a 96 KiB PDS in the shared folder.
+  - Still failing: choosing Sharing on the shared folder gives "not all volumes are available for file sharing". Also fails with `ioVFSID` = 0 and `kHasExtFSVol` cleared. Unproven guess: File Sharing's access control only works on real HFS.
+  - The workarounds are still in the code. Not tested with the fix: 7.1, reboot with File Sharing on, large copies, another Mac connecting.
 - Left from serial: parity on a real wire is unverified (see `completed.md`, Serial port rework).
 - Add vendored HFS Utils to allow for repair/clean of images from the config gui?
 - Vendor AppleBridge and wire it into the emulator for enhanced debug work?
