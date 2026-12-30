@@ -98,6 +98,7 @@ If you run Docker and a bridged Mac gets no network: Docker's firewall blocks tr
 - Dragging from one shared disk to another copies, as between any two Mac disks.
 - The Finder's own files (`Desktop`, `Desktop Folder`, `Trash`, `DesktopPrinters DB` and so on) are kept in a hidden `.macos` folder inside each shared folder, so the folder itself only holds your files. Finder info (type, creator, icon position) and resource forks are kept there too, under `.macos/meta`.
 - Each shared folder has its own desktop database (`.macos/DesktopDB`), where the Mac keeps icons, applications and Get Info comments. The `Desktop` file used up to 3.2 is no longer needed, and comments stored in it are not carried over.
+- Shared folders cannot be shared with other computers through the Mac's File Sharing; it leaves them out. The Mac's own disks can be shared as usual.
 - Unlike on a Mac disk, capitals matter in shared folder names. A program that asks for `KPT BRYCE Hub` does not find `KPT Bryce Hub`; run it from a disk image instead.
 - Moving or renaming a file on the Linux side loses its Finder info and resource fork. Move Mac files from the Mac.
 - Every shared folder shows 1.8 GB available, whatever the Linux drive has free, so up to that much can be copied to it at once. The Mac counts each file as at least 32 KB there.

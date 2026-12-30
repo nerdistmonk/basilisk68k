@@ -11,23 +11,16 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 
 ## Resume
 
-**Bug: File Sharing cannot be turned on in 3.2.5** (user report, confirmed 2026-12-30). The user chose the full fix: shared folders must really work with File Sharing, not be skipped. In progress; no code changed.
+**File Sharing failed to turn on in 3.2.5: stopgap fix in the code, not released.** Confirmed 2026-12-30.
 
-- The user confirms File Sharing turns on when the emulator runs with no shared folders (workaround until fixed).
-- Tried in a scratch build, both still fail: reporting a non-zero `vMServerAdr` for the shared folder; refusing to create `AppleShare PDS` (`permErr`), which makes File Sharing give up after one try.
-
-- Symptom: Sharing Setup, File Sharing, Start gives "File sharing could not be enabled." The report blamed AppleTalk, then port forwarding; neither is the cause (the Ethernet and slirp code is unchanged since `v3.05`, and it fails with no port forwards).
-- Reproduced with the released Debian 12/Ubuntu 22.04 binary (IIci, System 7.6.1, `ether slirp`, one `extfs` folder, AppleTalk on Ethernet). Korkman's AppImage of `v3.05` turns File Sharing on from a copy of the same disk.
-- Trigger: `kHasDesktopMgr` in `fs_get_vol_parms` (`src/core/extfs.cpp`, from `0e951a80`). Two GCC 16 builds of `v3.2.5`, differing only in that flag: with it File Sharing fails, without it File Sharing turns on.
-- What happens with the flag (every `ExtFSHFS` call logged): File Sharing gets the desktop database (`PBDTGetPath`, succeeds), then repeatedly creates, writes and deletes `AppleShare PDS` at the root of the shared folder, and gives up. The calls on that file that reach ExtFS return no error apart from "file not found" for names that do not exist yet. Why it gives up is not known.
-- Without the flag, File Sharing never touches `AppleShare PDS`: it turns on by leaving the shared folder out. So the shared folder itself has probably never been shareable over AppleTalk.
-- Dropping the flag is not an option: it would take the desktop database away from the Finder and bring back the crash when copying many files into a shared folder.
-- Unproven guess for the failure: the MacOS B-tree Manager reaches the PDS by some route ExtFS does not provide. The real PDS on a boot disk is a B-tree file (type `BTFL`, creator `ugbt`, 512-byte nodes). File Sharing writes the header node, reads it back intact, closes, then deletes the file.
-- Next: trace the MacOS traps between creating and deleting the PDS to find the call that fails.
-- Testing tip: AppleBridge's `SCREENSHOT` shows the guest at once; X11 captures lag badly.
+- Cause: the shared folder reports `kHasDesktopMgr` (from `0e951a80`), so Mac OS File Sharing tries to share it and fails ("File sharing could not be enabled"). Without that flag it silently leaves the folder out, as in `v3.05`.
+- Stopgap: `fs_get_vol_parms` (`src/core/extfs.cpp`) omits the flag only when `CurApName` is "File Sharing Extension". The Finder and other programs still get it, which keeps the large-copy crash fix.
+- Limits: tested only on English System 7.6.1 (the match is by name). The large-copy test was not rerun.
+- `-fanalyzer` warnings seen on older, unchanged code, not investigated. GCC 16 on `extfs.cpp`: infinite recursion (line 304), `opendir` leaks (418, 436). GCC 13 also warned in `sys_unix.cpp`, `gamepad_unix.cpp`, `gamepad_sdl3.cpp`, `gdb_stub.cpp`, `scanner_sane.cpp` and `extra_screens_sdl3.cpp`.
 
 ## Open decisions/Planned Work
 
+- Parked (do not start unless asked): make shared folders really shareable through File Sharing. It writes its `AppleShare PDS` B-tree file (type `BTFL`, creator `ugbt`, 512-byte nodes) in the folder, reads the header back intact, closes and deletes it. Unproven guess: the MacOS B-tree Manager needs a route to the file that ExtFS lacks. Tried without success: non-zero `vMServerAdr`; refusing to create the PDS. Next step: trace the MacOS traps while the PDS exists.
 - Left from serial: parity on a real wire is unverified (see `completed.md`, Serial port rework).
 - Add vendored HFS Utils to allow for repair/clean of images from the config gui?
 - Vendor AppleBridge and wire it into the emulator for enhanced debug work?

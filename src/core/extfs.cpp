@@ -1831,7 +1831,17 @@ static int16 fs_get_vol_parms(uint32 pb)
 	if (p == 0 && actual > 0)
 		return paramErr;
 	if (actual >= 2) WriteMacInt16(p + vMVersion, 2);
-	if (actual >= 6) WriteMacInt32(p + vMAttrib, kNoMiniFndr | kNoVNEdit | kNoLclSync | kTrshOffLine | kNoSwitchTo | kNoBootBlks | kNoSysDir | kHasExtFSVol | kHasDesktopMgr);
+	// Mac OS File Sharing tries to share any volume with a Desktop Manager, and
+	// cannot share this one: it then fails to start at all. Hide it from File
+	// Sharing only, recognised by the name of the running program (CurApName)
+	static const char sharing_name[] = "\026File Sharing Extension";
+	bool file_sharing = true;
+	for (uint32 i = 0; i < sizeof(sharing_name) - 1; i++)
+		file_sharing = file_sharing && ReadMacInt8(0x910 + i) == (uint8)sharing_name[i];
+	uint32 attrib = kNoMiniFndr | kNoVNEdit | kNoLclSync | kTrshOffLine | kNoSwitchTo | kNoBootBlks | kNoSysDir | kHasExtFSVol;
+	if (!file_sharing)
+		attrib |= kHasDesktopMgr;
+	if (actual >= 6) WriteMacInt32(p + vMAttrib, attrib);
 	if (actual >= 10) WriteMacInt32(p + vMLocalHand, 0);
 	if (actual >= 14) WriteMacInt32(p + vMServerAdr, 0);
 	if (actual >= 18) WriteMacInt32(p + vMVolumeGrade, 0);
