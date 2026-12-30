@@ -11,7 +11,16 @@ Basilisk68k (68k) is the only emulator in this repo. It is Linux x86_64 only, bu
 
 ## Resume
 
-None.
+**Bug: File Sharing cannot be turned on in 3.2.5** (user report, confirmed 2026-12-30). Waiting on the user to pick a fix; no code changed.
+
+- Symptom: Sharing Setup, File Sharing, Start gives "File sharing could not be enabled." The report blamed AppleTalk, then port forwarding; neither is the cause (the Ethernet and slirp code is unchanged since `v3.05`, and it fails with no port forwards).
+- Reproduced with the released Debian 12/Ubuntu 22.04 binary (IIci, System 7.6.1, `ether slirp`, one `extfs` folder, AppleTalk on Ethernet). Korkman's AppImage of `v3.05` turns File Sharing on from a copy of the same disk.
+- Trigger: `kHasDesktopMgr` in `fs_get_vol_parms` (`src/core/extfs.cpp`, from `0e951a80`). Two GCC 16 builds of `v3.2.5`, differing only in that flag: with it File Sharing fails, without it File Sharing turns on.
+- What happens with the flag (every `ExtFSHFS` call logged): File Sharing gets the desktop database (`PBDTGetPath`, succeeds), then repeatedly creates, writes and deletes `AppleShare PDS` at the root of the shared folder, and gives up. The calls on that file that reach ExtFS return no error apart from "file not found" for names that do not exist yet. Why it gives up is not known.
+- Without the flag, File Sharing never touches `AppleShare PDS`: it turns on by leaving the shared folder out. So the shared folder itself has probably never been shareable over AppleTalk.
+- Choices put to the user: (1) recommended: make File Sharing skip the shared folder again while keeping the desktop database; how is not yet known, and dropping the flag alone would take the desktop database away from the Finder too; (2) make the shared folder shareable over AppleTalk, a new feature of unknown size.
+- Not tested: 3.2.5 with no shared folder at all (removing the `extfs` line still mounts the default "MacOS Shared").
+- Testing tip: AppleBridge's `SCREENSHOT` shows the guest at once; X11 captures lag badly.
 
 ## Open decisions/Planned Work
 
