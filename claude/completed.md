@@ -39,6 +39,14 @@ Not checked: whether files copied to a share before this change get their icons 
 
 The user could not copy more than 1023.9 MB at once: ExtFS reported 65,535 blocks of 16 KiB. It now reports 58,983 blocks of 32 KiB (`NUM_AL_BLKS`, `AL_BLK_SIZE` in `src/core/extfs.cpp`), all free. Checked: a 1.5 GiB file with StuffIt copied share to share and a 1,915-file graphics folder copied disk to share matched the originals in both forks; a 1.9 GiB copy was refused with "not enough room".
 
+## Ejected floppies come back (2027-01-01, `73e0523c`)
+
+The user: Special > Eject Disk, then double-clicking the grey floppy icon, left the Mac at "Please insert the disk" with no way to insert it. Reproduced first (release, IIci ROM, System 7, 1.44 MB HFS floppy).
+
+Fix (`src/core/sony.cpp`): about 5 s after an eject, the disk goes back in if the Mac still has its volume offline (a VCB with `vcbDrvNum` 0 and `vcbDRefNum` = the drive number). Drag to Trash removes the VCB, so that floppy stays out. An unreadable disk has no VCB, so its Eject button still ejects it. The user approved this over reinserting after every eject. Readme Floppy Disks section.
+
+Checked: `build_errchk` and the ASan/UBSan build, 0 warnings. ASan/UBSan runtime, no reports: the prompt cleared and the floppy opened; a trashed floppy stayed gone; a blank image stayed ejected. Not tried: a real floppy drive, System versions other than the test disk's.
+
 ## Commit index (cleanup, newest first)
 
 - `04a31754`: FPU trap instructions (FTRAPcc) raise the error only when their condition is true, taken from the second word as in fs-uae; they trapped every time, which bombs Mac OS ("numeric overflow"); `fputest8`.
