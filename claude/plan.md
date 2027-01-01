@@ -20,7 +20,7 @@ Nothing in progress.
   - Unproven guess: File Sharing's access control only works on real HFS, which would make this a large job.
   - References: Inside Macintosh: Files (Shared Environments) and Technical Note 301; neither says what File Sharing requires of a volume.
   - Not tested: Sharing on a shared folder on 7.1, another Mac connecting.
-- Vendor AppleBridge and wire it into the emulator for enhanced debug work?
+- Fix floppy stuff so when MacOS ejects floppy, it's reinserted near immediately so macos doesn't get soft-locked (because the user can't put the diskette back in)
 
 ## Observed, not investigated
 
