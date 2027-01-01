@@ -49,6 +49,8 @@ Checked: `build_errchk` and the ASan/UBSan build, 0 warnings. ASan/UBSan runtime
 
 ## Commit index (cleanup, newest first)
 
+- `775a58bb`: the About window, startup line and credits say `nerdistmonk (R.Shaklfrd) and Claude`; the slot ROM maker name stays `R.Shaklfrd-Claude` (user's choice).
+
 - `f2df124a`: source headers: `Basilisk68k (C) nerdistmonk (R.Shaklfrd) and Claude` added to files this project created or reworked heavily (about 30% or more of the lines), below the original notices; third-party code left alone.
 
 - `04a31754`: FPU trap instructions (FTRAPcc) raise the error only when their condition is true, taken from the second word as in fs-uae; they trapped every time, which bombs Mac OS ("numeric overflow"); `fputest8`.
