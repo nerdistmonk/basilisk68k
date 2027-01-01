@@ -55,6 +55,12 @@ Checked with a guest app running each form 50 times: before, the JIT gave nonsen
 
 Left as it was at first, on the agent's recommendation: FS-UAE's 68030 pushes the original SP for `LINK A7`, ours pushed SP-4 on both CPUs. Changed later the same day to match (next entry).
 
+## Disk First Aid called hard disks "Internal Floppy Drive" (2027-01-01, `6b1f9e8b`)
+
+The drive-icon control call returns an icon followed by a Pascal location string. Ours was empty. Hard disks now say "Hard Disk" and CD-ROMs "CD-ROM" (user's choice); floppy strings are still empty.
+
+Checked in Disk First Aid on the IIci with a hard disk and a test CD image. `build_release` and `build_errchk` 0 warnings.
+
 ## `LINK A7` on the 68030 pushes the original SP (2027-01-01, `5c4c9b1b`)
 
 The 68030 now pushes the SP from before the instruction, as FS-UAE does; the 68040 still pushes SP-4 (`src/uae_cpu/gencpu.c`, `compiler/gencomp.c`). A7 afterwards is the same on both. Not checked on real hardware.

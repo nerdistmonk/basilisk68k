@@ -22,10 +22,6 @@ Nothing in progress.
   - References: Inside Macintosh: Files (Shared Environments) and Technical Note 301; neither says what File Sharing requires of a volume.
   - Not tested: Sharing on a shared folder on 7.1, another Mac connecting.
 
-## Observed, not investigated
-
-- Gestalt `'sndf'` (sound attributes) is undefined (-5551) on the IIci and the Quadra 650, `modelid` 5, 14 and 30 (`beeptest`, 2026-12-08). Real Macs with System 7 define it; programs that check it for stereo or 16-bit output may think the Mac has neither. Probably because the emulator replaces the ROM's sound driver. Not looked into.
-
 ## Repo notes
 
 - The Debian 12/Ubuntu 22.04 package (`release-debian12-ubuntu2204-64.tar.xz`) is built without Docker in an Ubuntu 22.04 root made with `debootstrap --variant=buildd --components=main,universe jammy`, then `jammy-updates` and `jammy-security` added and `dist-upgrade` run (GCC 11.4), and used through `chroot`.
