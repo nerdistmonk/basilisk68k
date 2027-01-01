@@ -73,6 +73,12 @@ On a format error RTE had already popped SR, PC and the format word (code from t
 
 Checked: guest app on the IIci and Quadra 650, error frame at SP+0 before and SP-8 after; trace bits with T0 set now 0 on the IIci, still 0x4000 on the Quadra. FS-UAE `cputest` RTE, 27,648 tests per CPU: 5 differ on each, all with A7 on the master stack, apparently the tester's handling of M. `build_errchk` 0 warnings.
 
+## Rejected 68030 MMU instructions stepped An (2027-01-01, `99027535`)
+
+PMOVE, PTEST and the rest with `(An)+` or `-(An)` are invalid, but An was stepped before they were rejected. It is now left alone, as in FS-UAE (`src/uae_cpu/gencpu.c`). There is still no MMU emulation. Not checked on real hardware.
+
+Checked: guest app on the IIci and Quadra 650, A0 changed by +4 and -4 before, 0 after; FS-UAE `cputest` MMUOP030, 33,472 tests on the 68030 and 64,128 on the 68040, 0 different. `build_errchk` 0 warnings.
+
 ## Commit index (cleanup, newest first)
 
 - `775a58bb`: the About window, startup line and credits say `nerdistmonk (R.Shaklfrd) and Claude`; the slot ROM maker name stays `R.Shaklfrd-Claude` (user's choice).
