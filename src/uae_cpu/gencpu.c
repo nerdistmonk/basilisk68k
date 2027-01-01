@@ -1996,6 +1996,10 @@ static void gen_opcode (unsigned long int opcode)
 	    start_brace ();
 	    printf ("\tuae_u32 src = regs.regs[(extra >> 12) & 15];\n");
 	    genamode (curi->dmode, "dstreg", curi->size, "dst", 2, 0);
+	    /* The 68020-68040 store the stepped register when it is also the
+	       (An)+ or -(An) pointer (as in fs-uae) */
+	    if (curi->dmode == Aipi || curi->dmode == Apdi)
+		printf ("\tsrc = regs.regs[(extra >> 12) & 15];\n");
 	    genastore ("src", curi->dmode, "dstreg", curi->size, "dst");
 	    pop_braces (old_brace_level);
 	    /* Both directions read the same extension words */
