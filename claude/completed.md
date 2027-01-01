@@ -79,6 +79,12 @@ PMOVE, PTEST and the rest with `(An)+` or `-(An)` are invalid, but An was steppe
 
 Checked: guest app on the IIci and Quadra 650, A0 changed by +4 and -4 before, 0 after; FS-UAE `cputest` MMUOP030, 33,472 tests on the 68030 and 64,128 on the 68040, 0 different. `build_errchk` 0 warnings.
 
+## Floppy "Locked" checkbox (2027-01-01, `0165229f`)
+
+The floppy driver already write-protected a floppy whose settings line starts with `*` or whose image file is read-only on Linux, but the settings window had no switch for it. The Volumes tab now has a "Locked" column for floppies that writes the `*`. A read-only file shows ticked and greyed out. Unticking Floppy clears it, as `*` on a `disk` line means CD-ROM (`src/SDL/prefs_editor_imgui.cpp`). Applied at startup only.
+
+Checked on the IIci: a guest app got -44 (`wPrErr`) creating a file on `*` and read-only floppies and left the images unchanged, and created it on an unprotected one; in the window, ticking and unticking then Start saved the `*`, and the Finder showed the padlock. `build_errchk` 0 warnings.
+
 ## Commit index (cleanup, newest first)
 
 - `775a58bb`: the About window, startup line and credits say `nerdistmonk (R.Shaklfrd) and Claude`; the slot ROM maker name stays `R.Shaklfrd-Claude` (user's choice).
