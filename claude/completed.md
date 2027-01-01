@@ -61,6 +61,12 @@ Left as it is (user, 2027-01-01): FS-UAE's 68030 pushes the original SP for `LIN
 
 Checked: guest app on the IIci and Quadra 650, A7 moved -4 before and -2 after; FS-UAE `cputest` PACK and UNPK, 146,624 tests on the 68030 and on the 68040, 0 different. `build_errchk` 0 warnings.
 
+## `MOVES` of a register through itself (2027-01-01, `78051d87`)
+
+`MOVES An,(An)+` and `MOVES An,-(An)` stored the old An. The 68020-68040 store the stepped value, as FS-UAE does (`src/uae_cpu/gencpu.c`). The JIT runs MOVES through the interpreter. Not checked on real hardware or against Motorola's manual here.
+
+Checked: guest app on the IIci and Quadra 650, byte offset 0 before and +4, -4, +2, -2 after (.L and .W); FS-UAE `cputest` MOVES, 120,600 tests on the 68030 and on the 68040, 0 different. `build_errchk` 0 warnings.
+
 ## Commit index (cleanup, newest first)
 
 - `775a58bb`: the About window, startup line and credits say `nerdistmonk (R.Shaklfrd) and Claude`; the slot ROM maker name stays `R.Shaklfrd-Claude` (user's choice).
