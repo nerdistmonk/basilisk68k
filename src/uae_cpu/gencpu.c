@@ -1207,7 +1207,10 @@ static void gen_opcode (unsigned long int opcode)
 		printf ("\telse if ((format & 0xF000) == 0xa000) { m68k_areg(regs, 7) += 24; break; }\n");
 		printf ("\telse if ((format & 0xF000) == 0xb000) { m68k_areg(regs, 7) += 84; break; }\n");
 	    }
-	    printf ("\telse { Exception(14,0); goto %s; }\n", endlabelstr);
+	    /* A format error leaves the bad frame on the stack; the 68030 also
+	       stacks its SR without the trace bits (as in fs-uae) */
+	    printf ("\telse { m68k_areg(regs, 7) -= 8; %sException(14,0); goto %s; }\n",
+		    cpu_level == 4 ? "" : "if (CPUType == 3) regs.t1 = regs.t0 = 0; ", endlabelstr);
 	    printf ("\tregs.sr = newsr; %sMakeFromSR_T0();\n}\n", cpu_level == 4 ? "oldsr = newsr; " : "");
 	    pop_braces (old_brace_level);
 	    printf ("\tregs.sr = newsr; MakeFromSR_T0();\n");
