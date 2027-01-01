@@ -85,6 +85,14 @@ The floppy driver already write-protected a floppy whose settings line starts wi
 
 Checked on the IIci: a guest app got -44 (`wPrErr`) creating a file on `*` and read-only floppies and left the images unchanged, and created it on an unprotected one; in the window, ticking and unticking then Start saved the `*`, and the Finder showed the padlock. `build_errchk` 0 warnings.
 
+## 68882 on the 68020/68030, and FCMP/FREM flags (2027-01-01, `2df173f3`)
+
+A 68030 Mac now presents a 68882, as the IIci had, not a 68881: Gestalt `'fpu '` 2, and FSAVE writes the 60-byte idle frame, as in FS-UAE (`src/core/main.cpp`, `src/uae_cpu/fpu/fpu_ieee.cpp`). The instructions are the same on both chips in FS-UAE.
+
+FCMP's condition codes for special operands, and UNFL from FREM/FMOD of zero by infinity, now follow FS-UAE (interpreter, and FCMP in `src/uae_cpu/compiler/codegen_x86.cpp`). These were noted in `plan.md`, "Observed, not investigated".
+
+Checked on the IIci and Quadra 650, JIT off and on: 144 operand pairs each for FCMP, FREM and FMOD against FS-UAE's SoftFloat, 0 differ (before, 37 to 59 FCMP and 4 each of the others). `fputest2` to `fputest8` give the same results before and after. `build_errchk` 0 warnings. Not checked on real hardware.
+
 ## Commit index (cleanup, newest first)
 
 - `775a58bb`: the About window, startup line and credits say `nerdistmonk (R.Shaklfrd) and Claude`; the slot ROM maker name stays `R.Shaklfrd-Claude` (user's choice).
