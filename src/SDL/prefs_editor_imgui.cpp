@@ -101,6 +101,7 @@ struct volume_t {
 	bool folder;	// a shared folder (prefs "extfs") rather than an image or device
 	bool cdrom;
 	bool floppy;	// in the Mac's floppy drive (prefs "floppy"): ejectable, like a real floppy
+	bool locked;	// write-protected floppy (a '*' before the path in prefs)
 	bool boot;		// the Mac starts up from this one (prefs "bootvolume"); at most one
 	bool on;		// plugged in; off keeps it listed but hidden from the Mac (prefs "volumeoff")
 };
@@ -349,7 +350,13 @@ static std::string file_size_text(const std::string &path)
 	return "Not Found";
 }
 
-static void add_volume(const std::string &path, bool cdrom, bool floppy = false)
+// Linux won't let us write it, so the Mac sees it locked whatever we choose
+static bool host_read_only(const std::string &path)
+{
+	return access(path.c_str(), W_OK) != 0 && (errno == EACCES || errno == EROFS);
+}
+
+static void add_volume(const std::string &path, bool cdrom, bool floppy = false, bool locked = false)
 {
 	// Adding one that is switched off plugs it back in
 	for (size_t i = 0; i < ed.volumes.size(); i++) {
@@ -358,6 +365,7 @@ static void add_volume(const std::string &path, bool cdrom, bool floppy = false)
 			old.on = true;
 			old.cdrom = cdrom;
 			old.floppy = floppy;
+			old.locked = locked;
 			ed.selected_volume = (int)i;
 			return;
 		}
@@ -368,6 +376,7 @@ static void add_volume(const std::string &path, bool cdrom, bool floppy = false)
 	v.folder = false;
 	v.cdrom = cdrom;
 	v.floppy = floppy;
+	v.locked = locked;
 	v.boot = false;
 	v.on = true;
 	ed.volumes.push_back(v);
@@ -389,6 +398,7 @@ static void add_folder(const std::string &path)
 	v.folder = true;
 	v.cdrom = false;
 	v.floppy = false;
+	v.locked = false;
 	v.boot = false;
 	v.on = true;
 	ed.volumes.push_back(v);
@@ -444,7 +454,7 @@ static void save_volumes(void)
 		else if (ed.volumes[i].cdrom)
 			PrefsAddString("cdrom", ed.volumes[i].path.c_str());
 		else if (ed.volumes[i].floppy)
-			PrefsAddString("floppy", ed.volumes[i].path.c_str());
+			PrefsAddString("floppy", ((ed.volumes[i].locked ? "*" : "") + ed.volumes[i].path).c_str());
 		else
 			PrefsAddString("disk", ed.volumes[i].path.c_str());
 	}
@@ -454,7 +464,7 @@ static void save_volumes(void)
 }
 
 // Loads the disk, cdrom, floppy and extfs prefs. A '*' prefix marks a disk as a CD-ROM
-// (for a floppy it means read-only, and is kept as part of the path).
+// (for a floppy it means locked).
 static void load_volumes(void)
 {
 	const char *str;
@@ -467,8 +477,10 @@ static void load_volumes(void)
 	while ((str = PrefsFindString("cdrom", index++)) != NULL)
 		add_volume(str, true);
 	index = 0;
-	while ((str = PrefsFindString("floppy", index++)) != NULL)
-		add_volume(str, false, true);
+	while ((str = PrefsFindString("floppy", index++)) != NULL) {
+		bool locked = (str[0] == '*');
+		add_volume(str + (locked ? 1 : 0), false, true, locked);
+	}
 	index = 0;
 	while ((str = PrefsFindString("extfs", index++)) != NULL)
 		if (*str)
@@ -771,7 +783,7 @@ static void move_volume(int from, int to)
 static void draw_volume_table(void)
 {
 	int move_from = -1, move_to = -1;
-	if (ImGui::BeginTable("volumes", 7, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY,
+	if (ImGui::BeginTable("volumes", 8, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY,
 	                      ImVec2(0, 220))) {
 		ImGui::TableSetupScrollFreeze(0, 1);
 		ImGui::TableSetupColumn("On", ImGuiTableColumnFlags_WidthFixed, 30);
@@ -780,6 +792,7 @@ static void draw_volume_table(void)
 		ImGui::TableSetupColumn("Boot", ImGuiTableColumnFlags_WidthFixed, 50);
 		ImGui::TableSetupColumn("CD-ROM", ImGuiTableColumnFlags_WidthFixed, 70);
 		ImGui::TableSetupColumn("Floppy", ImGuiTableColumnFlags_WidthFixed, 70);
+		ImGui::TableSetupColumn("Locked", ImGuiTableColumnFlags_WidthFixed, 60);
 		ImGui::TableSetupColumn("Size", ImGuiTableColumnFlags_WidthFixed, 130);
 		ImGui::TableHeadersRow();
 		for (int i = 0; i < (int)ed.volumes.size(); i++) {
@@ -829,9 +842,21 @@ static void draw_volume_table(void)
 				std::string fd_id = "##floppy" + std::to_string(i);
 				if (ImGui::Checkbox(fd_id.c_str(), &v.floppy) && v.floppy)
 					v.cdrom = false;
+				if (!v.floppy)
+					v.locked = false;	// '*' on a disk would make it a CD-ROM
+				else {
+					ImGui::TableSetColumnIndex(6);
+					bool read_only = host_read_only(v.path);
+					bool shown = v.locked || read_only;
+					std::string lock_id = "##locked" + std::to_string(i);
+					ImGui::BeginDisabled(read_only);
+					if (ImGui::Checkbox(lock_id.c_str(), &shown))
+						v.locked = shown;
+					ImGui::EndDisabled();
+				}
 				ImGui::EndDisabled();
 			}
-			ImGui::TableSetColumnIndex(6);
+			ImGui::TableSetColumnIndex(7);
 			ImGui::AlignTextToFramePadding();
 			ImGui::TextUnformatted(v.size.c_str());
 		}
