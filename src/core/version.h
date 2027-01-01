@@ -21,7 +21,7 @@
 #ifndef VERSION_H
 #define VERSION_H
 
-#define VERSION_NUMBER "3.3"
+#define VERSION_NUMBER "3.4"
 
 #define VERSION_STRING "Basilisk68k V" VERSION_NUMBER " SDL3"
 

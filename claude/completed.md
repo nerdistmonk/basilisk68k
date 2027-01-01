@@ -1492,6 +1492,10 @@ Moved from `audit.md`. None of these was a compiler warning.
 - **Partition start** (`affef641`). `disk.cpp` and `cdrom.cpp` read it as a signed `int`, so `0x80000000` or more went negative. Now unsigned. 100000 random partition maps and file sizes gave no reports; partitioned disk and CD work in the emulator.
 - **CPU generators** (2026-12-29, `-fanalyzer`). `read_counts()` in `gencpu.c` and `gencomp.c` stored an uninitialized `count` when there is no `frequent.68k`. Nothing read the values. `count` now starts at 0, as in FS-UAE's `gencpu.cpp`. The generated CPU sources are byte-identical.
 
+### Version 3.4
+
+- The version is now 3.4 by the user's request (2027-01-01), not yet tagged or released.
+
 ### Version 3.3
 
 - Version 3.3 (by the user's request, 2026-12-30) is released: tag `v3.3` at `65590090`. It is one string, `VERSION_NUMBER` in `src/core/version.h` (plus `project()` in `src/Unix/CMakeLists.txt`); the three separate number constants are gone.
