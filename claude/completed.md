@@ -55,6 +55,12 @@ Checked with a guest app running each form 50 times: before, the JIT gave nonsen
 
 Left as it was at first, on the agent's recommendation: FS-UAE's 68030 pushes the original SP for `LINK A7`, ours pushed SP-4 on both CPUs. Changed later the same day to match (next entry).
 
+## "Linux Shell" in the serial port lists (2027-01-01, `2c24c936`)
+
+The Modem and Printer port lists have a **Linux Shell** entry that fills in the `|command` for the user's login shell (`$SHELL`), started in the home folder as a vt100. A Mac terminal program is still needed (ZTerm 1.0.1 is tested).
+
+Checked: `build_release` and `build_errchk` 0 warnings; in the settings window the entry is listed and choosing it fills the Modem port box. Not run: a shell session from inside the Mac (the user will test).
+
 ## Disk First Aid called hard disks "Internal Floppy Drive" (2027-01-01, `6b1f9e8b`)
 
 The drive-icon control call returns an icon followed by a Pascal location string. Ours was empty. Hard disks now say "Hard Disk" and CD-ROMs "CD-ROM" (user's choice); floppy strings are still empty.
