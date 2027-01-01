@@ -2144,10 +2144,10 @@ static void gen_opcode (unsigned long int opcode)
 	    printf ("\tm68k_dreg(regs, dstreg) = (m68k_dreg(regs, dstreg) & 0xffffff00) | ((val >> 4) & 0xf0) | (val & 0xf);\n");
 	} else {
 	    printf ("\tuae_u16 val;\n");
-	    printf ("\tm68k_areg(regs, srcreg) -= areg_byteinc[srcreg];\n");
-	    printf ("\tval = (uae_u16)get_byte(m68k_areg(regs, srcreg));\n");
-	    printf ("\tm68k_areg(regs, srcreg) -= areg_byteinc[srcreg];\n");
-	    printf ("\tval = (val | ((uae_u16)get_byte(m68k_areg(regs, srcreg)) << 8)) + %s;\n", gen_nextiword ());
+	    /* One step of 2, not two byte steps, which would move A7 by 4 (as in fs-uae) */
+	    printf ("\tm68k_areg(regs, srcreg) -= 2;\n");
+	    printf ("\tval = (uae_u16)get_word(m68k_areg(regs, srcreg));\n");
+	    printf ("\tval += %s;\n", gen_nextiword ());
 	    printf ("\tm68k_areg(regs, dstreg) -= areg_byteinc[dstreg];\n");
 	    printf ("\tput_byte(m68k_areg(regs, dstreg),((val >> 4) & 0xf0) | (val & 0xf));\n");
 	}
@@ -2162,10 +2162,8 @@ static void gen_opcode (unsigned long int opcode)
 	    printf ("\tm68k_areg(regs, srcreg) -= areg_byteinc[srcreg];\n");
 	    printf ("\tval = (uae_u16)get_byte(m68k_areg(regs, srcreg));\n");
 	    printf ("\tval = (((val << 4) & 0xf00) | (val & 0xf)) + %s;\n", gen_nextiword ());
-	    printf ("\tm68k_areg(regs, dstreg) -= areg_byteinc[dstreg];\n");
-	    printf ("\tput_byte(m68k_areg(regs, dstreg),val);\n");
-	    printf ("\tm68k_areg(regs, dstreg) -= areg_byteinc[dstreg];\n");
-	    printf ("\tput_byte(m68k_areg(regs, dstreg),val >> 8);\n");
+	    printf ("\tm68k_areg(regs, dstreg) -= 2;\n");
+	    printf ("\tput_word(m68k_areg(regs, dstreg),val);\n");
 	}
 	break;
      case i_TAS:
