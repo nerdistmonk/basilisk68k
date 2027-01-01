@@ -42,6 +42,7 @@ using std::vector;
 #include "sys.h"
 #include "prefs.h"
 #include "sony.h"
+#include "extfs_defs.h"
 
 #define DEBUG 0
 #include "debug.h"
@@ -49,6 +50,9 @@ using std::vector;
 
 // Check for inserted disks by polling?
 #define DISK_INSERT_CHECK 0
+
+// 1Hz ticks from Eject Disk until the disk is put back
+#define REINSERT_TICKS 5
 
 
 // Floppy disk icon
@@ -111,6 +115,7 @@ struct sony_drive_info {
 	bool may_boot = false;	// Flag: the Mac may start up from the disk
 	bool reinsert_after_boot;	// Flag: put the disk in at accRun (held back, or ejected during startup)
 	bool read_only;		// Flag: force write protection
+	int reinsert_ticks = 0;	// Countdown to putting an ejected disk back, 0 = none
 	uint32 status;		// Mac address of drive status record
 };
 
@@ -242,6 +247,22 @@ static void mount_mountable_volumes(void)
 
 
 /*
+ *  Does the Mac still have the volume of an ejected disk (grey icon)?
+ *  Eject Disk keeps its VCB, with the drive number in vcbDRefNum; drag to
+ *  Trash and Put Away remove it.
+ */
+
+static bool has_offline_volume(int num)
+{
+	for (uint32 vcb = ReadMacInt32(0x356 + qHead); vcb; vcb = ReadMacInt32(vcb + qLink)) {
+		if (ReadMacInt16(vcb + vcbDrvNum) == 0 && (int16)ReadMacInt16(vcb + vcbDRefNum) == num)
+			return true;
+	}
+	return false;
+}
+
+
+/*
  *  Set error code in DskErr
  */
 
@@ -283,6 +304,7 @@ int16 SonyOpen([[maybe_unused]] uint32 pb, uint32 dce)
 		info->num = FindFreeDriveNumber(1);
 		info->to_be_mounted = false;
 		info->reinsert_after_boot = false;
+		info->reinsert_ticks = 0;
 
 		if (info->fh) {
 
@@ -456,6 +478,8 @@ int16 SonyControl(uint32 pb, uint32 dce)
 				WriteMacInt8(info->status + dsDiskInPlace, 0);
 				if (!acc_run_called)
 					info->reinsert_after_boot = true;
+				else
+					info->reinsert_ticks = REINSERT_TICKS;
 			}
 			break;
 
@@ -594,6 +618,15 @@ void SonyInterrupt(void)
 {
 	if (!acc_run_called)
 		return;
+
+	// A disk ejected with its volume still known would leave the Mac asking
+	// for it with no way to answer, so put it back
+	drive_vec::iterator info, end = drives.end();
+	for (info = drives.begin(); info != end; ++info) {
+		if (info->reinsert_ticks > 0 && --info->reinsert_ticks == 0
+				&& ReadMacInt8(info->status + dsDiskInPlace) == 0 && has_offline_volume(info->num))
+			SonyMountVolume(info->fh);
+	}
 
 	mount_mountable_volumes();
 }
