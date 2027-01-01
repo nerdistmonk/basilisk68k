@@ -1539,7 +1539,13 @@ gen_opcode (unsigned long int opcode)
 	/* Not writelong_clobber: with LINK A7, src is register 15 itself and
 	   clobbering it would byte-swap the stack pointer */
 	comprintf("\tsub_l_ri(15,4);\n"
-		  "\twritelong(15,src,scratchie);\n"
+		  "\tif (src==15 && CPUType!=4) {\n" /* LINK A7 pushes the old SP */
+		  "\t\tint old=scratchie++;\n"
+		  "\t\tmov_l_rr(old,15);\n"
+		  "\t\tadd_l_ri(old,4);\n"
+		  "\t\twritelong(15,old,scratchie);\n"
+		  "\t} else\n"
+		  "\t\twritelong(15,src,scratchie);\n"
 		  "\tmov_l_rr(src,15);\n");
 	if (curi->size==sz_word)
 	    comprintf("\tsign_extend_16_rr(offs,offs);\n");
@@ -3031,6 +3037,7 @@ main ([[maybe_unused]] int argc, [[maybe_unused]] char **argv)
     generate_includes (stblfile);
 
     printf("#include \"compiler/compemu.h\"\n");
+    printf("#include \"main.h\"\n");
 
     noflags=0;
     generate_func ();

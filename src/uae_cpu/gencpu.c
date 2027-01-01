@@ -1245,6 +1245,8 @@ static void gen_opcode (unsigned long int opcode)
      case i_LINK:
 	genamode (Apdi, "7", sz_long, "old", 2, 0);
 	genamode (curi->smode, "srcreg", sz_long, "src", 1, 0);
+	/* LINK A7: only the 68040 pushes the decremented value */
+	printf ("\tif (srcreg == 7 && CPUType != 4) src += 4;\n");
 	genastore ("src", Apdi, "7", sz_long, "old");
 	genastore ("m68k_areg(regs, 7)", curi->smode, "srcreg", sz_long, "src");
 	genamode (curi->dmode, "dstreg", curi->size, "offs", 1, 0);

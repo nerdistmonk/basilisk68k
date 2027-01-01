@@ -1,4 +1,4 @@
-| Fix a18364b1 (JIT). Expect pushed -4, A7 after -12, on every CPU.
+| Fix a18364b1 (JIT). Expect A7 after -12; pushed 0 (68030), -4 (68040).
 | LINK A7: which stack pointer value is pushed. Results at A5-400 (a4):
 |   0 'B68KLINK'  8 status
 |  12 LINK.W: pushed - A7 before   16 A7 after - A7 before
