@@ -53,7 +53,13 @@ Found while checking a difference from FS-UAE's `cputest`. Compiled `LINK.W`/`LI
 
 Checked with a guest app running each form 50 times: before, the JIT gave nonsense stack pointers on the IIci and Quadra 650; after, pushed SP-4 and A7 SP-12 with the JIT off and on, on both. `build_errchk` 0 warnings.
 
-Left as it is (user, 2027-01-01): FS-UAE's 68030 pushes the original SP for `LINK A7`; ours pushes SP-4 on both CPUs.
+Left as it was at first, on the agent's recommendation: FS-UAE's 68030 pushes the original SP for `LINK A7`, ours pushed SP-4 on both CPUs. Changed later the same day to match (next entry).
+
+## `LINK A7` on the 68030 pushes the original SP (2027-01-01, `5c4c9b1b`)
+
+The 68030 now pushes the SP from before the instruction, as FS-UAE does; the 68040 still pushes SP-4 (`src/uae_cpu/gencpu.c`, `compiler/gencomp.c`). A7 afterwards is the same on both. Not checked on real hardware.
+
+Checked: `linktest` on the IIci and Quadra 650, JIT off and on (IIci pushed SP+0, Quadra SP-4, A7 SP-12); FS-UAE `cputest` LINK, 10,848 tests per CPU, 0 different. `build_errchk` 0 warnings.
 
 ## `PACK`/`UNPK` on A7 moved it twice as far (2027-01-01, `c790a69b`)
 
