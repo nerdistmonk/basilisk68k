@@ -89,6 +89,8 @@ bool InitAll(const char *vmdir)
 		FPUType = PrefsFindBool("fpu") ? 1 : 0;
 		if (CPUType == 4) FPUType = 1;	// 68040 always with FPU
 	}
+	if (FPUType && CPUType < 4)
+		FPUType = 2;	// the external FPU is a 68882
 	CPUIs68060 = false;
 	CPUSpeedInit();
 

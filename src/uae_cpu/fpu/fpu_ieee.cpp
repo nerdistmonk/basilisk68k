@@ -1482,33 +1482,20 @@ void FFPU fpuop_save(uae_u32 opcode)
 			ad += 4;
 		}
 	} else {
-		// Put 28 byte 68881 IDLE frame.
-		if (incr < 0) {
-			fpu_debug(("fsave_opp pre-decrement\n"));
-			ad -= 4;
-			// What's this? Some BIU flags, or (incorrectly placed) command/condition?
-			put_long (ad, 0x70000000);
-			for (i = 0; i < 5; i++) {
-				ad -= 4;
-				put_long (ad, 0x00000000);
-			}
-			ad -= 4;
-			put_long (ad, 0x1f180000); // IDLE, vers 1f
-		}
-		else {
-			put_long (ad, 0x1f180000); // IDLE, vers 1f
-			ad += 4;
-			for (i = 0; i < 5; i++) {
-				put_long (ad, 0x00000000);
-				ad += 4;
-			}
-			// What's this? Some BIU flags, or (incorrectly placed) command/condition?
-			put_long (ad, 0x70000000);
-			ad += 4;
-		}
+		// 68882 IDLE frame, 60 bytes, as in fs-uae: command/condition word,
+		// internal state, exceptional operand and operand register all zero,
+		// then the BIU flags
+		if (incr < 0)
+			ad -= 60;
+		put_long (ad, 0x1f380000); // IDLE, vers 1f
+		for (i = 1; i < 14; i++)
+			put_long (ad + i * 4, 0x00000000);
+		put_long (ad + 56, 0x5c0effff);
+		if (incr > 0)
+			ad += 60;
 	}
 	if ((opcode & 0x38) == 0x18) {
-		m68k_areg (regs, opcode & 7) = ad; // Never executed on a 68881
+		m68k_areg (regs, opcode & 7) = ad; // Never executed on a 68882
 		fpu_debug(("PROBLEM: fsave_opp post-increment\n"));
 	}
 	if ((opcode & 0x38) == 0x20) {
@@ -1573,7 +1560,7 @@ void FFPU fpuop_restore(uae_u32 opcode)
 		}
 	}
 	else {
-		// 68881
+		// 68882 (and 68881 frame sizes)
 		if (incr < 0) {
 			fpu_debug(("PROBLEM: frestore_opp incr < 0\n"));
 			// this may be wrong, but it's never called.
@@ -1750,6 +1737,9 @@ PRIVATE inline uae_u32 FFPU fmod_frem(fpu_register & dest, fpu_register const & 
 		dest = mod;
 	}
 	FPU fpsr.quotient = sign | (q << 16);
+	// fs-uae also raises UNFL for a zero divided by an infinity
+	if (dest == 0 && isinf(src))
+		return FPSR_EXCEPTION_UNFL;
 	return is_tiny(dest, false) ? FPSR_EXCEPTION_UNFL : 0;
 }
 
@@ -2200,7 +2190,8 @@ void FFPU fpuop_arithmetic(uae_u32 opcode, uae_u32 extra)
 					if (op == 0x21 || op == 0x25)
 						FPU fpsr.quotient = 0;
 				}
-				make_fpsr(nan);
+				// the 68882's FCMP, unlike the 68040's, drops the NaN's sign
+				make_fpsr(op == 0x38 && CPUType != 4 ? fp_fabs(nan) : nan);
 				raise_exceptions(signalling ? FPSR_EXCEPTION_SNAN : 0);
 				dump_registers( "END  ");
 				return;
@@ -2610,16 +2601,20 @@ void FFPU fpuop_arithmetic(uae_u32 opcode, uae_u32 extra)
 			// Set FPU fpsr according to the sine result
 			make_fpsr(FPU registers[reg]);
 			break;
-		case 0x38:		/* FCMP */
+		case 0x38: {	/* FCMP */
 			fpu_debug(("FCMP %.04f\n",(double)src));
-			// sets only the condition codes; no exceptions
+			// sets only the condition codes; no exceptions. As in fs-uae the
+			// answer is only greater, less, equal or unordered, never infinite
 			use_host = false;
-			// equal infinities compare equal; their difference would be a NaN
-			if (isinf(FPU registers[reg]) && isinf(src) && !isneg(FPU registers[reg]) == !isneg(src))
-				make_fpsr(isneg(src) ? -0.0 : 0.0);
+			fpu_register dst = FPU registers[reg];
+			// (NaN operands are dealt with above)
+			if (dst == src)
+				// only equal zeros and infinities keep their sign
+				make_fpsr(isneg(dst) && (dst == 0 || isinf(dst)) ? -0.0 : 0.0);
 			else
-				make_fpsr(FPU registers[reg] - src);
+				make_fpsr(dst > src ? 1.0 : -1.0);
 			break;
+		}
 		case 0x3a:		/* FTST */
 			fpu_debug(("FTST %.04f\n",(double)src));
 			use_host = false;

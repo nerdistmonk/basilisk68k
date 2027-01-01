@@ -2669,13 +2669,13 @@ LOWFUNC(NONE,NONE,2,raw_fcmp_rr,(FR d, FR s))
 }
 LENDFUNC(NONE,NONE,2,raw_fcmp_rr,(FR d, FR s))
 
-/* d = r - s for the FCMP condition codes. Infinities of the same sign compare
-   equal, but their difference is a NaN: then d = 1/s, a zero with the sign of
-   s. Needs fucomi, which every x86-64 processor has. */
+/* FCMP's condition codes for r compared with s, as in the interpreter: d = 1 or
+   -1, a zero for equal values (signed if r is a signed zero or infinity), or a
+   NaN. Needs fucomi, which every x86-64 processor has. */
 LOWFUNC(NONE,NONE,3,raw_fcmp_result_rr,(FW d, FR r, FR s))
 {
     int pr,ps;
-    uae_u8 *done[3];
+    uae_u8 *nan,*equal,*zero,*done[5];
 
     usereg(r);
     usereg(s);
@@ -2683,28 +2683,70 @@ LOWFUNC(NONE,NONE,3,raw_fcmp_result_rr,(FW d, FR r, FR s))
     ps=stackpos(s);
 
     emit_byte(0xd9);
+    emit_byte(0xc0+ps);   /* fld s */
+    emit_byte(0xdf);
+    emit_byte(0xe9+pr);   /* fucomip r: compares s with r */
+    nan=emit_jump8(0x7a);   /* jp */
+    equal=emit_jump8(0x74); /* je */
+    emit_byte(0xd9);
+    emit_byte(0xe8);      /* fld1 */
+    done[0]=emit_jump8(0x72); /* jb done: s < r */
+    emit_byte(0xd9);
+    emit_byte(0xe0);      /* fchs */
+    done[1]=emit_jump8(0xeb);
+
+    patch_jump8(equal);
+    emit_byte(0xd9);
+    emit_byte(0xee);      /* fldz */
+    emit_byte(0xdf);
+    emit_byte(0xe9+pr);   /* fucomip r */
+    zero=emit_jump8(0x74);
+    emit_byte(0xd9);
     emit_byte(0xc0+pr);   /* fld r */
     emit_byte(0xd8);
-    emit_byte(0xe1+ps);   /* fsub s */
-    emit_fucomi_st0(0);   /* parity set if the result is a NaN */
-    done[0]=emit_jump8(0x7b);  /* jnp done */
-    emit_byte(0xd9);
-    emit_byte(0xc1+ps);   /* fld s */
-    emit_byte(0xdf);
-    emit_byte(0xea+pr);   /* fucomip r */
-    done[1]=emit_jump8(0x75);  /* jne done: not equal */
-    done[2]=emit_jump8(0x7a);  /* jp done: an operand is a NaN */
-    /* Equal infinities: the 68k raises nothing for inf-inf here */
-    emit_fnclex();
+    emit_byte(0xe1+pr);   /* fsub r: +0, or a NaN if r is infinite */
+    emit_fucomi_st0(0);
+    done[2]=emit_jump8(0x7b); /* jnp done */
+    emit_fnclex();        /* the 68k raises nothing for inf-inf here */
     emit_byte(0xdd);
     emit_byte(0xd8);      /* drop the NaN */
     emit_byte(0xd9);
     emit_byte(0xe8);      /* fld1 */
     emit_byte(0xd8);
-    emit_byte(0xf1+ps);   /* fdiv s */
-    patch_jump8(done[0]);
-    patch_jump8(done[1]);
-    patch_jump8(done[2]);
+    emit_byte(0xf1+pr);   /* fdiv r: a zero with the sign of r */
+    done[3]=emit_jump8(0xeb);
+    patch_jump8(zero);
+    emit_byte(0xd9);
+    emit_byte(0xc0+pr);   /* fld r */
+    done[4]=emit_jump8(0xeb);
+
+    patch_jump8(nan);
+    emit_byte(0xd9);
+    emit_byte(0xc0+pr);   /* fld r */
+    emit_byte(0xd8);
+    emit_byte(0xe1+ps);   /* fsub s: raises invalid for a signalling NaN */
+    if (CPUType == 4) {
+        /* the 68040 keeps the sign of the NaN operand, r's first */
+        uae_u8 *is_r;
+        emit_byte(0xdd);
+        emit_byte(0xd8);  /* drop */
+        emit_byte(0xd9);
+        emit_byte(0xc0+pr);   /* fld r */
+        emit_fucomi_st0(0);
+        is_r=emit_jump8(0x7a); /* jp */
+        emit_byte(0xdd);
+        emit_byte(0xd8);
+        emit_byte(0xd9);
+        emit_byte(0xc0+ps);   /* fld s */
+        patch_jump8(is_r);
+    }
+    else {
+        emit_byte(0xd9);
+        emit_byte(0xe1);  /* fabs: the 68882 does not */
+    }
+
+    for (int i=0;i<5;i++)
+        patch_jump8(done[i]);
     tos_make(d);
 }
 LENDFUNC(NONE,NONE,3,raw_fcmp_result_rr,(FW d, FR r, FR s))
