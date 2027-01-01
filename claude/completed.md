@@ -67,6 +67,12 @@ Checked: guest app on the IIci and Quadra 650, A7 moved -4 before and -2 after; 
 
 Checked: guest app on the IIci and Quadra 650, byte offset 0 before and +4, -4, +2, -2 after (.L and .W); FS-UAE `cputest` MOVES, 120,600 tests on the 68030 and on the 68040, 0 different. `build_errchk` 0 warnings.
 
+## A bad `RTE` removed the frame it rejected (2027-01-01, `2352c741`)
+
+On a format error RTE had already popped SR, PC and the format word (code from the 1999 import). The frame now stays on the stack, and the 68030 stacks its SR without the trace bits, both as in FS-UAE (`src/uae_cpu/gencpu.c`). The JIT runs RTE through the interpreter. Not checked on real hardware or against Motorola's manual here.
+
+Checked: guest app on the IIci and Quadra 650, error frame at SP+0 before and SP-8 after; trace bits with T0 set now 0 on the IIci, still 0x4000 on the Quadra. FS-UAE `cputest` RTE, 27,648 tests per CPU: 5 differ on each, all with A7 on the master stack, apparently the tester's handling of M. `build_errchk` 0 warnings.
+
 ## Commit index (cleanup, newest first)
 
 - `775a58bb`: the About window, startup line and credits say `nerdistmonk (R.Shaklfrd) and Claude`; the slot ROM maker name stays `R.Shaklfrd-Claude` (user's choice).
