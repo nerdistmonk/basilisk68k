@@ -52,6 +52,14 @@ Tested: login, `top` (full screen, VT100), Ctrl-C interrupting a program, and `e
 
 ### A shell on the host, without ssh
 
+In the settings window, choose **Linux Shell** from the port's list. It fills in the command below with your own shell (`$SHELL`), started in your home folder:
+
+```
+|stty sane rows 24 cols 80; cd; exec env TERM=vt100 ${SHELL:-/bin/sh} -l
+```
+
+To do the same by hand with bash:
+
 ```
 |stty sane rows 24 cols 80; exec env TERM=vt100 bash -l
 ```

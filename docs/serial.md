@@ -11,6 +11,7 @@ The list next to each port shows:
 - **Built-in serial ports** (`/dev/ttyS0`, ...), only those with hardware behind them. Linux makes several `ttyS` devices whether or not the PC has the ports.
 - **FileWriter Printer**: a printer that saves each page as a picture file (below).
 - **Print to CUPS**: the same printer, but each page is printed on one of your PC's printers (below).
+- **Linux Shell**: your own shell on the host, for a Mac terminal program (see [virtual_modem.md](virtual_modem.md#a-shell-on-the-host-without-ssh)).
 - **Program (|command)...**: puts `|` in the box with the cursor after it, ready for you to type a command to run on the port (see below).
 
 You can also type any device path, or a `|command`, into the box.

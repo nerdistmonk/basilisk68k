@@ -2113,6 +2113,12 @@ static std::vector<preset_t> serial_port_names(void)
 	cups.label = "Print to CUPS";
 	names.push_back(cups);
 
+	// The user's login shell on the port (docs/virtual_modem.md)
+	preset_t shell;
+	shell.value = "|stty sane rows 24 cols 80; cd; exec env TERM=vt100 ${SHELL:-/bin/sh} -l";
+	shell.label = "Linux Shell";
+	names.push_back(shell);
+
 	// A program run on the port (docs/serial.md)
 	preset_t program;
 	program.value = "|";
