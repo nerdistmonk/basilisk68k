@@ -55,6 +55,12 @@ Checked with a guest app running each form 50 times: before, the JIT gave nonsen
 
 Left as it is (user, 2027-01-01): FS-UAE's 68030 pushes the original SP for `LINK A7`; ours pushes SP-4 on both CPUs.
 
+## `PACK`/`UNPK` on A7 moved it twice as far (2027-01-01, `c790a69b`)
+
+`PACK -(A7),-(Ay)` and `UNPK -(Ax),-(A7)` handled the two-byte side as two byte steps, each 2 on A7, so A7 moved 4 and other bytes were used. Unchanged since the 1999 import. Now one step of 2 and a word access (`src/uae_cpu/gencpu.c`), as in FS-UAE; other registers behave as before. The JIT runs both through the interpreter. The user: "match fs-uae if that's the best option". Not checked on real hardware.
+
+Checked: guest app on the IIci and Quadra 650, A7 moved -4 before and -2 after; FS-UAE `cputest` PACK and UNPK, 146,624 tests on the 68030 and on the 68040, 0 different. `build_errchk` 0 warnings.
+
 ## Commit index (cleanup, newest first)
 
 - `775a58bb`: the About window, startup line and credits say `nerdistmonk (R.Shaklfrd) and Claude`; the slot ROM maker name stays `R.Shaklfrd-Claude` (user's choice).
