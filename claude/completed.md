@@ -93,6 +93,10 @@ FCMP's condition codes for special operands, and UNFL from FREM/FMOD of zero by 
 
 Checked on the IIci and Quadra 650, JIT off and on: 144 operand pairs each for FCMP, FREM and FMOD against FS-UAE's SoftFloat, 0 differ (before, 37 to 59 FCMP and 4 each of the others). `fputest2` to `fputest8` give the same results before and after. `build_errchk` 0 warnings. Not checked on real hardware.
 
+## FPU trap finder and guest tests saved (2027-01-01, `a75ecf76`)
+
+Test tools from earlier sessions are now in the repo: `claude/cputest/traps/` (which Mac software enables FPU traps), guest tests for the `LINK`, `PACK`, `MOVES`, `RTE`, `PMOVE`, floppy lock and FCMP/FREM fixes in `claude/cputest/` (expected results in each `.s` header), and `fcmporacle.cpp` in `claude/tools/fpu-oracle/`. All were run through `run.sh` and matched the recorded fixes. `locktest` needs a fresh floppy each run.
+
 ## Commit index (cleanup, newest first)
 
 - `775a58bb`: the About window, startup line and credits say `nerdistmonk (R.Shaklfrd) and Claude`; the slot ROM maker name stays `R.Shaklfrd-Claude` (user's choice).
