@@ -1,0 +1,44 @@
+diff --git a/src/uae_cpu/fpu/fpu_ieee.cpp b/src/uae_cpu/fpu/fpu_ieee.cpp
+index f0cbea95..25cf74c7 100644
+--- a/src/uae_cpu/fpu/fpu_ieee.cpp
++++ b/src/uae_cpu/fpu/fpu_ieee.cpp
+@@ -128,6 +128,26 @@ fpu_t fpu;
+ #include "fpu/exceptions.h"
+ #include "fpu/rounding.h"
+ #include "fpu/impl.h"
++#include "cpu_emulation.h"
++
++// Print each distinct FPCR value once per Mac application (CurApName, 0x910).
++void trap_probe(uae_u32 fpcr)
++{
++	static char seen[512][80];
++	static int count = 0;
++	char name[32], line[80];
++	int len = ReadMacInt8(0x910) & 31;
++	for (int i = 0; i < len; i++)
++		name[i] = ReadMacInt8(0x911 + i);
++	name[len] = 0;
++	snprintf(line, sizeof(line), "PROBE fpcr [%s] %04x", name, fpcr & 0xffff);
++	for (int i = 0; i < count; i++)
++		if (!strcmp(seen[i], line))
++			return;
++	if (count < 512)
++		strcpy(seen[count++], line);
++	fprintf(stderr, "%s pc=%08x\n", line, m68k_getpc());
++}
+ 
+ #include "fpu/exceptions.cpp"
+ #include "fpu/rounding.cpp"
+diff --git a/src/uae_cpu/fpu/impl.h b/src/uae_cpu/fpu/impl.h
+index c4226949..c692f703 100644
+--- a/src/uae_cpu/fpu/impl.h
++++ b/src/uae_cpu/fpu/impl.h
+@@ -79,6 +79,8 @@ static inline uae_u32 FFPU get_fpcr(void)
+ /* Set the floating-point control register from an m68k format */
+ static inline void FFPU set_fpcr(uae_u32 new_fpcr)
+ {
++	void trap_probe(uae_u32 fpcr);
++	trap_probe(new_fpcr);
+ 	set_rounding_precision		( new_fpcr & FPCR_ROUNDING_PRECISION);
+ 	set_rounding_mode			( new_fpcr & FPCR_ROUNDING_MODE		);
+ 	set_host_control_word();

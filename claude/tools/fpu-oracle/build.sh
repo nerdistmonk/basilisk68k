@@ -13,7 +13,7 @@ printf '#include <stdint.h>\n#define _T(x) x\n' > "$OUT/stub/sysdeps.h"
 "$CXX" -O2 -w -c -I"$FS" -I"$SF" "$SF/softfloat.cpp" -o "$OUT/sf.o"
 "$CXX" -O2 -w -c -I"$FS" -I"$SF" "$SF/softfloat_fpsp.cpp" -o "$OUT/fpsp.o"
 "$CXX" -O2 -w -c -I"$OUT/stub" -I"$FS" -I"$SF" "$SF/softfloat_decimal.cpp" -o "$OUT/dec.o"
-for t in oracle oracle5 oracle6 oracle7 dh rtest; do
+for t in oracle oracle5 oracle6 oracle7 dh rtest fcmporacle; do
 	X=; [ $t = rtest ] && X=-frounding-math
 	"$CXX" -O2 -no-pie $X -Wall -Wextra -I"$FS" -I"$SF" -I"$REPO" "$K/$t.cpp" \
 		"$OUT/sf.o" "$OUT/fpsp.o" "$OUT/dec.o" -o "$OUT/$t" -lm
