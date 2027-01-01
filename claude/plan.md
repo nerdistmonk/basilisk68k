@@ -14,6 +14,10 @@ Nothing in progress.
 
 ## Open decisions/Planned Work
 
+- Floppy write-protect switch (user, 2027-01-01).
+  - Already works, but only by hand: a `floppy` settings line starting with `*`, or an image file that is read-only on Linux. Checked on the IIci with a blank 1.4 MB HFS floppy: both mount as hardware-locked (`ioVAtrb` 0x0080), creating a file gives -44 (`wPrErr`) and the image stays unchanged; unprotected, the file is created.
+  - Planned: a "Locked" checkbox for floppies in the settings window, using the `*` mark, applied at startup. Check what the window does now with a hand-written `*` floppy line, and that the Finder shows the lock.
+  - Not planned yet: flipping it while the Mac is running, which needs the disk ejected first.
 - Parked: make shared folders really shareable through File Sharing.
   - State: File Sharing starts and keeps its `AppleShare PDS` in the shared folder. On 7.6.1, choosing Sharing on a shared folder gives "not all volumes are available for file sharing". The same with `ioVFSID` = 0 and `kHasExtFSVol` cleared for all programs.
   - Not tried: `vcbFSID` in the VCB still held `MY_FSID` in that test. ExtFS answers `PBHGetVolParms` itself and never sets `bHasPersonalAccessPrivileges` or `bAccessCntl`, and does not implement the access calls (`PBHGetDirAccess`, `PBHSetDirAccess`).
