@@ -1791,7 +1791,7 @@ static void open_about(void)
 {
 	imgui_modal_open("About Basilisk68k", []() {
 		ImGui::Text("Basilisk68k - Version %s", VERSION_NUMBER);
-		ImGui::TextUnformatted("© 2026 R.Shaklfrd and Claude Haiku");
+		ImGui::TextUnformatted("© 2026 nerdistmonk (R.Shaklfrd) and Claude");
 		ImGui::Spacing();
 		ImGui::TextUnformatted(sysinfo);
 		ImGui::Spacing();

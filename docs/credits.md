@@ -78,7 +78,7 @@ Contributions by:
 
 ---
 
-Basilisk68k was designed by R.Shaklfrd (nerdistmonk) and developed by Claude Haiku.
+Basilisk68k was designed by nerdistmonk (R.Shaklfrd) and developed by Claude.
 
 Code and fixes ported from other projects:
  - fs-uae by Frode Solheim, and WinUAE by Toni Wilen, on which it is based:
