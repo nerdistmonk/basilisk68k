@@ -2,6 +2,7 @@
  *  serial_termios2.cpp - Exact serial port speeds through Linux's termios2
  *
  *  Basilisk II (C) Christian Bauer
+ *  Basilisk68k (C) nerdistmonk (R.Shaklfrd) and Claude
  *
  *  This program is free software; you can redistribute it and/or modify
  *  it under the terms of the GNU General Public License as published by

@@ -2,6 +2,7 @@
  *  prefs_unix.cpp - Preferences handling, Unix specific stuff
  *
  *  Basilisk II, SheepShaver (C) 1997-2008 Christian Bauer and Marc Hellwig
+ *  Basilisk68k (C) nerdistmonk (R.Shaklfrd) and Claude
  *
  *  This program is free software; you can redistribute it and/or modify
  *  it under the terms of the GNU General Public License as published by

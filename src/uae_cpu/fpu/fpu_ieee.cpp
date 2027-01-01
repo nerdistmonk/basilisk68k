@@ -9,6 +9,7 @@
  *  Rewrite for x86, copyright 1999-2000 Lauri Pesonen
  *  New framework, copyright 2000 Gwenole Beauchesne
  *  Adapted for JIT compilation (c) Bernd Meyer, 2000
+ *  Basilisk68k (C) nerdistmonk (R.Shaklfrd) and Claude
  *  
  *  This program is free software; you can redistribute it and/or modify
  *  it under the terms of the GNU General Public License as published by

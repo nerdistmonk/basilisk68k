@@ -1,6 +1,8 @@
 /*
  *  gamepad_sdl3.cpp - Gamepad input for the SDL3 video driver
  *
+ *  Basilisk68k (C) nerdistmonk (R.Shaklfrd) and Claude
+ *
  *  A pressed control holds its bound Mac key (or the mouse button, or a
  *  Control-click) until released. Several controls can share one key, so a
  *  key goes up only when the last control holding it is released.

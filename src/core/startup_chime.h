@@ -2,6 +2,7 @@
  *  startup_chime.h - the startup chime of the loaded ROM
  *
  *  Basilisk II (C) Christian Bauer
+ *  Basilisk68k (C) nerdistmonk (R.Shaklfrd) and Claude
  *
  *  This program is free software; you can redistribute it and/or modify
  *  it under the terms of the GNU General Public License as published by

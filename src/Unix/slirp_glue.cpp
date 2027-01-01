@@ -1,6 +1,8 @@
 /*
  *  slirp_glue.cpp - Glue between the Ethernet code and libslirp
  *
+ *  Basilisk68k (C) nerdistmonk (R.Shaklfrd) and Claude
+ *
  *  libslirp runs on the slirp thread (slirp_glue_run). Frames from the guest
  *  come in on the input pipe; frames for the guest go out on the output pipe.
  *  Each record is written with one write() so the reader can find boundaries.

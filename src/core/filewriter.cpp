@@ -1,7 +1,7 @@
 /*
  *  filewriter.cpp - FileWriter printer, an ImageWriter II that prints to PNG files
  *
- *  Basilisk68k (C) R.Shaklfrd
+ *  Basilisk68k (C) nerdistmonk (R.Shaklfrd) and Claude
  *
  *  The printer logic comes from the FileWriter printer in IIGS-Emu
  *  (src/filewriter.c), written by the same author, who releases it here

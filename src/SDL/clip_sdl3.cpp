@@ -2,6 +2,7 @@
  *  clip_sdl3.cpp - Text clipboard exchange with the host through SDL3
  *
  *  Basilisk II (C) 1997-2008 Christian Bauer
+ *  Basilisk68k (C) nerdistmonk (R.Shaklfrd) and Claude
  *
  *  This program is free software; you can redistribute it and/or modify
  *  it under the terms of the GNU General Public License as published by

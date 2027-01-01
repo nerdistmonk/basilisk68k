@@ -1,6 +1,8 @@
 /*
  *  gdb_stub.cpp - GDB remote serial protocol stub over localhost TCP
  *
+ *  Basilisk68k (C) nerdistmonk (R.Shaklfrd) and Claude
+ *
  *  This program is free software; you can redistribute it and/or modify
  *  it under the terms of the GNU General Public License as published by
  *  the Free Software Foundation; either version 2 of the License, or

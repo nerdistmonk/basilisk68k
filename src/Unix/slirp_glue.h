@@ -1,5 +1,7 @@
 /*
  *  slirp_glue.h - Glue between the Ethernet code and libslirp
+ *
+ *  Basilisk68k (C) nerdistmonk (R.Shaklfrd) and Claude
  */
 
 #ifndef SLIRP_GLUE_H

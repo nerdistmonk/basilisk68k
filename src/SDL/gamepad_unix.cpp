@@ -1,5 +1,7 @@
 /*
  *  gamepad_unix.cpp - Gamepad controls, default layout and binding storage
+ *
+ *  Basilisk68k (C) nerdistmonk (R.Shaklfrd) and Claude
  */
 
 #include "sysdeps.h"

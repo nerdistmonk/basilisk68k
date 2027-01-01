@@ -1,7 +1,7 @@
 /*
  *  extra_screens_sdl3.cpp - Mac screens 2 and 3, each in its own window
  *
- *  Basilisk68k
+ *  Basilisk68k (C) nerdistmonk (R.Shaklfrd) and Claude
  *
  *  This program is free software; you can redistribute it and/or modify
  *  it under the terms of the GNU General Public License as published by

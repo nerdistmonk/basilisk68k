@@ -1,6 +1,8 @@
 /*
  *  gamepad_unix.h - Gamepad controls, default layout and binding storage
  *
+ *  Basilisk68k (C) nerdistmonk (R.Shaklfrd) and Claude
+ *
  *  Shared by the emulator and the preferences editor. A binding maps one
  *  gamepad control to a Mac keycode, the Mac's mouse button, a Control-click,
  *  or GAMEPAD_NO_KEY. Bindings are saved

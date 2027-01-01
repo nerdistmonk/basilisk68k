@@ -1,5 +1,6 @@
 /*
  *  Copyright (C) 2002-2010  The DOSBox Team
+ *  Basilisk68k (C) nerdistmonk (R.Shaklfrd) and Claude
  *
  *  This program is free software; you can redistribute it and/or modify
  *  it under the terms of the GNU General Public License as published by

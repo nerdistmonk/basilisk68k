@@ -1,5 +1,7 @@
 /*
  *  extra_screens_sdl3.h - Mac screens 2 and 3, each in its own window
+ *
+ *  Basilisk68k (C) nerdistmonk (R.Shaklfrd) and Claude
  */
 
 #ifndef EXTRA_SCREENS_SDL3_H

@@ -1,7 +1,7 @@
 /*
  *  scanner_host.h - Scanning on the host for the emulated scanner
  *
- *  Basilisk68k (C) R.Shaklfrd
+ *  Basilisk68k (C) nerdistmonk (R.Shaklfrd) and Claude
  *
  *  This program is free software; you can redistribute it and/or modify
  *  it under the terms of the GNU General Public License as published by

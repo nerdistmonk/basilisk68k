@@ -1,5 +1,7 @@
 /*
  *  gamepad_sdl3.h - Gamepad input for the SDL3 video driver
+ *
+ *  Basilisk68k (C) nerdistmonk (R.Shaklfrd) and Claude
  */
 
 #ifndef GAMEPAD_SDL3_H

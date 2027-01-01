@@ -2,7 +2,7 @@
  *  sound_in.cpp - Sound input driver: the host's microphone as the Mac's
  *  "Built-in" sound input device
  *
- *  Basilisk68k (C) R.Shaklfrd
+ *  Basilisk68k (C) nerdistmonk (R.Shaklfrd) and Claude
  *
  *  This program is free software; you can redistribute it and/or modify
  *  it under the terms of the GNU General Public License as published by

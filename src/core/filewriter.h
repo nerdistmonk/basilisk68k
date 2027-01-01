@@ -1,7 +1,7 @@
 /*
  *  filewriter.h - FileWriter printer, an ImageWriter II that prints to PNG files
  *
- *  Basilisk68k (C) R.Shaklfrd
+ *  Basilisk68k (C) nerdistmonk (R.Shaklfrd) and Claude
  *
  *  This program is free software; you can redistribute it and/or modify
  *  it under the terms of the GNU General Public License as published by
