@@ -47,6 +47,14 @@ Fix (`src/core/sony.cpp`): about 5 s after an eject, the disk goes back in if th
 
 Checked: `build_errchk` and the ASan/UBSan build, 0 warnings. ASan/UBSan runtime, no reports: the prompt cleared and the floppy opened; a trashed floppy stayed gone; a blank image stayed ejected. Not tried: a real floppy drive, System versions other than the test disk's.
 
+## JIT: `LINK A7` corrupted the stack pointer (2027-01-01, `a18364b1`)
+
+Found while checking a difference from FS-UAE's `cputest`. Compiled `LINK.W`/`LINK.L A7` used register 15 as both the write address and the value, and `writelong_clobber` byte-swapped it in place. Fix (`src/uae_cpu/compiler/gencomp.c`): `writelong`, which swaps a copy.
+
+Checked with a guest app running each form 50 times: before, the JIT gave nonsense stack pointers on the IIci and Quadra 650; after, pushed SP-4 and A7 SP-12 with the JIT off and on, on both. `build_errchk` 0 warnings.
+
+Left as it is (user, 2027-01-01): FS-UAE's 68030 pushes the original SP for `LINK A7`; ours pushes SP-4 on both CPUs.
+
 ## Commit index (cleanup, newest first)
 
 - `775a58bb`: the About window, startup line and credits say `nerdistmonk (R.Shaklfrd) and Claude`; the slot ROM maker name stays `R.Shaklfrd-Claude` (user's choice).
