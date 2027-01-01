@@ -2285,6 +2285,9 @@ static void gen_opcode (unsigned long int opcode)
 	printf ("\tuae_u16 extra = %s;\n", gen_nextiword ());
 	if (curi->smode == Dreg || curi->smode == Areg)
 	    printf ("\tuaecptr extraa = 0;\n");
+	/* (An)+ and -(An) are never valid here: reject them without stepping An (as in fs-uae) */
+	else if (curi->smode == Aipi || curi->smode == Apdi)
+	    printf ("\tuaecptr extraa = m68k_areg(regs, srcreg);\n");
 	else
 	    genamode (curi->smode, "srcreg", curi->size, "extra", 0, 0);
 	sync_m68k_pc ();
