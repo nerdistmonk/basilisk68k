@@ -1494,7 +1494,7 @@ Moved from `audit.md`. None of these was a compiler warning.
 
 ### Version 3.4
 
-- The version is now 3.4 by the user's request (2027-01-01), not yet tagged or released.
+- Version 3.4 (by the user's request, 2027-01-01) is released: tag `v3.4` at `52033837`, asset `release.tar.bz2`.
 
 ### Version 3.3
 
